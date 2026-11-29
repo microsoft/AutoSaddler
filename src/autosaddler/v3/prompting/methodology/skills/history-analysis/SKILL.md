@@ -18,8 +18,8 @@ improvements, and decisions based only on the latest candidate.
 	 entry points, limits, and explicit omissions.
 2. Read `summary.json` for accepted lineage, candidate statuses, measured
 	 development aggregates, changed-unit summaries, and detail paths.
-3. Read `current_batch.json`, then follow relevant case and iteration paths for
-	 the current training batch.
+3. When the session has a training batch (diagnosis and reflection), read
+	 `current_batch.json`, then follow relevant case and iteration paths for it.
 4. Read `lessons.json` for recorded good and bad patterns from prior
 	 iterations.
 5. Open candidate details and diffs only when the current decision depends on

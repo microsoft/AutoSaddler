@@ -1,8 +1,7 @@
 # Meta-ARE Git Composition Contract (Plugin-specific)
 
-Read `.autosaddler/session_context.json` for the candidate IDs and current
-training case IDs. The first `parent_id` is materialized as the working Git
-base. Each `component_sources` entry replaces one schema-listed repository file
+Read `.autosaddler/session_context.json` for the candidate IDs. The first
+`parent_id` is materialized as the working Git base. Each `component_sources` entry replaces one schema-listed repository file
 with that file from the named non-base parent.
 
 Whole-file replacement is the only supported Meta-ARE composition unit. List
