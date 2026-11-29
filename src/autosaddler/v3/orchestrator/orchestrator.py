@@ -29,7 +29,7 @@ from autosaddler.v3.core.serde import record
 from autosaddler.v3.foundation.evaluations import EvaluationRunner
 from autosaddler.v3.foundation.sessions import SessionRunner
 from autosaddler.v3.orchestrator.context import Iteration, Outcome, Services
-from autosaddler.v3.orchestrator.recipe import Recipe
+from autosaddler.v3.orchestrator.recipe import OUTCOME_SLOT, Recipe
 from autosaddler.v3.storage.local import LocalRunStore
 
 _RESERVED_COMPLETION_FIELDS = frozenset(
@@ -185,7 +185,9 @@ class Orchestrator:
         for step in self.recipe.iteration:
             before = iteration.produced()
             await step.run(iteration, self.services)
-            unexpected = sorted(iteration.produced() - before - step.provides)
+            # Any step may end the iteration early, which sets the outcome even if the step does not declare it.
+            allowed = step.provides | ({OUTCOME_SLOT} if iteration.early_exit else set())
+            unexpected = sorted(iteration.produced() - before - allowed)
             if unexpected:
                 raise RuntimeError(f"Step {step.name!r} produced undeclared values: {unexpected}")
             if iteration.early_exit:

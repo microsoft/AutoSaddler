@@ -15,8 +15,7 @@ For every plausible accepted parent, assess:
 - the exact changed units and the failure patterns those changes targeted;
 - fixed, regressed, unchanged, rejected, or uncertain outcomes;
 - prior recorded good and bad patterns;
-- compatibility with the current training batch and with other proposed
-	source candidates.
+- compatibility with other proposed source candidates.
 
 Classify useful changes as durable, fragile, regression-prone, ineffective, or
 uncertain. Candidate recency, lineage length, and patch volume are not quality

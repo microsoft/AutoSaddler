@@ -25,12 +25,12 @@ A run begins with a seed candidate and a development evaluation used for
 later comparison and final ranking. Each optimization iteration then follows
 this lifecycle:
 
-1. **Sample training cases.** The engine selects a recorded training batch
-	 according to the configured task-selection policy.
-2. **Select or compose a parent.** The evolution session compares accepted
+1. **Select or compose a parent.** The evolution session compares accepted
 	 candidates and returns a schema-constrained parent plan. The first parent
 	 is the working base. Additional parents are used only for attributable,
 	 compatible units exposed by the plugin's composition contract.
+2. **Sample training cases.** The engine then selects a recorded training
+	 batch according to the configured task-selection policy.
 3. **Measure the parent.** The selected or composed parent is evaluated on
 	 the current training batch to establish matched before-change evidence.
 4. **Diagnose and change.** If failures exist, the diagnosis session reads the

@@ -21,6 +21,14 @@ class ScenarioConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class MethodConfig:
+    """Which method's recipe to run, and its method-specific settings."""
+
+    type: str
+    settings: Mapping[str, JsonValue]
+
+
+@dataclass(frozen=True, slots=True)
 class TaskSelectionConfig:
     type: str
     batch_size: int
@@ -68,6 +76,7 @@ class StorageConfig:
 @dataclass(frozen=True, slots=True)
 class RunConfig:
     schema_version: str
+    method: MethodConfig
     scenario: ScenarioConfig
     optimization: OptimizationConfig
     provider: ProviderConfig
@@ -77,10 +86,12 @@ class RunConfig:
     def load(cls, path: Path) -> "RunConfig":
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
         root = _mapping(raw, "<root>")
-        _exact(root, {"schema_version", "scenario", "optimization", "provider", "storage"}, "<root>")
+        _exact(root, {"schema_version", "method", "scenario", "optimization", "provider", "storage"}, "<root>")
         schema_version = _required_string(root, "schema_version", "<root>")
         if schema_version != CONFIG_SCHEMA_VERSION:
             raise ValueError(f"Unknown configuration schema: {schema_version}")
+        method_value = _mapping(root["method"], "method")
+        _required_and_allowed(method_value, {"type"}, {"type", "settings"}, "method")
         scenario_value = _mapping(root["scenario"], "scenario")
         _exact(scenario_value, {"type", "settings"}, "scenario")
         optimization_value = _mapping(root["optimization"], "optimization")
@@ -159,6 +170,10 @@ class RunConfig:
         provider_settings = _json_mapping(provider_value["settings"], "provider.settings")
         return cls(
             schema_version=schema_version,
+            method=MethodConfig(
+                type=_required_string(method_value, "type", "method"),
+                settings=_json_mapping(method_value.get("settings", {}), "method.settings"),
+            ),
             scenario=ScenarioConfig(type=_required_string(scenario_value, "type", "scenario"), settings=settings),
             optimization=OptimizationConfig(
                 task_selection=TaskSelectionConfig(
