@@ -199,6 +199,16 @@ class FailureDrivenPatch:
         working: Candidate = iteration.get("working")
         case_ids = _case_ids(iteration.get("batch"))
         evidence = iteration.get("evidence")
+        candidate_operation = services.op("iteration", number, "candidate")
+        diagnosis_operation = services.op("iteration", number, "diagnose-patch")
+        # A rejection is final. On resume, end the iteration as recorded instead of asking the session again,
+        # whose retry budget may now fail with a different reason.
+        rejected = services.store.find("MutationRejected", candidate_operation)
+        if rejected is not None:
+            self._exit_rejected(
+                iteration, case_ids, str(rejected.payload.get("verification_failure", "mutation rejected"))
+            )
+            return
         spec = services.scenario.prompt_pack.session(
             "diagnose_patch",
             {
@@ -215,8 +225,6 @@ class FailureDrivenPatch:
             workspace_root=services.store.run_dir / "workspaces" / f"iteration-{number:04d}-mutation",
         )
         mutation_session = services.scenario.harness_space.begin_mutation(working, mutation_context)
-        candidate_operation = services.op("iteration", number, "candidate")
-        diagnosis_operation = services.op("iteration", number, "diagnose-patch")
         try:
             diagnosis = await services.sessions.ensure(
                 logical_operation_id=diagnosis_operation,
@@ -234,12 +242,6 @@ class FailureDrivenPatch:
                          f"diagnosis session failed after retries: {error}")
             return
 
-        rejected = services.store.find("MutationRejected", candidate_operation)
-        if rejected is not None:
-            self._exit_rejected(
-                iteration, case_ids, str(rejected.payload.get("verification_failure", "mutation rejected"))
-            )
-            return
         finalized = services.store.find("CandidateFinalized", candidate_operation)
         if finalized is None:
             try:
