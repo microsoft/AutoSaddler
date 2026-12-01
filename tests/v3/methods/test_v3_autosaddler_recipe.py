@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sys
 from pathlib import Path
@@ -12,7 +13,7 @@ import yaml
 sys.path.insert(0, str(Path(__file__).parents[1] / "regression"))
 
 from scenarios import GOLDEN_DIR, SCENARIOS_BY_NAME, execute  # noqa: E402
-from test_v3_matches_v2 import run_v3  # noqa: E402
+from test_v3_matches_v2 import run_v3, v2_order_recipe  # noqa: E402
 
 from autosaddler.v3.cli import main  # noqa: E402
 from autosaddler.v3.config.registry import build_runtime  # noqa: E402
@@ -109,6 +110,27 @@ def test_v3_order_keeps_v2_decisions_in_the_golden_scenarios(name: str, tmp_path
 
     assert json.loads(json.dumps(decisions(actual["events"]))) == decisions(golden["events"])
     assert json.loads(json.dumps(actual["invocations"])) == golden["invocations"]
+
+
+@pytest.mark.parametrize("recipe_factory", [autosaddler_recipe, v2_order_recipe])
+def test_resume_after_a_recorded_rejection_keeps_it(recipe_factory, tmp_path: Path) -> None:
+    """A crash right after MutationRejected must not ask the exhausted diagnosis session again (a V2 bug)."""
+    spec = SCENARIOS_BY_NAME["diagnosis_retries_exhausted"]
+
+    def optimize(run):
+        return run_v3(run, recipe_factory=recipe_factory)
+
+    def rejections(events):
+        return [event["payload"] for event in events if event["event_type"] == "MutationRejected"]
+
+    uninterrupted = execute(spec, "v3", tmp_path / "uninterrupted", optimize)
+    crash_point = next(e["sequence"] for e in uninterrupted["events"] if e["event_type"] == "MutationRejected")
+    resumed = execute(
+        dataclasses.replace(spec, interrupt_after_transition=crash_point), "v3", tmp_path / "resumed", optimize
+    )
+
+    assert [invocation["status"] for invocation in resumed["invocations"]] == ["raised", "completed"]
+    assert rejections(resumed["events"]) == rejections(uninterrupted["events"])
 
 
 @pytest.mark.parametrize(
