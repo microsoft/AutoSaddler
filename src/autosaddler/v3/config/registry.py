@@ -18,7 +18,7 @@ from autosaddler.v3.core.policies import (
     PolicyBundle,
 )
 from autosaddler.v3.core.ports import AgentProvider, ScenarioComponents
-from autosaddler.v3.methods.autosaddler import STEP_ORDERS, autosaddler_recipe
+from autosaddler.v3.methods.autosaddler import autosaddler_recipe
 from autosaddler.v3.orchestrator import Orchestrator, Recipe
 from autosaddler.v3.plugins.api import (
     SCENARIO_PLUGIN_API_VERSION,
@@ -156,13 +156,10 @@ def default_registry() -> Registry:
 
 
 def _autosaddler_method(policies: PolicyBundle, settings: Mapping[str, JsonValue]) -> Recipe:
-    extra = sorted(settings.keys() - {"step_order"})
+    extra = sorted(settings.keys())
     if extra:
         raise ValueError(f"Invalid keys at method.settings for autosaddler: extra={extra}")
-    step_order = settings.get("step_order", "harness_first")
-    if step_order not in STEP_ORDERS:
-        raise ValueError(f"method.settings.step_order must be one of {list(STEP_ORDERS)}")
-    return autosaddler_recipe(policies, step_order=cast(Any, step_order))
+    return autosaddler_recipe(policies)
 
 
 def _builtin_scenario(name: str, factory: ScenarioFactory) -> ScenarioRegistration:

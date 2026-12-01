@@ -1,4 +1,4 @@
-"""AutoSaddler as a V3 recipe, in V3's default order: the working harness first, then the training tasks."""
+"""AutoSaddler as a V3 recipe: the working harness first, then the training tasks."""
 
 from __future__ import annotations
 
@@ -69,21 +69,11 @@ def test_default_recipe_chooses_the_harness_before_the_tasks() -> None:
         "gate",
         "development",
     ]
-    assert recipe.describe()["parameters"] == {"step_order": "harness_first"}
-
-
-def test_tasks_first_order_reproduces_v2() -> None:
-    recipe = autosaddler_recipe(_policies(), step_order="tasks_first")
-    assert [step["role"] for step in recipe.describe()["iteration"]][:2] == ["training_tasks", "working_harness"]
-
-
-def test_unknown_step_order_is_rejected() -> None:
-    with pytest.raises(ValueError, match="Unknown AutoSaddler step order"):
-        autosaddler_recipe(_policies(), step_order="sideways")
+    assert recipe.describe()["parameters"] == {}
 
 
 def test_parent_selection_does_not_see_the_training_batch(tmp_path: Path) -> None:
-    runtime = build_runtime(_config(tmp_path), run_id="harness-first")
+    runtime = build_runtime(_config(tmp_path), run_id="recipe")
     runtime.orchestrator.run()
     store = runtime.store
 
@@ -96,24 +86,21 @@ def test_parent_selection_does_not_see_the_training_batch(tmp_path: Path) -> Non
     evolve_started = next(i for i, e in enumerate(events) if e.event_type == "SessionStarted")
     batch_sampled = next(i for i, e in enumerate(events) if e.event_type == "BatchSampled")
     assert evolve_started < batch_sampled
-    assert store.read_json("resolved/recipe.json")["parameters"] == {"step_order": "harness_first"}
-
-
-def test_tasks_first_parent_selection_sees_the_batch(tmp_path: Path) -> None:
-    runtime = build_runtime(_config(tmp_path, step_order="tasks_first"), run_id="tasks-first")
-    runtime.orchestrator.run()
-    assert _session_context(runtime.store, ":iteration:0:evolve")["train_case_ids"] == ["train-a", "train-b"]
+    assert store.read_json("resolved/recipe.json")["iteration"][:2] == [
+        {"component": "agent_parent_selection", "role": "working_harness"},
+        {"component": "fixed_batch", "role": "training_tasks"},
+    ]
 
 
 @pytest.mark.parametrize(
     "name",
     ["accept_single", "decline", "two_iterations_with_reflection", "all_pass_early_exit", "empty_mutation"],
 )
-def test_harness_first_keeps_v2_decisions_in_the_golden_scenarios(name: str, tmp_path: Path) -> None:
-    """Reordering changes when the batch is sampled, not what the fake scenarios decide."""
+def test_v3_order_keeps_v2_decisions_in_the_golden_scenarios(name: str, tmp_path: Path) -> None:
+    """Choosing the harness first changes when the batch is sampled, not what the fake scenarios decide."""
     golden = json.loads((GOLDEN_DIR / f"{name}.json").read_text())
     actual = execute(
-        SCENARIOS_BY_NAME[name], "v3", tmp_path / "run", lambda run: run_v3(run, step_order="harness_first")
+        SCENARIOS_BY_NAME[name], "v3", tmp_path / "run", lambda run: run_v3(run, recipe_factory=autosaddler_recipe)
     )
 
     def decisions(events):
@@ -126,7 +113,7 @@ def test_harness_first_keeps_v2_decisions_in_the_golden_scenarios(name: str, tmp
 
 @pytest.mark.parametrize(
     ("settings", "message"),
-    [({"step_order": "sideways"}, "step_order must be one of"), ({"other": 1}, "extra=\\['other'\\]")],
+    [({"step_order": "tasks_first"}, "extra=\\['step_order'\\]"), ({"other": 1}, "extra=\\['other'\\]")],
 )
 def test_invalid_method_settings_are_rejected(tmp_path: Path, settings, message: str) -> None:
     with pytest.raises(ValueError, match=message):
