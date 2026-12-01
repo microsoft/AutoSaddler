@@ -1,7 +1,8 @@
 # AutoSaddler V3: Architecture Overview
 
 **A component-based platform for harness optimization research, built beside AutoSaddler V2 and independent of it.**
-*Final architecture proposal. Nothing described here has been implemented yet.*
+*Final architecture proposal. Steps 1–3 of the integration plan (section 7) are implemented in `src/autosaddler/v3`;
+the rest is not implemented yet.*
 
 An interactive version of this walkthrough is in `autosaddler_v3_architecture_overview.html`. Open it
 directly in a browser; it needs no network access.
@@ -95,8 +96,8 @@ ends by updating the optimizer state.*
    Components decide *what* to do.
 2. **A method is a recipe:** an ordered list of components for the stages above.
 3. **Keep V3 independent of V2.** V3 copies the V2 code it needs instead of importing it, so V3 has no
-   dependency on V2 and V2 is never edited. Existing methods keep their behaviour; intentional changes are
-   opt-in.
+   dependency on V2 and V2 is never edited. Existing methods make the same decisions as in V2, except for
+   the intentional changes in section 5, which are V3's default behaviour.
 
 ## 3. V3 architecture
 
@@ -304,7 +305,7 @@ flowchart LR
 * **V2 stays frozen.** V3 is a new, independent package beside V2. It does not import V2; the code it needs
   is copied into V3. Existing V2 configurations keep running on V2.
 * **Same behaviour first.** Regression tests record what V2 and the two research branches decide today. Each
-  V3 recipe must reproduce those decisions before the intentional changes are switched on.
+  V3 recipe must reproduce those decisions when the regression tests undo its intentional changes.
 * **Benchmark validation right after the AutoSaddler recipe.** The new architecture is shown to work on real
   benchmarks before more recipes are added: GAIA2 with the default Meta-ARE agent first, then ClawMark with
   OpenClaw (ported from the existing pre-V2 adapters), and Terminal-Bench 2.1 afterwards.

@@ -1,14 +1,20 @@
 """V3's AutoSaddler recipe makes the same decisions as V2.
 
 Each scenario recorded from V2 (see ``record_v2_golden.py``) is replayed with V3's orchestrator and the
-AutoSaddler recipe in V2's step order (training tasks before the working harness). The normalized event logs,
-paid work and results must match exactly. This test never imports V2.
+AutoSaddler recipe's components in V2's step order (training tasks before the working harness). The normalized
+event logs, paid work and results must match exactly. This test never imports V2.
+
+V3 itself always chooses the working harness first; the V2 order exists only here, as a test fixture. Swapping
+the two steps is its only difference from the V3 recipe, so matching the goldens shows that every shared
+component decides as V2 does.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -17,8 +23,10 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from scenarios import GOLDEN_DIR, SCENARIOS, ScenarioRun, execute  # noqa: E402
 
+from autosaddler.v3.core.policies import PolicyBundle  # noqa: E402
 from autosaddler.v3.methods.autosaddler import autosaddler_recipe  # noqa: E402
 from autosaddler.v3.orchestrator import Orchestrator  # noqa: E402
+from autosaddler.v3.orchestrator.recipe import Recipe  # noqa: E402
 
 
 def v3_session_options(engine_options: dict) -> dict:
@@ -35,12 +43,19 @@ def v3_session_options(engine_options: dict) -> dict:
     }
 
 
-def run_v3(run: ScenarioRun, *, step_order: str = "tasks_first"):
+def v2_order_recipe(policies: PolicyBundle) -> Recipe:
+    """The V3 AutoSaddler recipe with V2's order: training tasks first, then the working harness."""
+    recipe = autosaddler_recipe(policies)
+    working_harness, training_tasks, *rest = recipe.iteration
+    return dataclasses.replace(recipe, iteration=(training_tasks, working_harness, *rest))
+
+
+def run_v3(run: ScenarioRun, *, recipe_factory: Callable[[PolicyBundle], Recipe] = v2_order_recipe):
     orchestrator = Orchestrator(
         store=run.store,
         scenario=run.scenario,
         provider=run.provider,
-        recipe=autosaddler_recipe(run.policies, step_order=step_order),
+        recipe=recipe_factory(run.policies),
         budget=run.policies.budget,
         **v3_session_options(run.engine_options),
     )

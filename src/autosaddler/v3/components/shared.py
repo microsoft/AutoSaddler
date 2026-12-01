@@ -95,8 +95,8 @@ class PolicyBatch:
 class AgentParentSelection:
     """Working harness: a coding agent selects an accepted version, or composes several.
 
-    If the training batch has already been chosen, its case IDs are passed to the session; in V3's default
-    order the harness is chosen first and the session does not see the batch.
+    The harness is chosen before the training batch, so the session does not see the batch. The V2 regression
+    tests reorder the recipe so that the batch comes first; only then are its case IDs passed to the session.
     """
 
     name = "agent_parent_selection"

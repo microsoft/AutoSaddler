@@ -1,6 +1,6 @@
 """Builds the V3 orchestrator with the AutoSaddler recipe from V2-engine-style arguments.
 
-Lets the ported V2 engine tests run against V3 with minimal edits. Uses V3's default step order.
+Lets the ported V2 engine tests run against V3 with minimal edits.
 """
 
 from __future__ import annotations
@@ -20,13 +20,12 @@ def AutoSaddlerOrchestrator(  # noqa: N802 - stands in for the V2 engine class i
     reflection_timeout_seconds: float | None = None,
     session_retries: int = 2,
     session_retry_backoff_seconds: float = 0.0,
-    step_order: str = "harness_first",
 ) -> Orchestrator:
     orchestrator = Orchestrator(
         store=store,
         scenario=scenario,
         provider=provider,
-        recipe=autosaddler_recipe(policies, step_order=step_order),
+        recipe=autosaddler_recipe(policies),
         budget=policies.budget,
         session_timeouts={
             "evolve": selection_timeout_seconds or diagnosis_patch_timeout_seconds,

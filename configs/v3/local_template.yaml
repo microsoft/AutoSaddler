@@ -2,10 +2,6 @@
 schema_version: autosaddler/v3
 method:
   type: autosaddler
-  settings:
-    # harness_first (V3 default): choose the working harness, then the training tasks.
-    # tasks_first: V2's order, kept for regression comparison.
-    step_order: harness_first
 scenario:
   type: fake
   settings:

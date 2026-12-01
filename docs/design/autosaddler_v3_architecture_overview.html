@@ -236,7 +236,7 @@ footer{max-width:1180px;margin:0 auto;padding:1.5rem 16px 3rem;color:var(--muted
 
 <main>
   <header class="hero">
-    <span class="status">Final architecture proposal · not implemented</span>
+    <span class="status">Final architecture proposal · steps 1–3 implemented</span>
     <h1>AutoSaddler V3: Architecture Overview</h1>
     <p class="lead">A component-based platform for harness optimization research, built beside AutoSaddler V2 and independent of it.</p>
     <div class="legend" aria-label="Colour legend">
@@ -320,8 +320,8 @@ footer{max-width:1180px;margin:0 auto;padding:1.5rem 16px 3rem;color:var(--muted
         Components decide <i>what</i> to do.</li>
       <li><b>A method is a recipe:</b> an ordered list of components for the stages above.</li>
       <li><b>Keep V3 independent of V2.</b> V3 copies the V2 code it needs instead of importing it, so V3 has no
-        dependency on V2 and V2 is never edited. Existing methods keep their behaviour; intentional changes are
-        opt-in.</li>
+        dependency on V2 and V2 is never edited. Existing methods make the same decisions as in V2, except for
+        the intentional changes in section 5, which are V3's default behaviour.</li>
     </ol>
   </section>
 
@@ -539,7 +539,7 @@ final:   best_on_development</code></pre>
       <li><b>V2 stays frozen.</b> V3 is a new, independent package beside V2. It does not import V2; the code it needs is
         copied into V3. Existing V2 configurations keep running on V2.</li>
       <li><b>Same behaviour first.</b> Regression tests record what V2 and the two research branches decide today. Each V3
-        recipe must reproduce those decisions before the intentional changes are switched on.</li>
+        recipe must reproduce those decisions when the regression tests undo its intentional changes.</li>
       <li><b>Benchmark validation right after the AutoSaddler recipe.</b> The new architecture is shown to work on real
         benchmarks before more recipes are added: GAIA2 with the default Meta-ARE agent first, then ClawMark with OpenClaw
         (ported from the existing pre-V2 adapters), and Terminal-Bench 2.1 afterwards.</li>
