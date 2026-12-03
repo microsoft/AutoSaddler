@@ -18,6 +18,7 @@ from autosaddler.v3.core.attempts import EventEvaluationAttemptSink
 from autosaddler.v3.core.domain import ArtifactRef, Candidate, Case, sha256_digest
 from autosaddler.v3.core.ports import EvaluationContext, MaterializedHarness
 from autosaddler.v3.harness.git import GitVerificationContext
+from autosaddler.v3.plugins.terminal_bench_2.agent_wrapper.cancellation import run_cancellable
 from autosaddler.v3.plugins.terminal_bench_2.config import (
     TerminalBench2Settings,
     agent_module_path,
@@ -196,6 +197,7 @@ def test_harbor_environment_scrubs_credentials_and_wraps_the_candidate(
         "__init__.py",
         "azure_auth.py",
         "azure_token_wrapper.py",
+        "cancellation.py",
     ]
 
 
@@ -240,6 +242,67 @@ def test_a_hung_harbor_job_is_killed_and_reported(tmp_path: Path) -> None:
         "reason": "harbor_timeout",
         "detail": f"Harbor did not finish; see {run.log_path}",
     }
+
+
+async def _agent_that_swallows_cancellations(log: list[str], *, swallow: int, give_up_after: float = 5.0) -> str:
+    """Like litellm's Azure client under Terminus-2's retries: a cancellation becomes an ordinary, retried error."""
+    loop = asyncio.get_running_loop()
+    stop_at = loop.time() + give_up_after
+    while loop.time() < stop_at:
+        try:
+            await asyncio.sleep(0.01)
+        except asyncio.CancelledError:
+            if len(log) >= swallow:
+                log.append("stopped")
+                raise
+            log.append("swallowed")
+    return "finished"
+
+
+def test_without_redelivery_harbor_loses_a_swallowed_agent_timeout() -> None:
+    log: list[str] = []
+
+    async def main() -> str:
+        return await asyncio.wait_for(_agent_that_swallows_cancellations(log, swallow=1, give_up_after=0.3), 0.05)
+
+    assert asyncio.run(main()) == "finished"
+    assert log == ["swallowed"]
+
+
+def test_the_wrapper_redelivers_a_swallowed_agent_timeout() -> None:
+    log: list[str] = []
+
+    async def main() -> None:
+        agent = _agent_that_swallows_cancellations(log, swallow=2)
+        await asyncio.wait_for(run_cancellable(agent, interval=0.05, limit=5.0), 0.05)
+
+    with pytest.raises(TimeoutError):
+        asyncio.run(main())
+    assert log == ["swallowed", "swallowed", "stopped"]
+
+
+def test_redelivery_is_bounded_and_passes_results_through() -> None:
+    log: list[str] = []
+
+    async def main() -> float:
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        agent = _agent_that_swallows_cancellations(log, swallow=10_000, give_up_after=1.5)
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(run_cancellable(agent, interval=0.05, limit=0.2), 0.05)
+        return loop.time() - started
+
+    assert asyncio.run(main()) < 1.0
+
+    async def value() -> int:
+        return 7
+
+    async def error() -> None:
+        raise ValueError("agent error")
+
+    assert asyncio.run(run_cancellable(value())) == 7
+    with pytest.raises(ValueError, match="agent error"):
+        asyncio.run(run_cancellable(error()))
 
 
 def test_trial_outcome_is_binary_and_carries_usage() -> None:
@@ -471,7 +534,9 @@ def test_components_wire_the_harness_scope_and_record_the_benchmark(tmp_path: Pa
     benchmark = components.resolved_entities["resolved/benchmark.json"]
     assert benchmark["harbor_version"] == "0.3.0" and benchmark["model"] == "azure/gpt-5.5-20260424"
     assert set(benchmark["agent_wrapper_sha256"]) == {
+        "agent_wrapper/__init__.py",
         "agent_wrapper/azure_auth.py",
+        "agent_wrapper/cancellation.py",
         "agent_wrapper/azure_token_wrapper.py",
     }
     dataset = components.resolved_entities["resolved/sources/dataset.json"]

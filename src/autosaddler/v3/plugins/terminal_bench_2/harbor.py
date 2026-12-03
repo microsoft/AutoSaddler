@@ -24,12 +24,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from autosaddler.v3.core.domain import sha256_digest
+
 logger = logging.getLogger(__name__)
 
 JOB_NAME = "run"
 SNAPSHOT_PACKAGE = "agent_snapshot"
 _WRAPPER_IMPORT_PATH = f"{SNAPSHOT_PACKAGE}.azure_token_wrapper:AgentHarness"
 _WRAPPER_SOURCE = Path(__file__).parent / "agent_wrapper"
+WRAPPER_FILES = ("__init__.py", "azure_auth.py", "azure_token_wrapper.py", "cancellation.py")
 _SENSITIVE_PREFIXES = ("COPILOT_", "PROPOSER_", "ANTHROPIC_", "AWS_", "GOOGLE_")
 _SENSITIVE_NAMES = frozenset(
     {
@@ -91,6 +94,11 @@ class HarborRun:
     log_path: Path
     return_code: int
     timed_out: bool
+
+
+def agent_wrapper_sha256() -> dict[str, str]:
+    """Digest of every wrapper file copied into Harbor runs; the wrapper's behavior is part of the evaluation."""
+    return {f"agent_wrapper/{name}": sha256_digest((_WRAPPER_SOURCE / name).read_bytes()) for name in WRAPPER_FILES}
 
 
 class HarborRunner:
@@ -182,7 +190,7 @@ class HarborRunner:
 
         snapshot = attempt_dir / SNAPSHOT_PACKAGE
         snapshot.mkdir(parents=True, exist_ok=True)
-        for name in ("__init__.py", "azure_auth.py", "azure_token_wrapper.py"):
+        for name in WRAPPER_FILES:
             shutil.copy2(_WRAPPER_SOURCE / name, snapshot / name)
         assert self.azure_config_dir is not None and self.azure_resource is not None
         environment["PYTHONPATH"] = os.pathsep.join([str(attempt_dir), *python_paths])

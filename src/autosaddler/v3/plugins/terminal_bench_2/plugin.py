@@ -5,13 +5,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from autosaddler.v3.core.domain import JsonValue, sha256_digest
+from autosaddler.v3.core.domain import JsonValue
 from autosaddler.v3.core.ports import ScenarioComponents
 from autosaddler.v3.harness.git import GitHarnessSpace
 from autosaddler.v3.plugins.terminal_bench_2.config import TerminalBench2Settings, harbor_version
 from autosaddler.v3.plugins.terminal_bench_2.evaluator import TerminalBench2Evaluator
 from autosaddler.v3.plugins.terminal_bench_2.evidence import TerminalBench2EvidenceBuilder
-from autosaddler.v3.plugins.terminal_bench_2.harbor import HarborRunner
+from autosaddler.v3.plugins.terminal_bench_2.harbor import HarborRunner, agent_wrapper_sha256
 from autosaddler.v3.plugins.terminal_bench_2.prompt_pack import (
     TerminalBench2PromptPack,
     terminal_bench_2_prompt_composition_entity,
@@ -21,7 +21,6 @@ from autosaddler.v3.prompting.assets import prompt_source_entities
 from autosaddler.v3.storage.local import LocalRunStore
 
 REQUIRED_CAPABILITIES = frozenset({"read_workspace", "edit_workspace", "run_commands", "load_skills"})
-_WRAPPER_FILES = ("agent_wrapper/azure_auth.py", "agent_wrapper/azure_token_wrapper.py")
 
 
 def build_terminal_bench_2_components(
@@ -149,7 +148,7 @@ def _resolved_entities(settings: TerminalBench2Settings, train_cases, developmen
             "rate_limit_backoff_jitter_seconds": settings.rate_limit_backoff_jitter_seconds,
             "task_oracle_source": str(settings.task_oracle_source) if settings.task_oracle_source else None,
             "harbor_task_cache": str(settings.harbor_task_cache),
-            "agent_wrapper_sha256": {name: sha256_digest((plugin_root / name).read_bytes()) for name in _WRAPPER_FILES},
+            "agent_wrapper_sha256": agent_wrapper_sha256(),
         },
         "resolved/mutation_scope.json": {
             "project_subdir": settings.project_subdir.as_posix(),

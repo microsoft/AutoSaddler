@@ -1,6 +1,7 @@
 """Inject a refreshable Azure CLI token into a TB2 candidate agent.
 
-Ported from the pre-V3 AutoSaddler Terminal-Bench 2 adapter. Unlike the adapter, the wrapper has no built-in endpoint: the endpoint and token resource come
+Ported from the pre-V3 AutoSaddler Terminal-Bench 2 adapter, plus ``run`` re-delivering a swallowed agent timeout
+(see ``cancellation``). Unlike the adapter, the wrapper has no built-in endpoint: the endpoint and token resource come
 from the environment that HarborRunner sets from the scenario settings. This module runs inside Harbor's Python
 environment (it is copied next to each task run), not inside AutoSaddler.
 """
@@ -14,6 +15,7 @@ from pathlib import Path
 from openai import AsyncAzureOpenAI
 
 from .azure_auth import AzureCliTokenProvider
+from .cancellation import run_cancellable
 
 DEFAULT_API_VERSION = "2025-04-01-preview"
 
@@ -144,3 +146,6 @@ class AgentHarness(CandidateAgentHarness):
             "authentication": "azure_cli_token_provider",
             "client": "preconfigured_async_azure_openai",
         }
+
+    async def run(self, *args, **kwargs):
+        return await run_cancellable(super().run(*args, **kwargs))

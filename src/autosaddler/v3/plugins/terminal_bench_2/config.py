@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from autosaddler.v3.core.domain import Case, JsonValue, canonical_json, sha256_digest
+from autosaddler.v3.plugins.terminal_bench_2.harbor import agent_wrapper_sha256
 
 PATCH_PHASE_MODES = ("mixed", "full_coverage")
 AUTH_MODES = ("azure_cli_helper", "api_key")
@@ -270,6 +271,7 @@ class TerminalBench2Settings:
                     "task_timeout_seconds": self.task_timeout_seconds,
                     "project_subdir": self.project_subdir.as_posix(),
                     "agent_import_paths": list(self.agent_import_paths),
+                    "agent_wrapper_sha256": agent_wrapper_sha256() if self.auth_mode == "azure_cli_helper" else None,
                     "scoring": "binary_reward_gt_zero_v1",
                 }
             )
