@@ -125,26 +125,28 @@ class GitHarnessSpace:
     ) -> WorkspaceDelta:
         parent_entries = _workspace_entries(session.workspace, session.workspace)
         attempt_entries = _workspace_entries(attempt_workspace, session.workspace)
+        # Symlinks the source repository already tracks are carried unchanged; a symlink the attempt creates or
+        # retargets is recorded so that applying the delta rejects the mutation.
+        parent_links = _workspace_symlinks(session.workspace, session.workspace)
+        attempt_links = _workspace_symlinks(attempt_workspace, session.workspace)
         changed_paths = tuple(
             sorted(
                 path
-                for path in parent_entries.keys() | attempt_entries.keys()
-                if parent_entries.get(path) != attempt_entries.get(path)
-                and not (path not in attempt_entries and _within(PurePosixPath(path), SANITIZED_SOURCE_ASSETS))
+                for path in parent_entries.keys() | attempt_entries.keys() | parent_links.keys() | attempt_links.keys()
+                if (parent_entries.get(path), parent_links.get(path))
+                != (attempt_entries.get(path), attempt_links.get(path))
+                and not (
+                    path not in attempt_entries
+                    and path not in attempt_links
+                    and _within(PurePosixPath(path), SANITIZED_SOURCE_ASSETS)
+                )
             )
         )
         payload = {
             "schema_version": "autosaddler-workspace-delta/v1",
             "attempt_operation_id": attempt_operation_id,
             "parent_candidate_id": session.parent.candidate_id,
-            "entries": [
-                {
-                    "path": path,
-                    "content_base64": attempt_entries[path][0] if path in attempt_entries else None,
-                    "executable": attempt_entries[path][1] if path in attempt_entries else None,
-                }
-                for path in changed_paths
-            ],
+            "entries": [_delta_entry(path, attempt_entries, attempt_links) for path in changed_paths],
         }
         encoded = (canonical_json(payload) + "\n").encode("utf-8")
         digest = sha256_digest(encoded)
@@ -195,17 +197,22 @@ class GitHarnessSpace:
         if tuple(str(path) for path in paths) != delta.changed_paths:
             raise ValueError("Workspace delta changed paths mismatch")
         self._require_writable(paths)
+        linked = sorted(str(path) for path, entry in zip(paths, entries, strict=True) if "symlink_target" in entry)
+        if linked:
+            raise ValueError(f"Candidate mutation may not create or retarget symlinks: {', '.join(linked)}")
         for path, entry in zip(paths, entries, strict=True):
             destination = session.workspace.joinpath(*path.parts)
             content = entry.get("content_base64")
             if content is None:
-                if destination.is_dir():
+                if destination.is_dir() and not destination.is_symlink():
                     shutil.rmtree(destination)
                 else:
                     destination.unlink(missing_ok=True)
                 continue
             if not isinstance(content, str) or not isinstance(entry.get("executable"), bool):
                 raise TypeError(f"Malformed workspace delta entry: {path}")
+            if destination.is_symlink():
+                destination.unlink()
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(base64.b64decode(content, validate=True))
             destination.chmod(0o755 if entry["executable"] else 0o644)
@@ -232,6 +239,7 @@ class GitHarnessSpace:
             raise ValueError("Candidate mutation must change at least one allowlisted file")
         if self.verifier is not None:
             pre_verification_entries = _workspace_entries(session.workspace, session.workspace)
+            pre_verification_links = _workspace_symlinks(session.workspace, session.workspace)
             try:
                 verdict = self.verifier(
                     GitVerificationContext(
@@ -247,25 +255,37 @@ class GitHarnessSpace:
                     session.workspace,
                     pre_verification_entries,
                 )
+                _restore_workspace_symlinks(session.workspace, session.workspace, pre_verification_links)
                 raise
-            if _workspace_entries(session.workspace, session.workspace) != pre_verification_entries:
+            if (
+                _workspace_entries(session.workspace, session.workspace) != pre_verification_entries
+                or _workspace_symlinks(session.workspace, session.workspace) != pre_verification_links
+            ):
                 _restore_workspace_entries(
                     session.workspace,
                     session.workspace,
                     pre_verification_entries,
                 )
+                _restore_workspace_symlinks(session.workspace, session.workspace, pre_verification_links)
                 raise RuntimeError(f"Mutation workspace changed during verification: {session.workspace}")
             if not verdict.accepted:
                 raise ValueError(f"{verdict.check}: {verdict.summary}")
         if workspace_revision == parent_revision:
             _git(session.workspace, "add", "--", *(str(path) for path in changed_paths))
+            # The candidate's own repository hooks (for example a lint pre-commit hook a build installed) must not
+            # decide whether the harness can record a candidate.
             _git(
                 session.workspace,
                 "-c",
                 "user.name=AutoSaddler",
                 "-c",
                 "user.email=autosaddler@local",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "commit.gpgsign=false",
                 "commit",
+                "--no-verify",
                 "-m",
                 f"AutoSaddler candidate {session.session_id[:20]}",
             )
@@ -518,8 +538,55 @@ def _within(path: PurePosixPath, roots: Sequence[PurePosixPath]) -> bool:
     return any(path == root or root in path.parents for root in roots)
 
 
+def _delta_entry(
+    path: str,
+    entries: Mapping[str, tuple[str, bool]],
+    links: Mapping[str, str],
+) -> dict[str, JsonValue]:
+    if path in entries:
+        return {"path": path, "content_base64": entries[path][0], "executable": entries[path][1]}
+    if path in links:
+        return {"path": path, "content_base64": None, "executable": None, "symlink_target": links[path]}
+    return {"path": path, "content_base64": None, "executable": None}
+
+
 def _workspace_entries(root: Path, git_reference: Path) -> dict[str, tuple[str, bool]]:
+    """Regular files in the workspace (symlinks are listed separately by ``_workspace_symlinks``)."""
     entries: dict[str, tuple[str, bool]] = {}
+    for relative, path in _workspace_paths(root, git_reference):
+        if path.is_symlink() or not path.is_file():
+            continue
+        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+        executable = bool(path.stat().st_mode & stat.S_IXUSR)
+        entries[relative.as_posix()] = (encoded, executable)
+    return entries
+
+
+def _workspace_symlinks(root: Path, git_reference: Path) -> dict[str, str]:
+    return {
+        relative.as_posix(): os.readlink(path)
+        for relative, path in _workspace_paths(root, git_reference)
+        if path.is_symlink()
+    }
+
+
+def _restore_workspace_symlinks(root: Path, git_reference: Path, expected: Mapping[str, str]) -> None:
+    current = _workspace_symlinks(root, git_reference)
+    for raw_path in sorted(current.keys() | expected.keys()):
+        if current.get(raw_path) == expected.get(raw_path):
+            continue
+        path = root.joinpath(*PurePosixPath(raw_path).parts)
+        if path.is_symlink() or path.is_file():
+            path.unlink()
+        elif path.is_dir():
+            shutil.rmtree(path)
+        if raw_path in expected:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink(expected[raw_path], path)
+
+
+def _workspace_paths(root: Path, git_reference: Path) -> list[tuple[PurePosixPath, Path]]:
+    paths: list[tuple[PurePosixPath, Path]] = []
     git_dir = _git(git_reference, "rev-parse", "--absolute-git-dir")
     listed = subprocess.run(
         [
@@ -542,15 +609,8 @@ def _workspace_entries(root: Path, git_reference: Path) -> dict[str, tuple[str, 
         relative = _relative_path(raw_path.decode("utf-8"))
         if _within(relative, PROVIDER_ASSETS):
             continue
-        path = root.joinpath(*relative.parts)
-        if path.is_symlink():
-            raise ValueError(f"Candidate mutation may not create symlinks: {relative}")
-        if not path.is_file():
-            continue
-        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
-        executable = bool(path.stat().st_mode & stat.S_IXUSR)
-        entries[relative.as_posix()] = (encoded, executable)
-    return entries
+        paths.append((relative, root.joinpath(*relative.parts)))
+    return paths
 
 
 def _restore_workspace_entries(
