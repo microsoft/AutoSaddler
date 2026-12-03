@@ -2,8 +2,9 @@
 
 It contains no method-specific logic. Every iteration goes through the same lifecycle:
 
-1. Start the iteration (budget check).
-2. Run deferred work owned by state components (for example reflection).
+1. Run deferred work owned by state components (for example reflection). It runs before the budget check because
+   it may spend rollouts.
+2. Start the iteration (budget check).
 3. Run the recipe's steps. A step may end the iteration early; the remaining steps are skipped.
 4. Finalize the outcome.
 5. Update the optimizer state (always, including after an early exit).
@@ -156,13 +157,14 @@ class Orchestrator:
             await step.run(self.services)
 
         for number in range(self.budget.max_iterations):
-            # 1. Start the iteration: budget check.
+            # 1. Deferred work from earlier iterations. It may spend rollouts, so it runs before the budget check;
+            #    otherwise an interrupted run would admit a different number of iterations than an uninterrupted one.
+            if number > 0:
+                await self._drain_deferred()
+            # 2. Start the iteration: budget check.
             state = self._state()
             if not self.budget.allows_iteration(iteration=number, attempted_rollouts=state.attempted_rollouts):
                 break
-            # 2. Deferred work from earlier iterations.
-            if number > 0:
-                await self._drain_deferred()
             if self.store.find("IterationCompleted", operation_id(self.store.run_id, "iteration", number)):
                 continue
             await self._run_iteration(number)

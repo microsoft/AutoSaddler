@@ -170,6 +170,9 @@ class ScenarioComponents:
             raise ValueError("Scenario evaluation_repetitions must be positive")
         train_ids = {case.case_id for case in self.train_cases}
         development_ids = {case.case_id for case in self.development_cases}
+        # Checked here so an invalid scenario fails before any paid session (parent selection precedes sampling).
+        if len(train_ids) != len(self.train_cases) or len(development_ids) != len(self.development_cases):
+            raise ValueError("Case IDs must be unique within the train and development splits")
         if not train_ids or not development_ids:
             raise ValueError("Scenarios require non-empty train and development cases")
         if train_ids & development_ids:

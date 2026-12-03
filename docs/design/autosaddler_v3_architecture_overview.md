@@ -201,8 +201,8 @@ component has what it needs, and unsupported combinations are rejected.
 
 ```mermaid
 flowchart TB
-  L1["1 · Start the iteration<br/>(budget check)"]:::orch
-  L2["2 · Run deferred work<br/>(e.g. reflection)"]:::orch
+  L1["1 · Run deferred work<br/>(e.g. reflection)"]:::orch
+  L2["2 · Start the iteration<br/>(budget check)"]:::orch
   L3["3 · Run the recipe's steps"]:::comp
   L4["4 · Finalize the outcome<br/>(e.g. accepted, declined)"]:::orch
   L5["5 · Update optimizer state"]:::comp
@@ -220,7 +220,7 @@ Blue: recorded by the Foundation.*
 
 * **Early exit.** A step can end the iteration early, for example when every training task already
   succeeds. The remaining steps are skipped, but the state update still runs.
-* **Deferred work.** Reflection runs at the start of the next iteration, as it does in V2.
+* **Deferred work.** Reflection runs at the start of the next iteration, before the budget check, as it does in V2.
 * **Resume.** Every step's result is recorded, so a resumed run continues where it stopped.
 
 ## 5. How the methods fit
