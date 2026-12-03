@@ -1,0 +1,746 @@
+"""Shared optimization components: they make up AutoSaddler, and other methods reuse them.
+
+Each class fills one role. Together they reproduce the V2 engine's iteration, with the same operation IDs and
+event payloads, so V2 runs can be compared with V3 runs event by event.
+
+Slots exchanged through the iteration (see ``Iteration``):
+
+* ``batch``: the training cases (tuple of ``Case``)
+* ``selection``: the parent-selection plan (``CompositionPlan``)
+* ``base``: the accepted version the iteration starts from and keeps if nothing is accepted
+* ``working``: the harness that is evaluated and patched (``base``, or a composition of accepted versions)
+* ``before_evaluation`` / ``evidence``: the working harness's training evaluation and the evidence built from it
+* ``child`` / ``diagnosis`` / ``mutation_label``: the patched harness, the diagnosis session, its patch label
+* ``after_evaluation`` / ``verdict``: the child's training evaluation and the acceptance verdict
+* ``development_evaluation``: the child's development evaluation, or ``None``
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import cast
+
+from autosaddler.v3.core.domain import Candidate, Case, Evaluation, JsonValue, PatchVerdict, canonical_json, sha256_digest
+from autosaddler.v3.core.policies import (
+    DevelopmentDecision,
+    EpochShuffledTaskSelectionPolicy,
+    FixedTaskSelectionPolicy,
+    FullOnAcceptDevelopment,
+    MatchedValidStrictImprovement,
+    MeanDevelopmentRanking,
+)
+from autosaddler.v3.core.ports import CompositionPlan, MutationContext
+from autosaddler.v3.core.serde import candidate_from, record
+from autosaddler.v3.foundation.sessions import SessionRetriesExhausted
+from autosaddler.v3.orchestrator.context import Iteration, Outcome, Services
+from autosaddler.v3.orchestrator.recipe import FinalChoice
+from autosaddler.v3.prompting.models import SessionResult
+
+# --- start ------------------------------------------------------------------------------------------------------
+
+
+class SeedDevelopmentEvaluation:
+    """Evaluates the seed harness on the development set once, when the run starts."""
+
+    name = "seed_development_evaluation"
+
+    async def run(self, services: Services) -> None:
+        state = services.state()
+        seed = state.candidates[state.accepted_candidate_ids[0]]
+        await services.evaluations.ensure(
+            logical_operation_id=services.op("seed", "development"),
+            candidate=seed,
+            cases=services.scenario.development_cases,
+            purpose="development",
+            iteration=0,
+        )
+
+
+# --- training tasks ---------------------------------------------------------------------------------------------
+
+
+class PolicyBatch:
+    """Training tasks: a fixed or epoch-shuffled mini-batch from the training set."""
+
+    role = "training_tasks"
+    requires: frozenset[str] = frozenset()
+    provides = frozenset({"batch"})
+
+    def __init__(self, policy: FixedTaskSelectionPolicy | EpochShuffledTaskSelectionPolicy) -> None:
+        self.policy = policy
+        self.name = f"{'fixed' if isinstance(policy, FixedTaskSelectionPolicy) else 'epoch_shuffled'}_batch"
+
+    async def run(self, iteration: Iteration, services: Services) -> None:
+        batch_operation = services.op("iteration", iteration.number, "batch")
+        batch_event = services.store.find("BatchSampled", batch_operation)
+        if batch_event is None:
+            selection = self.policy.select(services.scenario.train_cases, iteration.number)
+            batch_event = services.store.append(
+                "BatchSampled",
+                batch_operation,
+                {
+                    "iteration": iteration.number,
+                    "case_ids": list(selection.case_ids),
+                    "provenance": selection.provenance,
+                },
+            )
+        case_ids = _string_list(batch_event.payload.get("case_ids"), "sampled case_ids")
+        cases_by_id = {case.case_id: case for case in services.scenario.train_cases}
+        iteration.put("batch", tuple(cases_by_id[case_id] for case_id in case_ids))
+
+
+# --- working harness --------------------------------------------------------------------------------------------
+
+
+class AgentParentSelection:
+    """Working harness: a coding agent selects an accepted version, or composes several.
+
+    The harness is chosen before the training batch, so the session does not see the batch. The V2 regression
+    tests reorder the recipe so that the batch comes first; only then are its case IDs passed to the session.
+    """
+
+    name = "agent_parent_selection"
+    role = "working_harness"
+    requires: frozenset[str] = frozenset()
+    provides = frozenset({"selection", "base", "working"})
+
+    async def run(self, iteration: Iteration, services: Services) -> None:
+        state = services.state()
+        component_source_options: dict[str, list[str]] = {}
+        for candidate_id in state.accepted_candidate_ids:
+            change = state.candidates[candidate_id].change
+            if change is None:
+                continue
+            for unit in change.changed_units:
+                component_source_options.setdefault(unit, []).append(candidate_id)
+        context: dict[str, JsonValue] = {
+            "iteration": iteration.number,
+            "candidate_ids": list(state.accepted_candidate_ids),
+            "component_source_options": component_source_options,
+        }
+        if iteration.has("batch"):
+            context["train_case_ids"] = [case.case_id for case in iteration.get("batch")]
+        evolve = await services.sessions.ensure(
+            logical_operation_id=services.op("iteration", iteration.number, "evolve"),
+            spec=services.scenario.prompt_pack.session("evolve", context),
+            source_workspace=None,
+            result_validator=lambda result: selection_failure_reason(result, state.accepted_candidate_ids),
+            metrics_context={"stage": "proposal.selection", "iteration": iteration.number},
+        )
+        plan = selection_plan(evolve, state.accepted_candidate_ids)
+        base = state.candidates[plan.parents[0]]
+        working = base
+        if plan.selections:
+            composition_operation = services.op("iteration", iteration.number, "composition")
+            composition_event = services.store.find("CandidateFinalized", composition_operation)
+            if composition_event is None:
+                composed = services.scenario.harness_space.compose(plan)
+                working = state.candidates.get(composed.candidate_id, composed)
+                services.store.append(
+                    "CandidateFinalized",
+                    composition_operation,
+                    {"iteration": iteration.number, "kind": "composition", "candidate": record(working)},
+                )
+            else:
+                working = candidate_from(composition_event.payload.get("candidate"))
+        iteration.put("selection", plan)
+        iteration.put("base", base)
+        iteration.put("working", working)
+
+
+# --- evidence ---------------------------------------------------------------------------------------------------
+
+
+class MinibatchRun:
+    """Evidence: run the working harness on the batch; end the iteration early if every task succeeds."""
+
+    name = "minibatch_run"
+    role = "evidence"
+    requires = frozenset({"working", "base", "batch"})
+    provides = frozenset({"before_evaluation", "evidence"})
+
+    async def run(self, iteration: Iteration, services: Services) -> None:
+        working: Candidate = iteration.get("working")
+        evaluation = await services.evaluations.ensure(
+            logical_operation_id=services.op("iteration", iteration.number, "train-before"),
+            candidate=working,
+            cases=iteration.get("batch"),
+            purpose="train_before",
+            iteration=iteration.number,
+        )
+        iteration.record_evaluated(working)
+        iteration.put("before_evaluation", evaluation)
+        if all(observation.disposition == "success" for observation in evaluation.observations):
+            iteration.exit_early(
+                Outcome(
+                    label="no_training_failures",
+                    accepted=False,
+                    resulting_candidate=iteration.get("base"),
+                    details=_selection_details(iteration),
+                )
+            )
+            return
+        iteration.put("evidence", services.scenario.evidence_builder.build(evaluation))
+
+
+# --- harness update ---------------------------------------------------------------------------------------------
+
+
+class FailureDrivenPatch:
+    """Harness update: a coding agent diagnoses the failures and patches the working harness."""
+
+    name = "failure_driven_patch"
+    role = "harness_update"
+    requires = frozenset({"working", "base", "batch", "evidence"})
+    provides = frozenset({"child", "diagnosis", "mutation_label"})
+
+    async def run(self, iteration: Iteration, services: Services) -> None:
+        number = iteration.number
+        working: Candidate = iteration.get("working")
+        case_ids = _case_ids(iteration.get("batch"))
+        evidence = iteration.get("evidence")
+        candidate_operation = services.op("iteration", number, "candidate")
+        diagnosis_operation = services.op("iteration", number, "diagnose-patch")
+        # A rejection is final. On resume, end the iteration as recorded instead of asking the session again,
+        # whose retry budget may now fail with a different reason.
+        rejected = services.store.find("MutationRejected", candidate_operation)
+        if rejected is not None:
+            self._exit_rejected(
+                iteration, case_ids, str(rejected.payload.get("verification_failure", "mutation rejected"))
+            )
+            return
+        spec = services.scenario.prompt_pack.session(
+            "diagnose_patch",
+            {
+                "iteration": number,
+                "candidate_ids": [working.candidate_id],
+                "train_case_ids": list(case_ids),
+                "evidence": record(evidence),
+            },
+        )
+        mutation_context = MutationContext(
+            iteration=number,
+            patch_label=spec.mutation_label or "diagnosis-patch",
+            evidence=evidence,
+            workspace_root=services.store.run_dir / "workspaces" / f"iteration-{number:04d}-mutation",
+        )
+        mutation_session = services.scenario.harness_space.begin_mutation(working, mutation_context)
+        try:
+            diagnosis = await services.sessions.ensure(
+                logical_operation_id=diagnosis_operation,
+                spec=spec,
+                source_workspace=mutation_session.workspace,
+                mutation_session=mutation_session,
+                metrics_context={
+                    "stage": "proposal.patch",
+                    "iteration": number,
+                    "candidate_id": working.candidate_id,
+                },
+            )
+        except SessionRetriesExhausted as error:
+            self._reject(iteration, services, candidate_operation, diagnosis_operation, case_ids,
+                         f"diagnosis session failed after retries: {error}")
+            return
+
+        finalized = services.store.find("CandidateFinalized", candidate_operation)
+        if finalized is None:
+            try:
+                outcome = services.sessions.mutation_outcome(logical_operation_id=diagnosis_operation, result=diagnosis)
+                services.scenario.harness_space.apply_mutation(mutation_session, outcome)
+                child = services.scenario.harness_space.finalize(mutation_session)
+            except (FileNotFoundError, TypeError, ValueError) as error:
+                self._reject(iteration, services, candidate_operation, diagnosis_operation, case_ids,
+                             f"{type(error).__name__}: {error}")
+                return
+            services.store.append(
+                "CandidateFinalized",
+                candidate_operation,
+                {"iteration": number, "candidate": record(child)},
+            )
+        else:
+            child = candidate_from(finalized.payload.get("candidate"))
+        iteration.put("child", child)
+        iteration.put("diagnosis", diagnosis)
+        iteration.put("mutation_label", mutation_context.patch_label)
+
+    def _reject(
+        self,
+        iteration: Iteration,
+        services: Services,
+        candidate_operation: str,
+        diagnosis_operation: str,
+        case_ids: tuple[str, ...],
+        reason: str,
+    ) -> None:
+        services.store.append(
+            "MutationRejected",
+            candidate_operation,
+            {
+                "iteration": iteration.number,
+                "parent_ids": list(_parent_ids(iteration)),
+                "batch_case_ids": list(case_ids),
+                "diagnosis_operation_id": diagnosis_operation,
+                "verification_failure": reason,
+            },
+        )
+        self._exit_rejected(iteration, case_ids, reason)
+
+    @staticmethod
+    def _exit_rejected(iteration: Iteration, case_ids: tuple[str, ...], reason: str) -> None:
+        iteration.exit_early(
+            Outcome(
+                label="mutation_rejected",
+                accepted=False,
+                resulting_candidate=iteration.get("base"),
+                details={"batch_case_ids": list(case_ids), "verification_failure": reason},
+            )
+        )
+
+
+# --- gate -------------------------------------------------------------------------------------------------------
+
+
+class StrictImprovementGate:
+    """Gate: re-run the batch with the child and keep it only if it is strictly better."""
+
+    name = "strict_improvement_gate"
+    role = "gate"
+    requires = frozenset({"working", "base", "batch", "before_evaluation", "child"})
+    provides = frozenset({"after_evaluation", "verdict", "outcome"})
+
+    def __init__(self, acceptance: MatchedValidStrictImprovement) -> None:
+        self.acceptance = acceptance
+
+    async def run(self, iteration: Iteration, services: Services) -> None:
+        number = iteration.number
+        working: Candidate = iteration.get("working")
+        child: Candidate = iteration.get("child")
+        child_evaluation = await services.evaluations.ensure(
+            logical_operation_id=services.op("iteration", number, "train-after"),
+            candidate=child,
+            cases=iteration.get("batch"),
+            purpose="train_after",
+            iteration=number,
+        )
+        iteration.record_evaluated(child)
+        acceptance_operation = services.op("iteration", number, "acceptance")
+        acceptance_event = services.store.find("AcceptanceDecided", acceptance_operation)
+        if acceptance_event is None:
+            verdict = self.acceptance.compare(iteration.get("before_evaluation"), child_evaluation)
+            acceptance_event = services.store.append(
+                "AcceptanceDecided",
+                acceptance_operation,
+                {
+                    "iteration": number,
+                    "parent_candidate_id": working.candidate_id,
+                    "parent_ids": list(_parent_ids(iteration)),
+                    "child_candidate_id": child.candidate_id,
+                    "verdict": record(verdict),
+                },
+            )
+        verdict = _verdict(acceptance_event.payload.get("verdict"))
+        iteration.put("after_evaluation", child_evaluation)
+        iteration.put("verdict", verdict)
+        iteration.finish(
+            Outcome(
+                label="accepted" if verdict.accepted else "declined",
+                accepted=verdict.accepted,
+                resulting_candidate=child if verdict.accepted else iteration.get("base"),
+            )
+        )
+
+
+# --- development evaluation -------------------------------------------------------------------------------------
+
+
+class DevelopmentOnAccept:
+    """Development evaluation: evaluate the child on the full development set if the gate kept it."""
+
+    name = "development_on_accept"
+    role = "development"
+    requires = frozenset({"child", "verdict"})
+    provides = frozenset({"development_evaluation"})
+
+    def __init__(self, policy: FullOnAcceptDevelopment) -> None:
+        self.policy = policy
+
+    async def run(self, iteration: Iteration, services: Services) -> None:
+        number = iteration.number
+        child: Candidate = iteration.get("child")
+        development_operation = services.op("iteration", number, "development-gate")
+        development_event = services.store.find("DevelopmentGateDecided", development_operation)
+        if development_event is None:
+            decision = self.policy.decide(iteration.get("verdict"))
+            development_event = services.store.append(
+                "DevelopmentGateDecided",
+                development_operation,
+                {
+                    "iteration": number,
+                    "candidate_id": child.candidate_id,
+                    "evaluate": decision.evaluate,
+                    "reason": decision.reason,
+                },
+            )
+        decision = DevelopmentDecision(
+            evaluate=development_event.payload.get("evaluate") is True,
+            reason=str(development_event.payload.get("reason", "")),
+        )
+        evaluation = None
+        if decision.evaluate:
+            evaluation = await services.evaluations.ensure(
+                logical_operation_id=services.op("iteration", number, "development"),
+                candidate=child,
+                cases=services.scenario.development_cases,
+                purpose="development",
+                iteration=number,
+            )
+        iteration.put("development_evaluation", evaluation)
+
+
+# --- state ------------------------------------------------------------------------------------------------------
+
+
+class AcceptedPool:
+    """State: record each evaluated child, adding it to the accepted pool if the gate kept it."""
+
+    name = "accepted_pool"
+    requires = frozenset({"child", "verdict", "before_evaluation", "after_evaluation", "development_evaluation"})
+    deferred_handlers: Mapping[str, object] = {}
+
+    async def update(self, iteration: Iteration, services: Services) -> None:
+        if not iteration.has("verdict"):
+            return
+        child: Candidate = iteration.get("child")
+        verdict: PatchVerdict = iteration.get("verdict")
+        development: Evaluation | None = iteration.get("development_evaluation")
+        services.store.append(
+            "EvolutionRecorded",
+            services.op("iteration", iteration.number, "evolution"),
+            {
+                "iteration": iteration.number,
+                "candidate_id": child.candidate_id,
+                "parent_ids": list(child.parent_ids),
+                "accepted": verdict.accepted,
+                "train_before_evaluation_id": iteration.get("before_evaluation").evaluation_id,
+                "train_after_evaluation_id": iteration.get("after_evaluation").evaluation_id,
+                "development_aggregate": development.aggregate_score if development else None,
+            },
+        )
+
+
+class Reflection:
+    """State: schedule a reflection on every evaluated child; it runs before the next iteration.
+
+    The reflection session writes lessons that later selection, diagnosis and reflection sessions read.
+    """
+
+    name = "reflection"
+    requires = frozenset(
+        {
+            "selection",
+            "base",
+            "working",
+            "batch",
+            "before_evaluation",
+            "child",
+            "diagnosis",
+            "mutation_label",
+            "after_evaluation",
+            "verdict",
+            "development_evaluation",
+        }
+    )
+
+    def __init__(self) -> None:
+        self.deferred_handlers = {"reflect": self._reflect}
+
+    async def update(self, iteration: Iteration, services: Services) -> None:
+        if not iteration.has("verdict"):
+            return
+        number = iteration.number
+        child: Candidate = iteration.get("child")
+        base: Candidate = iteration.get("base")
+        working: Candidate = iteration.get("working")
+        plan: CompositionPlan = iteration.get("selection")
+        verdict: PatchVerdict = iteration.get("verdict")
+        before: Evaluation = iteration.get("before_evaluation")
+        after: Evaluation = iteration.get("after_evaluation")
+        development: Evaluation | None = iteration.get("development_evaluation")
+        diagnosis: SessionResult = iteration.get("diagnosis")
+        obligation_id = sha256_digest(
+            canonical_json({"iteration": number, "candidate_id": child.candidate_id, "kind": "reflect"})
+        )
+        services.store.append(
+            "DeferredWorkScheduled",
+            services.op("iteration", number, "deferred-reflect"),
+            {
+                "obligation_id": obligation_id,
+                "owning_iteration": number,
+                "candidate_id": child.candidate_id,
+                "parent_candidate_id": base.candidate_id,
+                "working_parent_candidate_id": working.candidate_id,
+                "selection_parent_ids": list(plan.parents),
+                "component_sources": dict(plan.selections),
+                "selection_rationale": plan.rationale,
+                "session_kind": "reflect",
+                "train_case_ids": list(_case_ids(iteration.get("batch"))),
+                "train_before_aggregate": before.aggregate_score,
+                "train_after_aggregate": after.aggregate_score,
+                "train_before_case_scores": _case_aggregate_scores(before),
+                "train_after_case_scores": _case_aggregate_scores(after),
+                "accepted_by_minibatch_gate": verdict.accepted,
+                "parent_development_aggregate": _latest_development_aggregate(services, base.candidate_id),
+                "candidate_development_aggregate": development.aggregate_score if development else None,
+                "changed_components": list(child.change.changed_units) if child.change is not None else [],
+                "updates": dict(_optional_session_mapping(diagnosis, "updates")),
+                "diagnosis": _optional_session_string(diagnosis, "diagnosis"),
+                "patch_phase": iteration.get("mutation_label"),
+                "acceptance_reason": verdict.reason,
+            },
+        )
+
+    async def _reflect(self, obligation_id: str, obligation: Mapping[str, object], services: Services) -> None:
+        candidate_id = str(obligation.get("candidate_id", ""))
+        train_case_ids = _string_list(obligation.get("train_case_ids"), "deferred train case IDs")
+        owning_iteration = cast(int, obligation.get("owning_iteration"))
+        context: dict[str, JsonValue] = {
+            "iteration": owning_iteration,
+            "candidate_ids": [candidate_id],
+            "train_case_ids": list(train_case_ids),
+        }
+        for key in _REFLECTION_CONTEXT_KEYS:
+            context[key] = cast(JsonValue, obligation.get(key))
+        try:
+            result = await services.sessions.ensure(
+                logical_operation_id=services.op("deferred", obligation_id, "reflect"),
+                spec=services.scenario.prompt_pack.session("reflect", context),
+                source_workspace=None,
+                result_validator=lambda value: reflection_failure_reason(value, train_case_ids),
+                metrics_context={
+                    "stage": "proposal.reflection",
+                    "iteration": owning_iteration,
+                    "candidate_id": candidate_id,
+                },
+            )
+        except SessionRetriesExhausted as error:
+            services.store.append(
+                "DeferredWorkAbandoned",
+                services.op("deferred", obligation_id, "abandon"),
+                {"obligation_id": obligation_id, "candidate_id": candidate_id, "reason": str(error)},
+            )
+            return
+        lessons = _session_list(result, "lessons")
+        validate_lesson_case_ids(lessons, train_case_ids)
+        services.store.append(
+            "ExtensionStateChanged",
+            services.op("deferred", obligation_id, "lessons"),
+            {
+                "namespace": "autosaddler.lessons",
+                "schema_version": "autosaddler-lessons/v1",
+                "candidate_id": candidate_id,
+                "owning_iteration": owning_iteration,
+                "lessons": lessons,
+            },
+        )
+        services.store.append(
+            "DeferredWorkCompleted",
+            services.op("deferred", obligation_id, "complete"),
+            {"obligation_id": obligation_id, "candidate_id": candidate_id},
+        )
+
+
+_REFLECTION_CONTEXT_KEYS = (
+    "parent_candidate_id",
+    "working_parent_candidate_id",
+    "selection_parent_ids",
+    "component_sources",
+    "selection_rationale",
+    "train_before_aggregate",
+    "train_after_aggregate",
+    "train_before_case_scores",
+    "train_after_case_scores",
+    "accepted_by_minibatch_gate",
+    "parent_development_aggregate",
+    "candidate_development_aggregate",
+    "changed_components",
+    "updates",
+    "diagnosis",
+    "acceptance_reason",
+)
+
+
+# --- final selection --------------------------------------------------------------------------------------------
+
+
+class BestOnDevelopment:
+    """Final selection: the accepted version with the best development score."""
+
+    name = "best_on_development"
+
+    def __init__(self, ranking: MeanDevelopmentRanking) -> None:
+        self.ranking = ranking
+
+    def select(self, services: Services) -> FinalChoice:
+        state = services.state()
+        candidates = []
+        for candidate_id in state.accepted_candidate_ids:
+            evaluations = [
+                evaluation
+                for evaluation in state.evaluations.values()
+                if evaluation.candidate_id == candidate_id and evaluation.split == "development"
+            ]
+            if evaluations:
+                candidates.append((state.candidates[candidate_id], evaluations[-1]))
+        candidate, evaluation = self.ranking.select(candidates)
+        if evaluation.aggregate_score is None:
+            raise ValueError("Selected development evaluation has no valid aggregate")
+        return FinalChoice(candidate=candidate, evaluation=evaluation, score=evaluation.aggregate_score)
+
+
+# --- helpers (kept identical to the V2 engine's) ----------------------------------------------------------------
+
+
+def selection_plan(result: SessionResult, allowed: tuple[str, ...]) -> CompositionPlan:
+    output = result.structured_output
+    if output is None:
+        raise ValueError("Evolution session produced no structured output")
+    parent_ids = _string_list(output.get("parent_ids"), "evolution parent_ids")
+    if len(set(parent_ids)) != len(parent_ids) or any(parent_id not in allowed for parent_id in parent_ids):
+        raise ValueError("Evolution session must select unique accepted parents")
+    sources_value = output.get("component_sources", {})
+    if not isinstance(sources_value, Mapping) or any(
+        not isinstance(component, str) or not isinstance(source_id, str)
+        for component, source_id in sources_value.items()
+    ):
+        raise TypeError("Evolution component_sources must map component IDs to candidate IDs")
+    raw_selections = cast(Mapping[str, str], sources_value)
+    selections = {component: source_id for component, source_id in raw_selections.items() if source_id != parent_ids[0]}
+    source_ids = set(selections.values())
+    if any(source_id not in parent_ids for source_id in source_ids):
+        raise ValueError("Every composition source must be declared in parent_ids")
+    if set(parent_ids[1:]) != source_ids - {parent_ids[0]}:
+        raise ValueError("Every additional composition parent must supply a component")
+    rationale_value = output.get("rationale", "Selected an accepted parent without composition.")
+    if not isinstance(rationale_value, str) or not rationale_value:
+        raise TypeError("Evolution rationale must be a non-empty string")
+    return CompositionPlan(parents=parent_ids, selections=dict(selections), overrides={}, rationale=rationale_value)
+
+
+def selection_failure_reason(result: SessionResult, allowed: tuple[str, ...]) -> str | None:
+    try:
+        selection_plan(result, allowed)
+    except (TypeError, ValueError) as error:
+        return str(error)
+    return None
+
+
+def validate_lesson_case_ids(lessons: Sequence[JsonValue], train_case_ids: Sequence[str]) -> None:
+    allowed = set(train_case_ids)
+    for index, lesson in enumerate(lessons):
+        if not isinstance(lesson, Mapping):
+            raise TypeError(f"Reflection lesson {index} must be an object")
+        evidence_case_ids = lesson.get("evidence_case_ids")
+        if not isinstance(evidence_case_ids, list) or any(not isinstance(case_id, str) for case_id in evidence_case_ids):
+            raise TypeError(f"Reflection lesson {index} evidence_case_ids must be strings")
+        unknown = sorted(set(evidence_case_ids) - allowed)
+        if unknown:
+            raise ValueError(f"Reflection lesson {index} references non-training case IDs: {unknown}")
+
+
+def reflection_failure_reason(result: SessionResult, train_case_ids: Sequence[str]) -> str | None:
+    try:
+        lessons = _session_list(result, "lessons")
+        validate_lesson_case_ids(lessons, train_case_ids)
+    except (TypeError, ValueError) as error:
+        return f"{type(error).__name__}: {error}"
+    return None
+
+
+def _selection_details(iteration: Iteration) -> dict[str, JsonValue]:
+    plan: CompositionPlan | None = iteration.maybe("selection")
+    if plan is None:
+        return {}
+    return {"selection_parent_ids": list(plan.parents), "component_sources": dict(plan.selections)}
+
+
+def _parent_ids(iteration: Iteration) -> tuple[str, ...]:
+    plan: CompositionPlan | None = iteration.maybe("selection")
+    if plan is not None:
+        return plan.parents
+    return (iteration.get("working").candidate_id,)
+
+
+def _case_ids(cases: Sequence[Case]) -> tuple[str, ...]:
+    return tuple(case.case_id for case in cases)
+
+
+def _latest_development_aggregate(services: Services, candidate_id: str) -> float | None:
+    evaluations = [
+        evaluation
+        for evaluation in services.state().evaluations.values()
+        if evaluation.candidate_id == candidate_id and evaluation.split == "development"
+    ]
+    return evaluations[-1].aggregate_score if evaluations else None
+
+
+def _case_aggregate_scores(evaluation: Evaluation) -> dict[str, float]:
+    result: dict[str, float] = {}
+    for case_id in evaluation.requested_case_ids:
+        scores = [
+            observation.score
+            for observation in evaluation.observations
+            if observation.case_id == case_id and observation.is_valid and observation.score is not None
+        ]
+        if not scores:
+            raise ValueError(f"Evaluation has no valid scores for case {case_id}")
+        result[case_id] = sum(scores) / len(scores)
+    return result
+
+
+def _optional_session_mapping(result: SessionResult, key: str) -> Mapping[str, JsonValue]:
+    output = result.structured_output
+    if not isinstance(output, Mapping):
+        raise TypeError("Session output must be an object")
+    value = output.get(key)
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise TypeError(f"Session output {key!r} must be an object")
+    return cast(Mapping[str, JsonValue], value)
+
+
+def _optional_session_string(result: SessionResult, *keys: str) -> str:
+    output = result.structured_output
+    if not isinstance(output, Mapping):
+        raise TypeError("Session output must be an object")
+    for key in keys:
+        value = output.get(key)
+        if isinstance(value, str):
+            return value
+    return ""
+
+
+def _session_list(result: SessionResult, key: str) -> list[JsonValue]:
+    output = result.structured_output
+    if output is None or not isinstance(output.get(key), list):
+        raise TypeError(f"Session output {key!r} must be a list")
+    return cast(list[JsonValue], output[key])
+
+
+def _string_list(value: object, label: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not value or any(not isinstance(item, str) for item in value):
+        raise TypeError(f"{label} must be a non-empty list of strings")
+    return tuple(value)
+
+
+def _verdict(value: object) -> PatchVerdict:
+    if not isinstance(value, Mapping):
+        raise TypeError("Acceptance verdict must be an object")
+    compared = _string_list(value.get("compared_case_ids"), "compared case IDs")
+    return PatchVerdict(
+        before_score=float(value.get("before_score")),
+        after_score=float(value.get("after_score")),
+        compared_case_ids=compared,
+        accepted=value.get("accepted") is True,
+        reason=str(value.get("reason", "")),
+    )

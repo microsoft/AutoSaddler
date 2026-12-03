@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoSaddler V3 Architecture</title>
+<style>
+:root{
+  --bg:#f8fafc; --surface:#ffffff; --surface-2:#f1f5f9; --text:#0f172a; --muted:#475569; --faint:#94a3b8;
+  --border:#e2e8f0; --accent:#1d4ed8;
+  --reused-bg:#dbeafe; --reused-bd:#1d4ed8; --reused-tx:#1e3a8a;
+  --ext-bg:#ede9fe;    --ext-bd:#6d28d9;    --ext-tx:#4c1d95;
+  --new-bg:#dcfce7;    --new-bd:#15803d;    --new-tx:#14532d;
+  --method-bg:#ffedd5; --method-bd:#c2410c; --method-tx:#7c2d12;
+  --concept-bg:#f0fdf4; --concept-bd:#15803d; --concept-tx:#14532d;
+  --shadow:0 1px 2px rgba(15,23,42,.06),0 2px 8px rgba(15,23,42,.05);
+  --radius:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0b1120; --surface:#111827; --surface-2:#1f2937; --text:#e5e7eb; --muted:#9ca3af; --faint:#6b7280;
+    --border:#273244; --accent:#93c5fd;
+    --reused-bg:#172554; --reused-bd:#60a5fa; --reused-tx:#dbeafe;
+    --ext-bg:#2e1065;    --ext-bd:#a78bfa;    --ext-tx:#ede9fe;
+    --new-bg:#052e16;    --new-bd:#4ade80;    --new-tx:#dcfce7;
+    --method-bg:#431407; --method-bd:#fb923c; --method-tx:#ffedd5;
+    --concept-bg:#0b1f14; --concept-bd:#4ade80; --concept-tx:#bbf7d0;
+    --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+    --bg:#0b1120; --surface:#111827; --surface-2:#1f2937; --text:#e5e7eb; --muted:#9ca3af; --faint:#6b7280;
+    --border:#273244; --accent:#93c5fd;
+    --reused-bg:#172554; --reused-bd:#60a5fa; --reused-tx:#dbeafe;
+    --ext-bg:#2e1065;    --ext-bd:#a78bfa;    --ext-tx:#ede9fe;
+    --new-bg:#052e16;    --new-bd:#4ade80;    --new-tx:#dcfce7;
+    --method-bg:#431407; --method-bd:#fb923c; --method-tx:#ffedd5;
+    --concept-bg:#0b1f14; --concept-bd:#4ade80; --concept-tx:#bbf7d0;
+    --shadow:none;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%}
+h1,h2,h3{line-height:1.25;margin:0}
+h1{font-size:1.75rem}
+h2{font-size:1.35rem;margin-bottom:.35rem}
+h3{font-size:1.02rem}
+p{margin:.5rem 0}
+ul,ol{margin:.5rem 0;padding-left:1.3rem}
+li{margin:.25rem 0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88em;background:var(--surface-2);padding:.05em .3em;border-radius:4px}
+pre{margin:.6rem 0;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:.75rem .9rem;overflow-x:auto;font:.84rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+pre code{background:none;padding:0;font-size:1em}
+pre .cm{color:var(--muted)}
+button{font:inherit;color:inherit}
+a{color:var(--accent)}
+
+/* top bar */
+.topbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--border)}
+.topbar .inner{max-width:1180px;margin:0 auto;padding:.5rem 16px;display:flex;gap:.75rem;align-items:center}
+.brand{font-weight:650;white-space:nowrap}
+.toc{display:flex;gap:.25rem;overflow-x:auto;scrollbar-width:thin;flex:1;min-width:0}
+.toc a{white-space:nowrap;text-decoration:none;color:var(--muted);padding:.3rem .6rem;border-radius:999px;font-size:.88rem}
+.toc a:hover{background:var(--surface-2);color:var(--text)}
+.toc a.active{background:var(--reused-bg);color:var(--reused-tx);font-weight:600}
+.themebtn{border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:.25rem .55rem;cursor:pointer;font-size:.85rem;white-space:nowrap}
+
+main{max-width:1180px;margin:0 auto;padding:0 16px 64px}
+.hero{padding:2rem 0 1rem}
+.status{display:inline-block;font-size:.78rem;font-weight:600;letter-spacing:.02em;color:var(--method-tx);background:var(--method-bg);border:1px solid var(--method-bd);border-radius:999px;padding:.12rem .6rem;margin-bottom:.6rem}
+.lead{color:var(--muted);max-width:780px}
+
+.legend{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:.9rem 0 0;font-size:.85rem;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:.4rem}
+.sw{width:14px;height:14px;border-radius:4px;border:1.5px solid;display:inline-block;flex:none}
+.sw.reused{background:var(--reused-bg);border-color:var(--reused-bd)}
+.sw.ext{background:var(--ext-bg);border-color:var(--ext-bd)}
+.sw.new{background:var(--new-bg);border-color:var(--new-bd)}
+.sw.method{background:var(--method-bg);border-color:var(--method-bd)}
+
+section.sec{padding:2.2rem 0 .5rem;border-top:1px solid var(--border)}
+.sec-head{display:flex;gap:.75rem;align-items:baseline;flex-wrap:wrap}
+.secnum{font-weight:700;color:var(--accent);font-size:.95rem}
+.oneline{color:var(--muted);margin:.2rem 0 1rem;max-width:820px}
+.viz{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin:1rem 0}
+.viz-title{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem}
+.hint{font-size:.82rem;color:var(--muted)}
+.caption{font-size:.85rem;color:var(--muted);margin-top:.6rem}
+.sub{font-weight:650;margin:1.2rem 0 .3rem}
+
+/* generic boxes */
+.box{border:1.5px solid;border-radius:8px;padding:.5rem .65rem;background:var(--surface);min-width:0}
+.box b{display:block;font-size:.92rem;overflow-wrap:anywhere}
+.box small{display:block;color:inherit;opacity:.85;font-size:.8rem;line-height:1.35}
+.reused{background:var(--reused-bg);border-color:var(--reused-bd);color:var(--reused-tx)}
+.ext{background:var(--ext-bg);border-color:var(--ext-bd);color:var(--ext-tx)}
+.new{background:var(--new-bg);border-color:var(--new-bd);color:var(--new-tx)}
+.method{background:var(--method-bg);border-color:var(--method-bd);color:var(--method-tx)}
+.clickable{cursor:pointer;transition:transform .12s ease, box-shadow .12s ease}
+.clickable:hover{transform:translateY(-1px);box-shadow:0 2px 10px rgba(15,23,42,.12)}
+.clickable:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.clickable.selected{outline:3px solid var(--accent);outline-offset:1px}
+.arrow-down{text-align:center;color:var(--faint);font-size:1.1rem;line-height:1;margin:.25rem 0}
+
+/* tables */
+.tablewrap{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse;font-size:.88rem;margin-top:.5rem}
+.tbl th,.tbl td{border:1px solid var(--border);padding:.45rem .55rem;text-align:left;vertical-align:top}
+.tbl th{background:var(--surface-2);font-weight:600}
+.tbl td.m{background:var(--method-bg);color:var(--method-tx)}
+.tbl td:first-child{font-weight:600}
+
+/* Section 1 */
+.cur-grid{display:grid;grid-template-columns:1fr;gap:.5rem}
+.cur-row{display:grid;gap:.5rem}
+.cur-row.r3{grid-template-columns:2fr 1fr 1fr}
+.plugin-wrap{border:1.5px dashed var(--reused-bd);border-radius:10px;padding:.5rem;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.plugin-wrap > .lbl{grid-column:1/-1;font-size:.8rem;font-weight:600;color:var(--reused-tx)}
+.detail{margin-top:.75rem;padding:.75rem .9rem;border-radius:8px;background:var(--surface-2);border:1px solid var(--border);min-height:3.2rem}
+.detail h3{margin-bottom:.25rem}
+.cols2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
+.card{border:1px solid var(--border);border-radius:12px;padding:.75rem .9rem;background:var(--surface)}
+.card h3{margin-bottom:.2rem}
+.card ul{font-size:.92rem}
+
+/* Section 2: process strip */
+.proc{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:.4rem}
+.pstage{border:1.5px solid;border-radius:8px;padding:.45rem .4rem;font-size:.82rem;line-height:1.3;text-align:center;min-height:4.2rem;display:flex;flex-direction:column;justify-content:center;gap:.15rem;overflow-wrap:break-word}
+.pstage .n{font-weight:700;font-size:.75rem}
+.pstage.state{border-radius:18px}
+.loopnote{margin-top:.5rem;font-size:.85rem;color:var(--muted)}
+.principles{counter-reset:p;list-style:none;padding:0;margin:.8rem 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem}
+.principles li{counter-increment:p;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:.7rem .85rem .7rem 2.8rem;position:relative;box-shadow:var(--shadow);margin:0;font-size:.92rem}
+.principles li::before{content:counter(p);position:absolute;left:.8rem;top:.7rem;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--reused-bg);color:var(--reused-tx);font-weight:700;display:flex;align-items:center;justify-content:center;font-size:.85rem}
+
+/* Section 3: layers */
+.arch{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:.6rem}
+.layers{display:grid;gap:.45rem}
+.layer{display:block;width:100%;text-align:left;border:1.5px solid var(--border);border-radius:10px;background:var(--surface);padding:.6rem .75rem;cursor:pointer}
+.layer:hover{border-color:var(--accent)}
+.layer .lh{display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap}
+.layer .ln{font-weight:700;color:var(--accent);min-width:1.2rem}
+.layer .lname{font-weight:650}
+.layer .lresp{color:var(--muted);font-size:.86rem}
+.layer .chips{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.45rem}
+.chip{font-size:.78rem;border:1.5px solid;border-radius:999px;padding:.08rem .55rem;white-space:nowrap}
+.layer .ldetail{display:none;margin-top:.6rem;padding-top:.6rem;border-top:1px dashed var(--border);font-size:.88rem}
+.layer[aria-expanded="true"] .ldetail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem}
+.layer[aria-expanded="true"]{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent)}
+.layer.dep{border-color:var(--new-bd);box-shadow:inset 4px 0 0 var(--new-bd)}
+.layer.user{border-color:var(--ext-bd);border-style:dashed;box-shadow:inset 4px 0 0 var(--ext-bd)}
+.ldetail h4{margin:0 0 .2rem;font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.side{border:1.5px solid var(--new-bd);background:var(--new-bg);color:var(--new-tx);border-radius:10px;padding:.6rem .7rem}
+.side ul{margin:.4rem 0 0;padding-left:1.1rem;font-size:.86rem}
+.deplegend{display:flex;gap:1rem;flex-wrap:wrap;font-size:.8rem;color:var(--muted);margin-top:.5rem}
+.deplegend i{display:inline-block;width:18px;height:10px;border-radius:2px;margin-right:.35rem;vertical-align:middle}
+.pill{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:.3rem .75rem;cursor:pointer;font-size:.85rem}
+.pill[aria-pressed="true"]{background:var(--reused-bg);border-color:var(--reused-bd);color:var(--reused-tx);font-weight:600}
+.flowctl{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+
+/* Section 4: lifecycle */
+.life{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.4rem}
+.lph{border:1.5px solid;border-radius:8px;padding:.5rem .45rem;font-size:.84rem;line-height:1.3;text-align:center;min-height:4.4rem;display:flex;flex-direction:column;justify-content:center;gap:.15rem;overflow-wrap:break-word}
+.lph .n{font-weight:700;font-size:.75rem}
+.lph small{font-size:.76rem;opacity:.85}
+.lph.found{border-radius:18px}
+.lifeflow{display:flex;flex-wrap:wrap;gap:.4rem 1rem;margin-top:.55rem;font-size:.84rem;color:var(--muted)}
+.lifeflow span{border:1px dashed var(--border);border-radius:999px;padding:.1rem .6rem}
+
+/* Section 5: recipe view */
+.tabs{display:flex;gap:.35rem;flex-wrap:wrap;margin-bottom:.75rem}
+.tab{border:1.5px solid var(--border);background:var(--surface);border-radius:8px;padding:.45rem .9rem;cursor:pointer;font-weight:600}
+.tab small{font-weight:500;color:var(--muted)}
+.tab[aria-selected="true"]{border-color:var(--accent);background:var(--reused-bg);color:var(--reused-tx)}
+.recipe{display:flex;flex-wrap:wrap;gap:.4rem;align-items:stretch}
+.rstepx{flex:1 1 120px;max-width:170px;border:1.5px solid;border-radius:8px;padding:.45rem .55rem;font-size:.84rem;line-height:1.3;min-width:0}
+.rstepx .role{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.04em;opacity:.8;margin-bottom:.15rem}
+.rarrow{align-self:center;color:var(--faint)}
+.flash{animation:flash .5s ease}
+@keyframes flash{from{transform:scale(.985)}to{transform:none}}
+
+/* Section 6 */
+.paths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
+.path{border:1.5px dashed var(--concept-bd);border-radius:12px;padding:.75rem .9rem;background:var(--concept-bg);color:var(--text)}
+.path h3{margin-bottom:.3rem;color:var(--concept-tx)}
+.path p{font-size:.92rem;margin:.3rem 0}
+
+/* Section 7: roadmap */
+.road{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
+.rstep{border:1.5px solid var(--border);border-radius:10px;padding:.6rem .6rem .55rem;background:var(--surface)}
+.rstep .rn{display:inline-flex;align-items:center;justify-content:center;width:1.6rem;height:1.6rem;border-radius:50%;background:var(--accent);color:var(--surface);font-weight:700;font-size:.85rem}
+:root[data-theme="dark"] .rstep .rn{color:#0b1120}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .rstep .rn{color:#0b1120}}
+.rstep b{display:block;margin:.35rem 0 0;font-size:.9rem;line-height:1.3}
+.rstep.m{border-color:var(--method-bd)}
+footer{max-width:1180px;margin:0 auto;padding:1.5rem 16px 3rem;color:var(--muted);font-size:.85rem;border-top:1px solid var(--border)}
+
+@media (max-width:980px){
+  .arch{grid-template-columns:1fr}
+  .proc{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .life{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .layer[aria-expanded="true"] .ldetail{grid-template-columns:1fr}
+  .principles{grid-template-columns:1fr}
+}
+@media (max-width:720px){
+  h1{font-size:1.4rem}
+  .brand{display:none}
+  .cur-row.r3,.cols2,.paths{grid-template-columns:1fr}
+  .plugin-wrap{grid-template-columns:1fr}
+  .proc{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .life{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .road{grid-template-columns:1fr 1fr}
+  .rstepx{flex-basis:100%;max-width:none}
+  .rarrow{display:none}
+}
+@media print{.topbar{position:static}.layer .ldetail{display:grid!important}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="inner">
+    <div class="brand">AutoSaddler V3</div>
+    <nav class="toc" aria-label="Sections">
+      <a href="#s1">1 · V2 today</a>
+      <a href="#s2">2 · Principles</a>
+      <a href="#s3">3 · V3 architecture</a>
+      <a href="#s4">4 · How a method runs</a>
+      <a href="#s5">5 · Methods</a>
+      <a href="#s6">6 · Extensions</a>
+      <a href="#s7">7 · Plan</a>
+    </nav>
+    <button class="themebtn" id="themeBtn" type="button" aria-label="Toggle colour theme">Theme</button>
+  </div>
+</div>
+
+<main>
+  <header class="hero">
+    <span class="status">Final architecture proposal · steps 1–3 implemented</span>
+    <h1>AutoSaddler V3: Architecture Overview</h1>
+    <p class="lead">A component-based platform for harness optimization research, built beside AutoSaddler V2 and independent of it.</p>
+    <div class="legend" aria-label="Colour legend">
+      <span><i class="sw reused"></i>Copied from V2 into V3 as is</span>
+      <span><i class="sw ext"></i>Copied from V2 into V3, then adapted</span>
+      <span><i class="sw new"></i>New</span>
+      <span><i class="sw method"></i>Method-specific</span>
+    </div>
+  </header>
+
+  <!-- ============ SECTION 1 ============ -->
+  <section class="sec" id="s1">
+    <div class="sec-head"><span class="secnum">Section 1</span><h2>AutoSaddler V2 today</h2></div>
+    <p class="oneline">AutoSaddler improves an agent's <b>harness</b>: its prompts, tools and code. It repeatedly runs tasks, lets a
+      coding agent diagnose failures and patch the harness, and keeps only the patches that help. V2 separates
+      <b>optimization logic</b> (what to try next and what to keep) from <b>benchmark-specific execution</b> (how to run and
+      score tasks).</p>
+
+    <div class="viz">
+      <div class="viz-title"><h3>V2 on <code>main</code></h3><span class="hint">Click a component for its role</span></div>
+      <div class="cur-grid" id="curGrid">
+        <div class="box reused"><b>CLI + YAML configuration</b></div>
+        <div class="arrow-down" aria-hidden="true">↓</div>
+        <div class="box ext clickable" tabindex="0" role="button" data-k="engine"><b>Optimization engine</b><small>one fixed iteration loop + policies + agent session and evaluation runtime</small></div>
+        <div class="arrow-down" aria-hidden="true">↓</div>
+        <div class="cur-row r3">
+          <div class="plugin-wrap">
+            <div class="lbl">Benchmark plugin (e.g. Meta-ARE / GAIA2)</div>
+            <div class="box reused clickable" tabindex="0" role="button" data-k="plugin"><b>Evaluator</b></div>
+            <div class="box reused clickable" tabindex="0" role="button" data-k="plugin"><b>Evidence builder</b></div>
+            <div class="box reused clickable" tabindex="0" role="button" data-k="plugin"><b>Prompt pack</b></div>
+            <div class="box reused clickable" tabindex="0" role="button" data-k="hs"><b>Harness space (git)</b></div>
+          </div>
+          <div class="box reused clickable" tabindex="0" role="button" data-k="prov"><b>Agent providers</b></div>
+          <div class="box reused clickable" tabindex="0" role="button" data-k="store"><b>Event store</b></div>
+        </div>
+      </div>
+      <div class="detail" id="curDetail" aria-live="polite"><span class="hint">Select a component above.</span></div>
+      <p class="caption">V3 copies the blue parts as they are and builds its own orchestrator from a copy of the purple engine's code.</p>
+    </div>
+
+    <div class="cols2">
+      <div class="card">
+        <h3>Two research methods are built on V2, each on its own branch</h3>
+        <ul>
+          <li><b>ActiveSaddler</b> adds <b>adaptive task selection</b>: it groups failures into patterns and chooses which
+            pattern's tasks to work on next.</li>
+          <li><b>ParetoSaddler</b> adds <b>multi-objective search</b>: it keeps a frontier of harness versions that trade off
+            quality and cost.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Why V3</h3>
+        <ul>
+          <li>The engine's single iteration mixes orchestration (resume, budget, recording) with algorithmic decisions
+            (which tasks, which harness, whether to keep a patch).</li>
+          <li>New methods were built by editing that iteration on separate branches. They change its order and add
+            method-specific checks, so they cannot simply be merged.</li>
+          <li>Agent sessions and evaluations can only be run through the engine, so a different workflow cannot reuse
+            them.</li>
+          <li>Task sets are fixed when a run starts. This blocks generating new scenarios during a run.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SECTION 2 ============ -->
+  <section class="sec" id="s2">
+    <div class="sec-head"><span class="secnum">Section 2</span><h2>Design principles</h2></div>
+    <p class="oneline">V3 starts from the general harness optimization process, not from the differences between today's methods.</p>
+
+    <div class="viz">
+      <div class="viz-title"><h3>The general process</h3></div>
+      <div class="proc" id="proc"></div>
+      <p class="loopnote">7 → Optimizer state → 1 (next iteration)</p>
+      <p class="caption">A method may reorder, omit or end these stages early, but every iteration ends by updating the optimizer state.</p>
+    </div>
+
+    <ol class="principles">
+      <li><b>Separate orchestration from algorithms.</b> The orchestrator decides <i>when and how safely</i> a step runs.
+        Components decide <i>what</i> to do.</li>
+      <li><b>A method is a recipe:</b> an ordered list of components for the stages above.</li>
+      <li><b>Keep V3 independent of V2.</b> V3 copies the V2 code it needs instead of importing it, so V3 has no
+        dependency on V2 and V2 is never edited. Existing methods make the same decisions as in V2, except for
+        the intentional changes in section 5, which are V3's default behaviour.</li>
+    </ol>
+  </section>
+
+  <!-- ============ SECTION 3 ============ -->
+  <section class="sec" id="s3">
+    <div class="sec-head"><span class="secnum">Section 3</span><h2>V3 architecture</h2></div>
+
+    <div class="viz">
+      <div class="viz-title">
+        <h3>AutoSaddler V3</h3>
+        <div class="flowctl"><span class="hint">Click a layer to expand it and see its dependencies</span>
+          <button class="pill" id="expandAll" type="button" aria-pressed="false">Expand all</button></div>
+      </div>
+      <div class="arch">
+        <div class="layers" id="layers"></div>
+        <div><div class="side">
+          <b>Shared contracts</b>
+          <div style="font-size:.85rem;margin-top:.3rem">All layers share three contracts:</div>
+          <ul><li>one definition of task failure</li><li>prompt overlays per method</li><li>benchmark-defined profiles of editable and protected files</li></ul>
+        </div></div>
+      </div>
+      <div class="deplegend"><span><i style="background:var(--new-bd)"></i>Selected layer depends on</span><span><i style="border:2px dashed var(--ext-bd)"></i>Depends on the selected layer</span></div>
+      <p class="caption">Arrows are dependencies. Plugins never depend on methods, the orchestrator never names a method, and V3
+        never imports V2.</p>
+    </div>
+
+    <h3 class="sub">V2 compared with V3</h3>
+    <div class="tablewrap">
+    <table class="tbl">
+      <thead><tr><th></th><th>V2</th><th>V3</th></tr></thead>
+      <tbody>
+        <tr><td>A method</td><td>The engine's fixed iteration; research methods on branches that edit it</td><td>A recipe of components</td></tr>
+        <tr><td>Order of steps</td><td>Coded in the engine</td><td>Declared by the recipe and checked before the run</td></tr>
+        <tr><td>Method-specific logic</td><td>Inside the engine</td><td>Inside components</td></tr>
+        <tr><td>Agent sessions and evaluations</td><td>Run only through the engine</td><td>Foundation runners that any component can call</td></tr>
+        <tr><td>Tasks</td><td>Fixed task sets</td><td>A task pool that can grow</td></tr>
+        <tr><td>Plugins, event store, harness versions, providers</td><td>—</td><td>Copied from V2; V3 does not import V2</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <h3 class="sub">Benchmark plugin contract</h3>
+    <p>A plugin connects to the rest of V3 only through a fixed list of must-haves. V2 already defines most of them
+      (<code>ScenarioComponents</code>); V3 writes them down as one contract:</p>
+    <div class="tablewrap">
+    <table class="tbl">
+      <thead><tr><th>A plugin must provide</th><th>What it is for</th></tr></thead>
+      <tbody>
+        <tr><td>Name and contract version</td><td>The orchestrator rejects a plugin written for another contract version</td></tr>
+        <tr><td>Training and development tasks</td><td>Two non-empty sets with no task in both</td></tr>
+        <tr><td>Evaluator</td><td>Runs a harness version on tasks; returns, per task, success or failure, a score, cost and a trace</td></tr>
+        <tr><td>Evidence builder</td><td>Turns an evaluation into files the coding agent can read</td></tr>
+        <tr><td>Prompt pack</td><td>The benchmark's prompts for each coding-agent session</td></tr>
+        <tr><td>Harness space</td><td>The seed harness, the editable and protected files, and a runnable copy of any version</td></tr>
+        <tr><td>Required capabilities</td><td>What the coding agent needs, e.g. running commands or network access</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>A conformance check runs a new plugin through this contract with a fake agent provider and no model calls.
+      With the contract and the check, an integration agent could add a new benchmark and know when it is done.
+      Writing the full specification is later work and not a priority now.</p>
+  </section>
+
+  <!-- ============ SECTION 4 ============ -->
+  <section class="sec" id="s4">
+    <div class="sec-head"><span class="secnum">Section 4</span><h2>How a method runs</h2></div>
+    <p class="oneline"><b>Roles.</b> Each stage of the general process is a role that a component can fill.</p>
+
+    <div class="tablewrap">
+    <table class="tbl">
+      <thead><tr><th>Role</th><th>Question</th></tr></thead>
+      <tbody>
+        <tr><td>Working harness</td><td>Which harness should be improved?</td></tr>
+        <tr><td>Training tasks</td><td>Which tasks provide learning signal?</td></tr>
+        <tr><td>Evidence</td><td>How does the harness behave on them?</td></tr>
+        <tr><td>Harness update</td><td>What change should be tried?</td></tr>
+        <tr><td>Gate</td><td>Is the change worth keeping?</td></tr>
+        <tr><td>Development evaluation</td><td>How good is it on development tasks?</td></tr>
+        <tr><td>State update</td><td>What should the optimizer remember?</td></tr>
+        <tr><td>Final selection</td><td>What does the run return?</td></tr>
+      </tbody>
+    </table>
+    </div>
+
+    <p class="sub">Recipes</p>
+    <p>A recipe lists the components that fill these roles, in order. It is plain data, selected and parameterized by the
+      configuration:</p>
+<pre><code><span class="cm"># Illustrative. ActiveSaddler as a recipe; names are not final.</span>
+method: activesaddler
+iteration:
+  - working_harness:  agent_parent_selection   <span class="cm"># every method chooses the harness first</span>
+  - training_tasks:   curriculum_batch          <span class="cm"># method-specific</span>
+  - evidence:         minibatch_run
+  - harness_update:   failure_driven_patch
+  - gate:             strict_improvement
+  - development:      full_development_set
+state:   [accepted_pool, reflection, curriculum]
+final:   best_on_development</code></pre>
+    <p>Before any LLM call, the orchestrator checks the recipe: every input is produced by an earlier step, every component
+      has what it needs, and unsupported combinations are rejected.</p>
+
+    <div class="viz">
+      <div class="viz-title"><h3>The iteration lifecycle</h3><span class="hint">The orchestrator runs every recipe inside the same lifecycle</span></div>
+      <div class="life">
+        <div class="lph ext"><span class="n">1</span>Run deferred work<small>(e.g. reflection)</small></div>
+        <div class="lph ext"><span class="n">2</span>Start the iteration<small>(budget check)</small></div>
+        <div class="lph method"><span class="n">3</span>Run the recipe's steps</div>
+        <div class="lph ext"><span class="n">4</span>Finalize the outcome<small>(e.g. accepted, declined)</small></div>
+        <div class="lph method"><span class="n">5</span>Update optimizer state</div>
+        <div class="lph reused found"><span class="n">6</span>Record and checkpoint</div>
+      </div>
+      <div class="lifeflow"><span>Early exit (3 → 4): skip remaining steps</span><span>Next iteration (6 → 1)</span></div>
+      <p class="caption">Purple: managed by the orchestrator. Orange: decided by components. Blue: recorded by the Foundation.</p>
+    </div>
+    <ul>
+      <li><b>Early exit.</b> A step can end the iteration early, for example when every training task already succeeds. The
+        remaining steps are skipped, but the state update still runs.</li>
+      <li><b>Deferred work.</b> Reflection runs at the start of the next iteration, before the budget check, as it does in V2.</li>
+      <li><b>Resume.</b> Every step's result is recorded, so a resumed run continues where it stopped.</li>
+    </ul>
+  </section>
+
+  <!-- ============ SECTION 5 ============ -->
+  <section class="sec" id="s5">
+    <div class="sec-head"><span class="secnum">Section 5</span><h2>How the methods fit</h2></div>
+
+    <div class="viz">
+      <div class="viz-title"><h3>One iteration per method</h3><span class="hint">Select a method</span></div>
+      <div class="tabs" role="tablist" aria-label="Method">
+        <button class="tab" role="tab" type="button" data-m="auto" aria-selected="true">AutoSaddler</button>
+        <button class="tab" role="tab" type="button" data-m="active" aria-selected="false">ActiveSaddler</button>
+        <button class="tab" role="tab" type="button" data-m="pareto" aria-selected="false">ParetoSaddler</button>
+        <button class="tab" role="tab" type="button" data-m="fixed" aria-selected="false">Fixed-set Search <small>planned</small></button>
+      </div>
+      <div class="recipe" id="recipe" role="tabpanel" aria-live="polite"></div>
+      <p class="caption">Every method chooses the working harness first, then the training tasks. Blue: shared components. Orange: method-specific.</p>
+    </div>
+
+    <div class="tablewrap">
+    <table class="tbl">
+      <thead><tr><th>Role</th><th>AutoSaddler</th><th>ActiveSaddler</th><th>ParetoSaddler</th><th>Fixed-set Search (planned)</th></tr></thead>
+      <tbody>
+        <tr><td>Working harness</td><td>Agent selects or combines accepted versions</td><td>Same as AutoSaddler</td><td class="m"><b>Newest frontier version</b></td><td class="m"><b>The latest harness</b></td></tr>
+        <tr><td>Training tasks</td><td>Fixed or shuffled batch</td><td class="m"><b>Curriculum over failure patterns</b></td><td class="m">Shuffled batch, then <b>a preparation step</b></td><td class="m"><b>The whole training set</b></td></tr>
+        <tr><td>Evidence</td><td>Run the batch; stop if all succeed</td><td>Same as AutoSaddler</td><td class="m">Repeated runs with cost; <b>never stops early</b></td><td class="m">Same as AutoSaddler; <b>also scores this harness</b></td></tr>
+        <tr><td>Harness update</td><td>Diagnose and patch</td><td>Same, with curriculum prompts</td><td>Same, with multi-objective prompts</td><td>Same as AutoSaddler</td></tr>
+        <tr><td>Gate</td><td>Keep if strictly better</td><td>Same as AutoSaddler</td><td class="m"><b>Statistical screen on quality and cost</b></td><td class="m"><b>Simplified: no re-run on the training set</b></td></tr>
+        <tr><td>Development evaluation</td><td>If kept</td><td>If kept</td><td>If promoted</td><td class="m"><b>None</b></td></tr>
+        <tr><td>State update</td><td>Accepted pool, reflection</td><td class="m"><b>+ curriculum</b></td><td class="m"><b>Pareto archive</b>, reflection</td><td class="m"><b>Latest harness; no reflection</b></td></tr>
+        <tr><td>Final selection</td><td>Best on development</td><td>Same as AutoSaddler</td><td class="m"><b>The quality–cost frontier</b></td><td class="m"><b>Best training-set score</b></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="caption">Bold marks method-specific behaviour.</p>
+    <ul>
+      <li><b>The three existing methods</b> become recipes that reuse the same components and differ only where their
+        algorithms differ. All of them now follow the same order: the working harness first, then the training tasks.
+        ParetoSaddler's preparation step uses the chosen tasks, so it runs after them.</li>
+      <li><b>Two intentional changes.</b>
+        <ul>
+          <li>AutoSaddler and ParetoSaddler choose the harness before the tasks, as ActiveSaddler does. As in V1, the
+            parent-choice prompt does not refer to the training batch.</li>
+          <li>ActiveSaddler's reflection also sees the curriculum. Today the curriculum informs its parent choice and
+            diagnosis, but not its reflection.</li>
+        </ul>
+      </li>
+      <li><b>Fixed-set Search</b> is the same loop with simple settings. The mini-batch is the whole training set, so
+        each iteration's run also scores the harness it starts from. A new patch is therefore scored at the start
+        of the next iteration: the gate skips the re-run, and there is no development evaluation and no
+        reflection. Each iteration starts from the latest harness, even if it scored lower, and the run returns
+        the harness with the best training-set score. It will be added once the V3 contracts are ready.</li>
+    </ul>
+  </section>
+
+  <!-- ============ SECTION 6 ============ -->
+  <section class="sec" id="s6">
+    <div class="sec-head"><span class="secnum">Section 6</span><h2>Future extensions</h2></div>
+    <p class="oneline">Neither extension is designed yet. V3 only makes room for them.</p>
+    <div class="paths">
+      <div class="path">
+        <h3>SaddlerZero: discovering scenarios during harness optimization</h3>
+        <p>A scenario generator is a component that reads the current harness and the run's history (earlier scenarios,
+          trajectories, weaknesses found, optimization outcomes). Generated scenarios are validated and added to a growing
+          task pool, from which the training-task component selects.</p>
+        <p>Generation and optimization can alternate, either as steps inside a recipe or under a separate SaddlerZero
+          controller that reuses the same components.</p>
+        <p>A scenario that the harness solves easily is still valid: validity is checked, while difficulty and usefulness
+          are only possible selection criteria.</p>
+      </div>
+      <div class="path">
+        <h3>Dynamic development-set selection</h3>
+        <p>The development-evaluation component gains a selector that picks which development tasks to evaluate, to reduce
+          the cost of regression evaluation. The default stays the full development set.</p>
+        <p>Because scores on different subsets are not directly comparable, each result records the tasks it used.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SECTION 7 ============ -->
+  <section class="sec" id="s7">
+    <div class="sec-head"><span class="secnum">Section 7</span><h2>Integration plan</h2></div>
+    <p class="oneline">Each step is a small, reviewable pull request that adds V3 code. No step edits V2.</p>
+    <div class="viz">
+      <div class="road">
+        <div class="rstep"><span class="rn">1</span><b>Regression tests</b></div>
+        <div class="rstep"><span class="rn">2</span><b>V3 Foundation + orchestrator</b></div>
+        <div class="rstep"><span class="rn">3</span><b>AutoSaddler recipe</b></div>
+        <div class="rstep"><span class="rn">4</span><b>Benchmark validation</b></div>
+        <div class="rstep"><span class="rn">5</span><b>Review the boundaries</b></div>
+        <div class="rstep m"><span class="rn">6</span><b>ActiveSaddler recipe</b></div>
+        <div class="rstep m"><span class="rn">7</span><b>ParetoSaddler recipe</b></div>
+      </div>
+    </div>
+    <ul>
+      <li><b>V2 stays frozen.</b> V3 is a new, independent package beside V2. It does not import V2; the code it needs is
+        copied into V3. Existing V2 configurations keep running on V2.</li>
+      <li><b>Same behaviour first.</b> Regression tests record what V2 and the two research branches decide today. Each V3
+        recipe must reproduce those decisions when the regression tests undo its intentional changes.</li>
+      <li><b>Benchmark validation right after the AutoSaddler recipe.</b> The new architecture is shown to work on real
+        benchmarks before more recipes are added: GAIA2 with the default Meta-ARE agent first, then ClawMark with OpenClaw
+        (ported from the existing pre-V2 adapters), and Terminal-Bench 2.1 afterwards.</li>
+    </ul>
+  </section>
+</main>
+<footer>Final architecture proposal. Companion: <code>autosaddler_v3_architecture_overview.md</code> (same content, written form).</footer>
+
+<script>
+(function(){
+  "use strict";
+  // ---------- theme ----------
+  var root = document.documentElement;
+  try { var saved = localStorage.getItem("v3-theme"); if (saved) root.setAttribute("data-theme", saved); } catch (e) {}
+  document.getElementById("themeBtn").addEventListener("click", function(){
+    var cur = root.getAttribute("data-theme");
+    if (!cur) cur = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    var next = cur === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("v3-theme", next); } catch (e) {}
+  });
+
+  function el(tag, cls, html){ var e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
+  function activate(node, fn){
+    node.addEventListener("click", fn);
+    node.addEventListener("keydown", function(ev){ if(ev.key==="Enter"||ev.key===" "){ ev.preventDefault(); fn(ev); } });
+  }
+
+  // ---------- Section 1: component roles ----------
+  var CUR = {
+    engine:{t:"Optimization engine", d:"Runs each iteration: pick training tasks, choose the harness version to improve, run it, ask the coding agent for a patch, re-run, keep the patch if it helps, evaluate kept patches on the development set, and reflect."},
+    plugin:{t:"Benchmark plugin", d:"Everything benchmark-specific: task splits, evaluator, evidence builder, prompt pack and harness space."},
+    hs:{t:"Harness space", d:"Stores every harness version as a git snapshot and controls which files a patch may edit."},
+    prov:{t:"Agent providers", d:"Run coding-agent sessions (Claude, Copilot, Codex)."},
+    store:{t:"Event store", d:"Records every step, so a run can be resumed after a crash and its results traced."}
+  };
+  var curDetail = document.getElementById("curDetail");
+  var curBoxes = document.querySelectorAll("#curGrid .clickable");
+  curBoxes.forEach(function(b){
+    activate(b, function(){
+      curBoxes.forEach(function(x){ x.classList.remove("selected"); });
+      b.classList.add("selected");
+      var c = CUR[b.getAttribute("data-k")];
+      curDetail.innerHTML = "<h3>"+c.t+"</h3><p>"+c.d+"</p>";
+    });
+  });
+
+  // ---------- Section 2: general process ----------
+  var PROC = ["Choose the working harness","Choose training tasks","Collect evidence","Update the harness","Gate the change","Evaluate on development tasks","Update optimizer state"];
+  var proc = document.getElementById("proc");
+  proc.appendChild(el("div","pstage new state","Optimizer state"));
+  PROC.forEach(function(p,i){ proc.appendChild(el("div","pstage new","<span class='n'>"+(i+1)+"</span>"+p)); });
+
+  // ---------- Section 3: layers ----------
+  var LAYERS = [
+    {id:"methods", n:"1", name:"Method definitions", resp:"recipes + method-specific components + prompt overlays",
+     chips:[["Recipes","new"],["Method-specific components","method"],["Prompt overlays","method"]],
+     what:"What a method is: its recipe, its own components and its prompt overlay",
+     ex:"ActiveSaddler = a recipe + the curriculum + the curriculum prompts",
+     deps:["orch","comp"]},
+    {id:"orch", n:"2", name:"Optimization Orchestrator", resp:"runs any recipe: order, budget, resume, recording",
+     chips:[["Order","ext"],["Budget","ext"],["Resume","ext"],["Recording","ext"]],
+     what:"Runs any recipe safely: step order, budget, checkpoint and resume, recording. Contains no method-specific logic",
+     ex:"On resume, completed steps are not run again",
+     deps:["comp","found"]},
+    {id:"comp", n:"3", name:"Optimization components", resp:"algorithmic decisions + optimizer state",
+     chips:[["Algorithmic decisions","ext"],["Optimizer state","ext"]],
+     what:"The algorithmic decisions and the optimizer state",
+     ex:"Parent choice, diagnose and patch, acceptance rule; accepted pool, curriculum, Pareto archive",
+     deps:["plug","found"]},
+    {id:"plug", n:"4", name:"Benchmark plugins", resp:"run and score tasks, evidence, prompts, editable files",
+     chips:[["Run and score tasks","reused"],["Evidence","reused"],["Prompts","reused"],["Editable files","reused"]],
+     what:"Everything specific to one benchmark and harness",
+     ex:"Meta-ARE / GAIA2: run and score scenarios, package evidence, base prompts, editable files",
+     deps:["found"]},
+    {id:"found", n:"5", name:"Foundation", resp:"event store, harness versions, providers (copied); session + evaluation runners (copied, adapted)",
+     chips:[["Event store","reused"],["Harness versions","reused"],["Providers","reused"],["Session runner","ext"],["Evaluation runner","ext"]],
+     what:"Generic infrastructure shared by everything above",
+     ex:"Event store, harness versions and providers, copied from V2; session and evaluation runners, copied from V2 and adapted",
+     deps:[]}
+  ];
+  var NAMES = {}; LAYERS.forEach(function(L){ NAMES[L.id]=L.name; });
+  function usedBy(id){ return LAYERS.filter(function(L){ return L.deps.indexOf(id)>=0; }).map(function(L){ return L.id; }); }
+  var layersEl=document.getElementById("layers");
+  LAYERS.forEach(function(L){
+    var b=el("button","layer"); b.type="button"; b.setAttribute("aria-expanded","false"); b.dataset.id=L.id;
+    var chips=L.chips.map(function(c){ return "<span class='chip "+c[1]+"'>"+c[0]+"</span>"; }).join("");
+    var deps=L.deps.map(function(x){return NAMES[x];}).join(", ")||"—";
+    var users=usedBy(L.id).map(function(x){return NAMES[x];}).join(", ")||"—";
+    b.innerHTML="<div class='lh'><span class='ln'>"+L.n+"</span><span class='lname'>"+L.name+"</span><span class='lresp'>"+L.resp+"</span></div>"+
+      "<div class='chips'>"+chips+"</div>"+
+      "<div class='ldetail'><div><h4>Responsibility</h4>"+L.what+"</div><div><h4>Example</h4>"+L.ex+"</div>"+
+      "<div><h4>Dependencies</h4><b>Depends on:</b> "+deps+"<br><b>Used by:</b> "+users+"</div></div>";
+    layersEl.appendChild(b);
+  });
+  var allNodes=[].slice.call(document.querySelectorAll(".layer"));
+  function clearDep(){ allNodes.forEach(function(n){ n.classList.remove("dep","user"); }); }
+  function markDeps(id){
+    clearDep();
+    var L = LAYERS.filter(function(x){ return x.id===id; })[0];
+    L.deps.forEach(function(d){ var n=document.querySelector('.layer[data-id="'+d+'"]'); if(n) n.classList.add("dep"); });
+    usedBy(id).forEach(function(u){ var n=document.querySelector('.layer[data-id="'+u+'"]'); if(n) n.classList.add("user"); });
+  }
+  var expandAll=document.getElementById("expandAll");
+  allNodes.forEach(function(n){
+    n.addEventListener("click", function(){
+      var open = n.getAttribute("aria-expanded")!=="true";
+      if (expandAll.getAttribute("aria-pressed")!=="true"){
+        allNodes.forEach(function(x){ x.setAttribute("aria-expanded","false"); });
+      }
+      n.setAttribute("aria-expanded", open?"true":"false");
+      if (open) markDeps(n.dataset.id); else clearDep();
+    });
+  });
+  expandAll.addEventListener("click", function(){
+    var on = expandAll.getAttribute("aria-pressed")!=="true";
+    expandAll.setAttribute("aria-pressed", on?"true":"false");
+    expandAll.textContent = on ? "Collapse all" : "Expand all";
+    allNodes.forEach(function(x){ x.setAttribute("aria-expanded", on?"true":"false"); });
+    clearDep();
+  });
+
+  // ---------- Section 5: one iteration per method ----------
+  // kinds: s = shared, m = method-specific
+  var KCLS = {s:"reused", m:"method"};
+  var RECIPES = {
+    auto:[["s","Working harness","agent parent choice"],["s","Training tasks","fixed/shuffled"],["s","Evidence",""],["s","Harness update","Diagnose + patch"],["s","Gate","strict improvement"],["s","Development evaluation","if kept"],["s","State update","accepted pool"]],
+    active:[["s","Working harness","agent parent choice"],["m","Training tasks","curriculum"],["s","Evidence",""],["s","Harness update","Diagnose + patch"],["s","Gate","strict improvement"],["s","Development evaluation","if kept"],["m","State update","pool + curriculum"]],
+    pareto:[["m","Working harness","frontier version"],["s","Training tasks","shuffled"],["m","Preparation","uses the batch"],["m","Evidence","repeated, with cost"],["s","Harness update","Diagnose + patch"],["m","Gate","quality-cost screen"],["s","Development evaluation","if promoted"],["m","State update","Pareto archive"]],
+    fixed:[["m","Working harness","latest"],["m","Training tasks","whole training set"],["m","Evidence","= harness score"],["s","Harness update","Diagnose + patch"],["m","Gate","simplified: no re-run"],["m","State update","latest harness, no reflection"]]
+  };
+  var recipeEl=document.getElementById("recipe");
+  function renderRecipe(mk){
+    recipeEl.innerHTML="";
+    RECIPES[mk].forEach(function(s,i){
+      if (i>0) recipeEl.appendChild(el("span","rarrow","→"));
+      var d=el("div","rstepx "+KCLS[s[0]]+" flash", s[2] ? "<span class='role'>"+s[1]+"</span>"+s[2] : "<b>"+s[1]+"</b>");
+      recipeEl.appendChild(d);
+    });
+  }
+  var tabs=[].slice.call(document.querySelectorAll(".tab"));
+  tabs.forEach(function(t,idx){
+    t.addEventListener("click", function(){
+      tabs.forEach(function(x){ x.setAttribute("aria-selected","false"); x.tabIndex=-1; });
+      t.setAttribute("aria-selected","true"); t.tabIndex=0; renderRecipe(t.dataset.m);
+    });
+    t.addEventListener("keydown", function(e){
+      if(e.key==="ArrowRight"||e.key==="ArrowLeft"){ var n=tabs[(idx+(e.key==="ArrowRight"?1:tabs.length-1))%tabs.length]; n.focus(); n.click(); }
+    });
+  });
+  renderRecipe("auto");
+
+  // ---------- scroll spy ----------
+  var links=[].slice.call(document.querySelectorAll(".toc a"));
+  var secs=links.map(function(a){ return document.querySelector(a.getAttribute("href")); });
+  function spy(){
+    var y=window.scrollY+120, idx=0;
+    secs.forEach(function(s,i){ if(s && s.offsetTop<=y) idx=i; });
+    if (window.innerHeight+window.scrollY >= document.body.scrollHeight-4) idx=secs.length-1;
+    links.forEach(function(a,i){ a.classList.toggle("active", i===idx); });
+  }
+  var lockUntil=0;
+  links.forEach(function(a,i){ a.addEventListener("click", function(){ lockUntil=Date.now()+1200; links.forEach(function(x,j){ x.classList.toggle("active", j===i); }); }); });
+  window.addEventListener("scroll", function(){ if (Date.now()>lockUntil) spy(); }, {passive:true}); spy();
+})();
+</script>
+</body>
+</html>
