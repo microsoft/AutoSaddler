@@ -290,6 +290,19 @@ def test_registry_records_copilot_sdk_version_in_resolved_provenance_and_manifes
         runtime.store.validate_integrity()
 
 
+@pytest.mark.parametrize("split", ["train_case_ids", "development_case_ids"])
+def test_registry_rejects_duplicate_case_ids_before_any_session(tmp_path: Path, split: str) -> None:
+    value = config_value(tmp_path / "runs")
+    ids = value["scenario"]["settings"][split]
+    value["scenario"]["settings"][split] = [ids[0], ids[0]]
+
+    with pytest.raises(ValueError, match="unique within the train and development splits"):
+        build_runtime(write_config(tmp_path, value), run_id="duplicates")
+
+    assert not list((tmp_path / "runs").glob("*/sessions/*"))
+    assert not list((tmp_path / "runs").glob("*/audit/fake_paid_work.jsonl"))
+
+
 def test_registry_rejects_unknown_names_and_extra_keys(tmp_path: Path) -> None:
     unknown = config_value(tmp_path / "runs")
     unknown["provider"]["type"] = "mystery"

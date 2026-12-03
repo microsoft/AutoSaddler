@@ -426,8 +426,8 @@ final:   best_on_development</code></pre>
     <div class="viz">
       <div class="viz-title"><h3>The iteration lifecycle</h3><span class="hint">The orchestrator runs every recipe inside the same lifecycle</span></div>
       <div class="life">
-        <div class="lph ext"><span class="n">1</span>Start the iteration<small>(budget check)</small></div>
-        <div class="lph ext"><span class="n">2</span>Run deferred work<small>(e.g. reflection)</small></div>
+        <div class="lph ext"><span class="n">1</span>Run deferred work<small>(e.g. reflection)</small></div>
+        <div class="lph ext"><span class="n">2</span>Start the iteration<small>(budget check)</small></div>
         <div class="lph method"><span class="n">3</span>Run the recipe's steps</div>
         <div class="lph ext"><span class="n">4</span>Finalize the outcome<small>(e.g. accepted, declined)</small></div>
         <div class="lph method"><span class="n">5</span>Update optimizer state</div>
@@ -439,7 +439,7 @@ final:   best_on_development</code></pre>
     <ul>
       <li><b>Early exit.</b> A step can end the iteration early, for example when every training task already succeeds. The
         remaining steps are skipped, but the state update still runs.</li>
-      <li><b>Deferred work.</b> Reflection runs at the start of the next iteration, as it does in V2.</li>
+      <li><b>Deferred work.</b> Reflection runs at the start of the next iteration, before the budget check, as it does in V2.</li>
       <li><b>Resume.</b> Every step's result is recorded, so a resumed run continues where it stopped.</li>
     </ul>
   </section>

@@ -65,6 +65,7 @@ class StateRecorder:
     log: Log
     requires: frozenset[str] = frozenset()
     schedule_deferred: bool = False
+    deferred_spends_rollout: bool = False
     deferred_handlers: dict = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -83,6 +84,15 @@ class StateRecorder:
 
     async def _handle(self, obligation_id, obligation, services: Services) -> None:
         self.log.entries.append(f"deferred:{obligation['owning_iteration']}")
+        if self.deferred_spends_rollout:
+            seed = services.state().candidates[services.state().accepted_candidate_ids[0]]
+            await services.evaluations.ensure(
+                logical_operation_id=services.op("deferred", obligation_id, "evaluate"),
+                candidate=seed,
+                cases=services.scenario.train_cases,
+                purpose="train_before",
+                iteration=int(obligation["owning_iteration"]),
+            )
         services.store.append(
             "DeferredWorkCompleted",
             services.op("deferred", obligation_id, "complete"),
@@ -149,7 +159,7 @@ def _orchestrator(tmp_path, recipe, *, max_iterations=2, max_rollouts=100, hook=
     return orchestrator, store, ledger
 
 
-def _recipe(log: Log, *, early: bool = False, deferred: bool = False) -> Recipe:
+def _recipe(log: Log, *, early: bool = False, deferred: bool = False, deferred_spends_rollout: bool = False) -> Recipe:
     return Recipe(
         method="toy",
         start=(SeedDevelopment(),),
@@ -165,7 +175,11 @@ def _recipe(log: Log, *, early: bool = False, deferred: bool = False) -> Recipe:
             ),
             Step("after", "development", log, requires=frozenset({"working"})),
         ),
-        state=(StateRecorder("recorder", log, schedule_deferred=deferred),),
+        state=(
+            StateRecorder(
+                "recorder", log, schedule_deferred=deferred, deferred_spends_rollout=deferred_spends_rollout
+            ),
+        ),
         final=BestSeed(),
     )
 
@@ -342,6 +356,48 @@ def test_budget_check_stops_before_an_iteration(tmp_path: Path) -> None:
     assert result.iterations == 0
     assert not store.events_of_type("IterationStarted")
     assert log.entries == []
+
+
+def _rollout_spending_run(tmp_path: Path, hook=None):
+    # Seed development spends the first of two rollouts; iteration 0's deferred work spends the second.
+    log = Log()
+    orchestrator, store, _ = _orchestrator(
+        tmp_path, _recipe(log, deferred=True, deferred_spends_rollout=True), max_iterations=2, max_rollouts=2, hook=hook
+    )
+    return orchestrator, store, log
+
+
+def test_budget_check_sees_rollouts_spent_by_deferred_work(tmp_path: Path) -> None:
+    orchestrator, store, log = _rollout_spending_run(tmp_path)
+
+    result = orchestrator.run()
+
+    assert result.iterations == 1
+    assert [event.payload["iteration"] for event in store.events_of_type("IterationStarted")] == [0]
+    assert log.entries[-1] == "deferred:0"
+    assert len(store.events_of_type("EvaluationAttemptStarted")) == 2
+
+
+def test_interruption_after_deferred_work_admits_the_same_iterations(tmp_path: Path) -> None:
+    class Stop(RuntimeError):
+        pass
+
+    def stop_after_deferred_work(event) -> None:
+        if event.event_type == "DeferredWorkCompleted":
+            raise Stop
+
+    uninterrupted, _, _ = _rollout_spending_run(tmp_path / "uninterrupted")
+    expected = uninterrupted.run()
+
+    first, _, _ = _rollout_spending_run(tmp_path / "interrupted", hook=stop_after_deferred_work)
+    with pytest.raises(Stop):
+        first.run()
+    resumed, store, _ = _rollout_spending_run(tmp_path / "interrupted")
+    result = resumed.run()
+
+    assert store.events_of_type("RunResumed")
+    assert result.iterations == expected.iterations == 1
+    assert len(store.events_of_type("EvaluationAttemptStarted")) == 2
 
 
 def test_resume_skips_completed_iterations_without_repeating_paid_work(tmp_path: Path) -> None:
