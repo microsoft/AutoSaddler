@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -123,6 +124,13 @@ class TerminalBench2Settings:
         ):
             raise ValueError(
                 f"Terminal-Bench 2 seed revision {base_revision} has none of the agent modules {list(agent_import_paths)}"
+            )
+        ignored = _ignored_paths(source_repo, base_revision, writable_paths)
+        if ignored:
+            # Candidates are Git trees: a new file under an ignored writable path would never reach the candidate.
+            raise ValueError(
+                f"Terminal-Bench 2 writable paths are ignored by .gitignore at {base_revision}: {ignored}; "
+                "new agent files there would be dropped from every candidate"
             )
 
         runtime_project_dir = _directory(merged["runtime_project_dir"], base_dir, "runtime_project_dir")
@@ -421,3 +429,34 @@ def _git_path_exists(repo: Path, revision: str, path: PurePosixPath) -> bool:
         check=True,
     ).stdout
     return listed == path.as_posix().encode("utf-8") + b"\0"
+
+
+def _ignored_paths(repo: Path, revision: str, paths: Sequence[PurePosixPath]) -> list[str]:
+    """Paths whose new files Git would ignore, judged by the ``.gitignore`` files at ``revision`` (and the
+    repository's own excludes), with a probe file name that no bytecode rule matches."""
+    listed = subprocess.run(
+        ["git", "ls-tree", "-r", "-z", "--name-only", revision], cwd=repo, capture_output=True, check=True
+    ).stdout
+    ignore_files = [item for item in listed.decode("utf-8").split("\0") if item.rsplit("/", 1)[-1] == ".gitignore"]
+    git_dir = subprocess.run(
+        ["git", "rev-parse", "--absolute-git-dir"], cwd=repo, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    with tempfile.TemporaryDirectory(prefix="autosaddler-tb2-ignore-") as work_tree:
+        for item in ignore_files:
+            target = Path(work_tree, *PurePosixPath(item).parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(
+                subprocess.run(["git", "show", f"{revision}:{item}"], cwd=repo, capture_output=True, check=True).stdout
+            )
+        probes = [f"{path.as_posix()}/autosaddler_probe.py" for path in paths]
+        completed = subprocess.run(
+            ["git", f"--git-dir={git_dir}", f"--work-tree={work_tree}", "check-ignore", "--no-index", "--", *probes],
+            cwd=work_tree,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    if completed.returncode not in (0, 1):
+        raise RuntimeError(f"git check-ignore failed: {completed.stderr.strip()}")
+    ignored = set(completed.stdout.splitlines())
+    return [path.as_posix() for path, probe in zip(paths, probes, strict=True) if probe in ignored]

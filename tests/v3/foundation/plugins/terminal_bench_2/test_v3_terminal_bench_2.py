@@ -123,6 +123,21 @@ def test_settings_reject_overlapping_splits_and_missing_oracles(tmp_path: Path) 
         TerminalBench2Settings.from_mapping(value, base_dir=tmp_path / "second")
 
 
+def test_settings_reject_writable_paths_that_gitignore_hides(tmp_path: Path) -> None:
+    value = _settings(tmp_path)
+    repo = Path(value["source_repo"])
+    (repo / ".gitignore").write_text(f"{PROJECT}/agents/\n__pycache__/\n")
+    subprocess.run(["git", "add", "-f", ".gitignore"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "ignore"], cwd=repo, check=True
+    )
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True)
+    with pytest.raises(ValueError, match=f"ignored by .gitignore.*{PROJECT}/agents'"):
+        TerminalBench2Settings.from_mapping({**value, "base_revision": head.stdout.strip()}, base_dir=tmp_path)
+    # Only the revision's .gitignore counts: the seed revision, without it, is accepted.
+    TerminalBench2Settings.from_mapping(value, base_dir=tmp_path)
+
+
 # --- Harbor runs ----------------------------------------------------------------------------------------------------
 
 
