@@ -136,13 +136,17 @@ CLAUDE_CAPABILITY_TO_TOOLS: Mapping[Capability, tuple[str, ...]] = MappingProxyT
     }
 )
 
+# Copilot CLI exposes different tool names per model family (from ``tools.list`` with Copilot CLI 1.0.64): Claude
+# models search with ``grep`` and edit with ``edit``/``create``; GPT models search with ``rg`` and edit with
+# ``apply_patch``. Each capability lists both families' names; the CLI ignores names the session's model lacks.
+# ``read_bash``/``stop_bash``/``list_bash`` manage long-running shell commands started by ``bash``.
 COPILOT_CAPABILITY_TO_TOOLS: Mapping[Capability, tuple[str, ...]] = MappingProxyType(
     {
-        "read_workspace": ("view", "glob", "grep"),
-        "edit_workspace": ("edit",),
-        "run_commands": ("bash",),
+        "read_workspace": ("view", "glob", "grep", "rg"),
+        "edit_workspace": ("edit", "create", "apply_patch"),
+        "run_commands": ("bash", "read_bash", "stop_bash", "list_bash"),
         "load_skills": ("skill",),
-        "network": ("web",),
+        "network": ("web_fetch",),
     }
 )
 

@@ -124,7 +124,9 @@ The `TOOLS` constant defines the native tool schema; extend it by overriding
 
 AutoSaddler compiles every changed Python file and imports `AgentHarness` as a
 `Terminus2` subclass with Harbor's Python before accepting a candidate. A patch
-that fails either check is discarded without evaluation.
+that fails either check is discarded without evaluation. Harbor's Python is the
+absolute path in `runtime.python_executable`; use it for every check that
+imports Harbor or the agent.
 
 ## Protected Surfaces (Plugin-specific)
 

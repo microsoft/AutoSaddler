@@ -500,6 +500,7 @@ def test_diagnosis_session_carries_scope_runtime_evidence_and_phase_skills(tmp_p
         "agent_import_paths": list(IMPORT_PATHS),
     }
     assert context["runtime"]["default_prompt_template"] == "/opt/terminus_2/templates/terminus-json-plain.txt"
+    assert context["runtime"]["python_executable"] == "/opt/harbor/.venv/bin/python"
     assert ".autosaddler/training_evidence.json" in spec.workspace_files
     assert set(spec.skills) == {"history-analysis", "diagnose", "capability-patch", "patch-verification"}
     assert "Terminal-Bench 2.0" in spec.system_context and "Terminus-2" in spec.skills["capability-patch"]
@@ -809,6 +810,7 @@ def _pack(store: LocalRunStore, mode: str) -> TerminalBench2PromptPack:
         writable_paths=(PROJECT / "agents", PROJECT / "prompt-templates"),
         agent_import_paths=IMPORT_PATHS,
         terminus2_source=Path("/opt/terminus_2"),
+        python_executable=Path("/opt/harbor/.venv/bin/python"),
         train_case_ids=[item for items in TRAIN.values() for item in items],
         patch_phase_mode=mode,
         capability_phase_max_iterations=0,

@@ -81,6 +81,7 @@ def build_terminal_bench_2_components(
         writable_paths=resolved.writable_paths,
         agent_import_paths=resolved.agent_import_paths,
         terminus2_source=resolved.terminus2_source,
+        python_executable=resolved.python_executable,
         train_case_ids=tuple(case.case_id for case in train_cases),
         patch_phase_mode=resolved.patch_phase_mode,
         capability_phase_max_iterations=resolved.capability_phase_max_iterations,

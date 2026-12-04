@@ -16,6 +16,7 @@ import yaml
 from autosaddler.v3.prompting.models import SessionRequest, SessionSpec, ToolCall, Usage
 from autosaddler.v3.providers.base import TransportOutcome
 from autosaddler.v3.providers.codex import CodexAgentProvider
+from autosaddler.v3.providers.workspace_renderer import COPILOT_CAPABILITY_TO_TOOLS
 from autosaddler.v3.providers.claude import (
     ClaudeAgentProvider,
     ClaudeProviderConfig,
@@ -523,6 +524,17 @@ def test_provider_parity_preserves_semantic_session_assets(
     )
     assert (workspace / "evidence/train.json").read_text() == "{}\n"
     assert rendered.allowed_tools
+
+
+def test_copilot_capabilities_name_the_tools_of_both_model_families() -> None:
+    # Copilot CLI 1.0.64 ``tools.list``: GPT models offer rg/apply_patch, Claude models grep/edit/create.
+    gpt = {"apply_patch", "bash", "glob", "list_bash", "read_bash", "rg", "skill", "stop_bash", "view", "web_fetch"}
+    claude = {"bash", "create", "edit", "glob", "grep", "list_bash", "read_bash", "skill", "stop_bash", "view", "web_fetch"}
+    tools = {tool for names in COPILOT_CAPABILITY_TO_TOOLS.values() for tool in names}
+
+    assert gpt <= tools and claude <= tools
+    assert tools <= gpt | claude
+    assert {"apply_patch", "edit", "create"} <= set(COPILOT_CAPABILITY_TO_TOOLS["edit_workspace"])
 
 
 @pytest.mark.parametrize("provider_type", [ClaudeAgentProvider, CopilotAgentProvider, CodexAgentProvider])

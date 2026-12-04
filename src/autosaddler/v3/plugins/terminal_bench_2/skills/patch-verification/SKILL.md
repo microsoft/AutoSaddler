@@ -23,13 +23,15 @@ those checks ran from inside the session, but run them yourself first.
 ## Checks (Plugin-specific)
 
 Run these from the project directory (`mutation_scope.project_dir`) with
-Harbor's Python, the interpreter of the environment that contains
-`runtime.terminus2_source`:
+Harbor's Python, the absolute path in `runtime.python_executable` of
+`.autosaddler/session_context.json` (written `$PY` below). Another Python
+(`python`, `python3`, or a `PYTHONPATH` pointing at Harbor's site-packages)
+cannot import Harbor and gives misleading failures.
 
 1. **Syntax:** compile every changed Python file without writing bytecode:
-	`python -B -c "import sys; [compile(open(f).read(), f, 'exec') for f in
+	`$PY -B -c "import sys; [compile(open(f).read(), f, 'exec') for f in
 	sys.argv[1:]]" agents/<file>.py`.
-2. **Import:** `PYTHONPATH=. python -B -c "from agents.<module> import
+2. **Import:** `PYTHONPATH=. $PY -B -c "from agents.<module> import
 	AgentHarness; from harbor.agents.terminus_2 import Terminus2;
 	assert issubclass(AgentHarness, Terminus2)"` for the module AutoSaddler
 	will load (`agents/gepa_terminus2.py` when it exists, else the baseline).

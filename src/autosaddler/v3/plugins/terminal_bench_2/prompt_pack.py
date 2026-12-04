@@ -52,6 +52,7 @@ class TerminalBench2PromptPack:
         writable_paths: Sequence[PurePosixPath],
         agent_import_paths: Sequence[str],
         terminus2_source: Path | None,
+        python_executable: Path,
         train_case_ids: Sequence[str],
         patch_phase_mode: str,
         capability_phase_max_iterations: int,
@@ -65,6 +66,7 @@ class TerminalBench2PromptPack:
         self.writable_paths = tuple(writable_paths)
         self.agent_import_paths = tuple(agent_import_paths)
         self.terminus2_source = terminus2_source
+        self.python_executable = python_executable
         self.train_case_ids = frozenset(train_case_ids)
         self.patch_phase_mode = patch_phase_mode
         self.capability_phase_max_iterations = capability_phase_max_iterations
@@ -106,6 +108,7 @@ class TerminalBench2PromptPack:
                 "agent_import_paths": list(self.agent_import_paths),
             },
             "runtime": {
+                "python_executable": str(self.python_executable),
                 "terminus2_source": str(self.terminus2_source) if self.terminus2_source is not None else None,
                 "default_prompt_template": (
                     str(self.terminus2_source / "templates/terminus-json-plain.txt")
