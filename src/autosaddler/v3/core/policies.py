@@ -59,6 +59,11 @@ class EpochShuffledTaskSelectionPolicy:
         selected_segments: tuple[dict[str, JsonValue], ...] = ()
         for current_iteration in range(iteration + 1):
             batch: list[str] = []
+            # The batch's epoch is the one its first case comes from; refill first so a batch starting on an epoch
+            # boundary is labeled with the new epoch.
+            if not remaining:
+                epoch += 1
+                remaining = list(_epoch_order(case_ids, seed=self.seed, epoch=epoch))
             batch_epoch = epoch
             batch_order = _epoch_order(case_ids, seed=self.seed, epoch=epoch)
             segments: dict[int, list[str]] = {}
@@ -89,6 +94,62 @@ class EpochShuffledTaskSelectionPolicy:
                 "epoch": selected_epoch,
                 "epoch_order": list(selected_order),
                 "epoch_segments": list(selected_segments),
+            },
+        )
+
+
+class V1EpochShuffledTaskSelectionPolicy:
+    """The pre-V3 (V1) AutoSaddler sampler: GEPA's ``EpochShuffledBatchSampler``.
+
+    One ``random.Random(seed)`` stream reshuffles the training cases at the start of every epoch, and iteration ``i``
+    takes the slice starting at ``i * batch_size`` (modulo the epoch length). The V1 split files list training cases
+    in sorted order and V1 shuffled their indices, so cases are sorted by ID first; with the same seed this reproduces
+    V1's mini-batch sequence. GEPA padded an epoch whose length is not a multiple of the batch size by repeating its
+    last cases, which puts one case twice in a batch; V3 batches hold unique cases, so the training-set size must be
+    a multiple of the batch size.
+    """
+
+    def __init__(self, *, batch_size: int, seed: int) -> None:
+        if batch_size <= 0:
+            raise ValueError("Task-selection batch size must be positive")
+        self.batch_size = batch_size
+        self.seed = seed
+
+    def select(self, cases: Sequence[Case], iteration: int) -> TaskSelection:
+        if not cases:
+            raise ValueError("Cannot select from an empty training set")
+        if iteration < 0:
+            raise ValueError("Iteration cannot be negative")
+        case_ids = sorted(case.case_id for case in cases)
+        if len(set(case_ids)) != len(case_ids):
+            raise ValueError("V1 epoch-shuffled training cases must have unique IDs")
+        if len(case_ids) % self.batch_size:
+            raise ValueError(
+                f"V1 epoch shuffling needs a training-set size ({len(case_ids)}) that is a multiple of the batch size "
+                f"({self.batch_size}); its padding would repeat a case within a batch"
+            )
+        rng = random.Random(self.seed)
+        shuffled: list[str] = []
+        epoch = -1
+        start = 0
+        for current_iteration in range(iteration + 1):
+            base_index = current_iteration * self.batch_size
+            current_epoch = 0 if epoch == -1 else base_index // len(shuffled)
+            if not shuffled or current_epoch > epoch:
+                epoch = current_epoch
+                shuffled = list(case_ids)
+                rng.shuffle(shuffled)
+            start = base_index % len(shuffled)
+        selected = tuple(shuffled[start : start + self.batch_size])
+        return TaskSelection(
+            case_ids=selected,
+            provenance={
+                "policy": "v1_epoch_shuffled",
+                "iteration": iteration,
+                "seed": self.seed,
+                "epoch": epoch,
+                "epoch_order": list(shuffled),
+                "start": start,
             },
         )
 
@@ -144,6 +205,17 @@ class FullOnAcceptDevelopment:
 
 
 class MeanDevelopmentRanking:
+    """The candidate with the highest mean development score.
+
+    Ties go to the latest candidate (V2) or, with ``tie_break="earliest"``, to the earliest one, as in the pre-V3
+    (V1) engine, which kept the first best program.
+    """
+
+    def __init__(self, *, tie_break: str = "latest") -> None:
+        if tie_break not in ("latest", "earliest"):
+            raise ValueError(f"Unknown development-ranking tie break: {tie_break}")
+        self.tie_break = tie_break
+
     def select(self, candidates: Sequence[tuple[Candidate, Evaluation]]) -> tuple[Candidate, Evaluation]:
         if not candidates:
             raise ValueError("Ranking requires at least one development-evaluated candidate")
@@ -156,20 +228,35 @@ class MeanDevelopmentRanking:
                 indexed[1][1].aggregate_score
                 if indexed[1][1].aggregate_score is not None
                 else float("-inf"),
-                indexed[0],
+                indexed[0] if self.tie_break == "latest" else -indexed[0],
             ),
         )
         return selected
 
 
+ROLLOUT_SCOPES = ("all", "development")
+
+
 @dataclass(frozen=True, slots=True)
 class BudgetPolicy:
+    """Iteration and rollout limits.
+
+    ``rollout_scope`` says which rollouts count toward ``max_rollouts``: every evaluation attempt (``all``), or only
+    development-set attempts (``development``), as the pre-V3 (V1) engine's ``max_metric_calls`` counted them.
+    """
+
     max_rollouts: int
     max_iterations: int
+    rollout_scope: str = "all"
 
     def __post_init__(self) -> None:
         if self.max_rollouts <= 0 or self.max_iterations <= 0:
             raise ValueError("Budget limits must be positive")
+        if self.rollout_scope not in ROLLOUT_SCOPES:
+            raise ValueError(f"Unknown rollout scope: {self.rollout_scope}")
+
+    def counted_rollouts(self, *, attempted_rollouts: int, development_rollouts: int) -> int:
+        return development_rollouts if self.rollout_scope == "development" else attempted_rollouts
 
     def allows_iteration(self, *, iteration: int, attempted_rollouts: int) -> bool:
         return iteration < self.max_iterations and attempted_rollouts < self.max_rollouts
@@ -177,7 +264,7 @@ class BudgetPolicy:
 
 @dataclass(frozen=True, slots=True)
 class PolicyBundle:
-    task_selection: FixedTaskSelectionPolicy | EpochShuffledTaskSelectionPolicy
+    task_selection: FixedTaskSelectionPolicy | EpochShuffledTaskSelectionPolicy | V1EpochShuffledTaskSelectionPolicy
     acceptance: MatchedValidStrictImprovement
     development: FullOnAcceptDevelopment
     ranking: MeanDevelopmentRanking

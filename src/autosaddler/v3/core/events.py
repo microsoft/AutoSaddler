@@ -27,6 +27,7 @@ KNOWN_EVENT_TYPES = frozenset(
         "ModelUsageObserved",
         "ObservabilityDegraded",
         "CandidateFinalized",
+        "HarnessPrepared",
         "MutationRejected",
         "EvaluationStarted",
         "EvaluationCompleted",

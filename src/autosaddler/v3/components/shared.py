@@ -7,8 +7,10 @@ Slots exchanged through the iteration (see ``Iteration``):
 
 * ``batch``: the training cases (tuple of ``Case``)
 * ``selection``: the parent-selection plan (``CompositionPlan``)
-* ``base``: the accepted version the iteration starts from and keeps if nothing is accepted
-* ``working``: the harness that is evaluated and patched (``base``, or a composition of accepted versions)
+* ``base``: the accepted version the iteration keeps if nothing is accepted (with ``AgentParentSelection`` also the
+  version it starts from)
+* ``working``: the harness that is evaluated and patched (``base``, a composition of accepted versions, or the
+  harness ``LatestNodePreparation`` prepared)
 * ``before_evaluation`` / ``evidence``: the working harness's training evaluation and the evidence built from it
 * ``child`` / ``diagnosis`` / ``mutation_label``: the patched harness, the diagnosis session, its patch label
 * ``after_evaluation`` / ``verdict``: the child's training evaluation and the acceptance verdict
@@ -21,6 +23,7 @@ from collections.abc import Mapping, Sequence
 from typing import cast
 
 from autosaddler.v3.core.domain import Candidate, Case, Evaluation, JsonValue, PatchVerdict, canonical_json, sha256_digest
+from autosaddler.v3.core.events import RunEvent
 from autosaddler.v3.core.policies import (
     DevelopmentDecision,
     EpochShuffledTaskSelectionPolicy,
@@ -28,8 +31,10 @@ from autosaddler.v3.core.policies import (
     FullOnAcceptDevelopment,
     MatchedValidStrictImprovement,
     MeanDevelopmentRanking,
+    V1EpochShuffledTaskSelectionPolicy,
 )
-from autosaddler.v3.core.ports import CompositionPlan, MutationContext
+from autosaddler.v3.core.ports import CompositionPlan, MutationContext, MutationOutcome
+from autosaddler.v3.core.run_state import RunState
 from autosaddler.v3.core.serde import candidate_from, record
 from autosaddler.v3.foundation.sessions import SessionRetriesExhausted
 from autosaddler.v3.orchestrator.context import Iteration, Outcome, Services
@@ -37,6 +42,15 @@ from autosaddler.v3.orchestrator.recipe import FinalChoice
 from autosaddler.v3.prompting.models import SessionResult
 
 # --- start ------------------------------------------------------------------------------------------------------
+
+
+class SelectionSessionCheck:
+    """Builds the ``select`` session once at start, so a prompt pack without it fails before any paid work."""
+
+    name = "selection_session_check"
+
+    async def run(self, services: Services) -> None:
+        services.scenario.prompt_pack.session("select", _preparation_context(services, 0, [], {}))
 
 
 class SeedDevelopmentEvaluation:
@@ -66,9 +80,17 @@ class PolicyBatch:
     requires: frozenset[str] = frozenset()
     provides = frozenset({"batch"})
 
-    def __init__(self, policy: FixedTaskSelectionPolicy | EpochShuffledTaskSelectionPolicy) -> None:
+    def __init__(
+        self,
+        policy: FixedTaskSelectionPolicy | EpochShuffledTaskSelectionPolicy | V1EpochShuffledTaskSelectionPolicy,
+    ) -> None:
         self.policy = policy
-        self.name = f"{'fixed' if isinstance(policy, FixedTaskSelectionPolicy) else 'epoch_shuffled'}_batch"
+        if isinstance(policy, FixedTaskSelectionPolicy):
+            self.name = "fixed_batch"
+        elif isinstance(policy, V1EpochShuffledTaskSelectionPolicy):
+            self.name = "v1_epoch_shuffled_batch"
+        else:
+            self.name = "epoch_shuffled_batch"
 
     async def run(self, iteration: Iteration, services: Services) -> None:
         batch_operation = services.op("iteration", iteration.number, "batch")
@@ -148,6 +170,258 @@ class AgentParentSelection:
         iteration.put("working", working)
 
 
+class LatestNodePreparation:
+    """Working harness, as in V1 AutoSaddler: a coding agent prepares the harness to patch (V1's Session 0).
+
+    The iteration starts from the latest candidate that reached the training gate, accepted or declined (the seed
+    before any), as V1 started from its latest non-abandoned DAG node; iterations that ended before the gate (every
+    task passed, or the mutation was rejected) leave no such candidate. After the first iteration (V1 skipped
+    Session 0 in its first iteration), a selection session sees the training batch, the optimization history, and a
+    read-only copy of every such candidate's harness, and edits the workspace freely: continue from the latest
+    candidate, revert regressions, switch to another candidate's harness, or port changes from several. If the
+    session fails, changes nothing, or its change is rejected, the latest candidate is the working harness.
+
+    The accepted pool is unchanged by this choice: ``base`` is the latest accepted candidate, which the iteration
+    keeps unless its child is accepted.
+    """
+
+    name = "latest_node_preparation"
+    role = "working_harness"
+    requires = frozenset({"batch"})
+    provides = frozenset({"selection", "base", "working"})
+
+    async def run(self, iteration: Iteration, services: Services) -> None:
+        number = iteration.number
+        state = services.state()
+        node_ids = gated_candidate_ids(services.store.events(), state)
+        latest = state.candidates[node_ids[-1]]
+        base = state.candidates[state.accepted_candidate_ids[-1]]
+        case_ids = list(_case_ids(iteration.get("batch")))
+        if number == 0:
+            plan = CompositionPlan(
+                parents=(latest.candidate_id,),
+                selections={},
+                overrides={},
+                rationale="First iteration: the latest candidate is the working harness without a selection session.",
+            )
+            iteration.put("selection", plan)
+            iteration.put("base", base)
+            iteration.put("working", latest)
+            return
+        preparation_operation = services.op("iteration", number, "selection")
+        prepared = services.store.find("HarnessPrepared", preparation_operation)
+        if prepared is None:
+            prepared = await self._prepare(iteration, services, latest, node_ids, case_ids, preparation_operation)
+        state = services.state()
+        working = state.candidates[str(prepared.payload.get("working_candidate_id"))]
+        plan = CompositionPlan(
+            parents=_string_list(prepared.payload.get("selection_parent_ids"), "prepared selection parent IDs"),
+            selections={},
+            overrides={},
+            rationale=str(prepared.payload.get("rationale") or "Continued from the latest candidate."),
+        )
+        iteration.put("selection", plan)
+        iteration.put("base", base)
+        iteration.put("working", working)
+
+    async def _prepare(
+        self,
+        iteration: Iteration,
+        services: Services,
+        latest: Candidate,
+        node_ids: tuple[str, ...],
+        case_ids: list[str],
+        preparation_operation: str,
+    ):
+        number = iteration.number
+        harness_space = services.scenario.harness_space
+        session_operation = services.op("iteration", number, "select")
+        mutation_session = harness_space.begin_mutation(
+            latest,
+            MutationContext(
+                iteration=number,
+                patch_label="selection",
+                evidence=None,
+                workspace_root=services.store.run_dir / "workspaces" / f"iteration-{number:04d}-selection",
+            ),
+        )
+        state = services.state()
+        materialized = [harness_space.materialize(state.candidates[candidate_id], "inspect") for candidate_id in node_ids]
+        try:
+            spec = services.scenario.prompt_pack.session(
+                "select",
+                _preparation_context(
+                    services,
+                    number,
+                    case_ids,
+                    {harness.candidate_id: str(harness.root) for harness in materialized},
+                ),
+            )
+            try:
+                result = await services.sessions.ensure(
+                    logical_operation_id=session_operation,
+                    spec=spec,
+                    source_workspace=mutation_session.workspace,
+                    mutation_session=mutation_session,
+                    result_validator=lambda value: preparation_failure_reason(value, node_ids),
+                    metrics_context={
+                        "stage": "proposal.selection",
+                        "iteration": number,
+                        "candidate_id": latest.candidate_id,
+                    },
+                )
+            except SessionRetriesExhausted as error:
+                return self._record(
+                    services, preparation_operation, number, latest, latest, (), "", "session_failed", str(error)
+                )
+        finally:
+            for harness in materialized:
+                harness.release()
+
+        referenced, rationale = preparation_record(result, node_ids)
+        outcome = services.sessions.mutation_outcome(logical_operation_id=session_operation, result=result)
+        if not _mutation_requested(outcome):
+            return self._record(services, preparation_operation, number, latest, latest, referenced, rationale,
+                                "unchanged", None)
+        try:
+            harness_space.apply_mutation(mutation_session, outcome)
+            candidate = harness_space.finalize(mutation_session)
+        except (FileNotFoundError, TypeError, ValueError, RuntimeError) as error:
+            # V1 restored the provisional base when the prepared harness failed verification.
+            return self._record(services, preparation_operation, number, latest, latest, referenced, rationale,
+                                "rejected", f"{type(error).__name__}: {error}")
+        working = services.state().candidates.get(candidate.candidate_id, candidate)
+        return self._record(services, preparation_operation, number, latest, working, referenced, rationale,
+                            "prepared", None)
+
+    @staticmethod
+    def _record(
+        services: Services,
+        preparation_operation: str,
+        number: int,
+        latest: Candidate,
+        working: Candidate,
+        referenced: tuple[str, ...],
+        rationale: str,
+        status: str,
+        failure: str | None,
+    ):
+        if working.candidate_id not in services.state().candidates:
+            services.store.append(
+                "CandidateFinalized",
+                services.op("iteration", number, "prepared-candidate"),
+                {"iteration": number, "kind": "selection", "candidate": record(working)},
+            )
+        parents = (latest.candidate_id, *(item for item in referenced if item != latest.candidate_id))
+        return services.store.append(
+            "HarnessPrepared",
+            preparation_operation,
+            {
+                "iteration": number,
+                "status": status,
+                "latest_candidate_id": latest.candidate_id,
+                "working_candidate_id": working.candidate_id,
+                "selection_parent_ids": list(parents),
+                "rationale": rationale,
+                "failure": failure,
+            },
+        )
+
+
+def _mutation_requested(outcome: MutationOutcome) -> bool:
+    """Whether the session changed the harness: a non-empty workspace delta, or structured ``updates`` for harness
+    spaces that do not capture workspace deltas."""
+    if outcome.workspace_delta is not None:
+        return bool(outcome.workspace_delta.changed_paths)
+    output = outcome.result.structured_output
+    updates = output.get("updates") if isinstance(output, Mapping) else None
+    return isinstance(updates, Mapping) and bool(updates)
+
+
+def gated_candidate_ids(events: Sequence[RunEvent], state: RunState) -> tuple[str, ...]:
+    """The seed, then every candidate that reached the training gate, in iteration order."""
+    nodes = [state.accepted_candidate_ids[0]]
+    for event in events:
+        if event.event_type != "AcceptanceDecided":
+            continue
+        candidate_id = event.payload.get("child_candidate_id")
+        if isinstance(candidate_id, str) and candidate_id in state.candidates:
+            if candidate_id in nodes:
+                nodes.remove(candidate_id)
+            nodes.append(candidate_id)
+    return tuple(nodes)
+
+
+def _preparation_context(
+    services: Services,
+    number: int,
+    case_ids: list[str],
+    harness_roots: Mapping[str, str],
+) -> dict[str, JsonValue]:
+    events = services.store.events()
+    state = services.state()
+    node_ids = gated_candidate_ids(events, state)
+    verdicts: dict[str, Mapping[str, JsonValue]] = {}
+    iterations: dict[str, int] = {}
+    for event in events:
+        if event.event_type == "AcceptanceDecided":
+            candidate_id = str(event.payload.get("child_candidate_id"))
+            verdict = event.payload.get("verdict")
+            if isinstance(verdict, Mapping):
+                verdicts[candidate_id] = verdict
+            iteration_number = event.payload.get("iteration")
+            if isinstance(iteration_number, int):
+                iterations[candidate_id] = iteration_number
+    accepted = set(state.accepted_candidate_ids)
+    candidates: list[JsonValue] = []
+    for candidate_id in node_ids:
+        candidate = state.candidates[candidate_id]
+        verdict = verdicts.get(candidate_id, {})
+        candidates.append(
+            {
+                "candidate_id": candidate_id,
+                "iteration": iterations.get(candidate_id),
+                "status": "seed" if candidate_id == node_ids[0] else ("accepted" if candidate_id in accepted else "declined"),
+                "parent_ids": list(candidate.parent_ids),
+                "development_aggregate": _latest_development_aggregate(services, candidate_id),
+                "train_before_score": verdict.get("before_score"),
+                "train_after_score": verdict.get("after_score"),
+                "changed_units": list(candidate.change.changed_units) if candidate.change is not None else [],
+                "harness_root": harness_roots.get(candidate_id),
+            }
+        )
+    return {
+        "iteration": number,
+        "selection_mode": "latest_node",
+        "candidate_ids": list(node_ids),
+        "latest_candidate_id": node_ids[-1],
+        "train_case_ids": list(case_ids),
+        "candidates": candidates,
+    }
+
+
+def preparation_record(result: SessionResult, allowed: Sequence[str]) -> tuple[tuple[str, ...], str]:
+    output = result.structured_output
+    if not isinstance(output, Mapping):
+        raise TypeError("Selection session produced no structured output")
+    referenced = _string_list(output.get("parent_candidate_ids"), "selection parent_candidate_ids")
+    unknown = sorted(set(referenced) - set(allowed))
+    if unknown or len(set(referenced)) != len(referenced):
+        raise ValueError(f"Selection session must reference unique known candidates: unknown={unknown}")
+    reasoning = output.get("reasoning")
+    if not isinstance(reasoning, str) or not reasoning:
+        raise TypeError("Selection reasoning must be a non-empty string")
+    return referenced, reasoning
+
+
+def preparation_failure_reason(result: SessionResult, allowed: Sequence[str]) -> str | None:
+    try:
+        preparation_record(result, allowed)
+    except (TypeError, ValueError) as error:
+        return str(error)
+    return None
+
+
 # --- evidence ---------------------------------------------------------------------------------------------------
 
 
@@ -194,6 +468,10 @@ class FailureDrivenPatch:
     requires = frozenset({"working", "base", "batch", "evidence"})
     provides = frozenset({"child", "diagnosis", "mutation_label"})
 
+    def __init__(self, session_context: Mapping[str, JsonValue] | None = None) -> None:
+        # Extra prompt context, for example the selection mode the prompt pack describes.
+        self.session_context = dict(session_context or {})
+
     async def run(self, iteration: Iteration, services: Services) -> None:
         number = iteration.number
         working: Candidate = iteration.get("working")
@@ -216,6 +494,7 @@ class FailureDrivenPatch:
                 "candidate_ids": [working.candidate_id],
                 "train_case_ids": list(case_ids),
                 "evidence": record(evidence),
+                **self.session_context,
             },
         )
         mutation_context = MutationContext(
@@ -451,17 +730,20 @@ class Reflection:
         }
     )
 
-    def __init__(self) -> None:
+    def __init__(self, session_context: Mapping[str, JsonValue] | None = None) -> None:
         self.deferred_handlers = {"reflect": self._reflect}
+        self.session_context = dict(session_context or {})
 
     async def update(self, iteration: Iteration, services: Services) -> None:
         if not iteration.has("verdict"):
             return
         number = iteration.number
         child: Candidate = iteration.get("child")
-        base: Candidate = iteration.get("base")
         working: Candidate = iteration.get("working")
         plan: CompositionPlan = iteration.get("selection")
+        # The harness the iteration started from: the selected parent (AgentParentSelection's base) or the latest
+        # candidate (LatestNodePreparation).
+        base: Candidate = services.state().candidates[plan.parents[0]]
         verdict: PatchVerdict = iteration.get("verdict")
         before: Evaluation = iteration.get("before_evaluation")
         after: Evaluation = iteration.get("after_evaluation")
@@ -507,6 +789,7 @@ class Reflection:
             "iteration": owning_iteration,
             "candidate_ids": [candidate_id],
             "train_case_ids": list(train_case_ids),
+            **self.session_context,
         }
         for key in _REFLECTION_CONTEXT_KEYS:
             context[key] = cast(JsonValue, obligation.get(key))

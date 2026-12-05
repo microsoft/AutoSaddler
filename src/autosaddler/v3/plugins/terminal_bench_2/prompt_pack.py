@@ -5,6 +5,9 @@ diagnosis, verification baseline) is combined with this plugin's system context,
 ported from the pre-V3 AutoSaddler Terminal-Bench 2 integration (its Terminal-Bench benchmark section and its
 Terminal-Bench capability, steering and verification skills).
 
+With the ``latest_node`` parent selection (V1's Session 0), the ``select`` session replaces ``evolve`` and every
+session's system context gains the core latest-node selection overlay.
+
 Patch phases (``patch_phase_mode``); the pre-V3 runs used ``full_coverage``:
 
 * ``mixed``: every diagnosis session gets both the ``capability-patch`` and ``steering-patch`` skills.
@@ -127,6 +130,10 @@ class TerminalBench2PromptPack:
             skill_paths.update({name: f"skills/{name}/SKILL.md" for name in _PHASE_SKILLS[patch_phase]})
             skill_paths["patch-verification"] = "skills/patch-verification/SKILL.md"
             mutation_label: str | None = patch_phase
+        elif kind == "select":
+            schema = _selection_schema(_strings(context.get("candidate_ids"), "candidate_ids"))
+            skill_paths = {"history-analysis": None, "patch-verification": "skills/patch-verification/SKILL.md"}
+            mutation_label = "selection"
         elif kind == "evolve":
             candidate_ids = _strings(context.get("candidate_ids"), "candidate_ids")
             options = _component_source_options(context.get("component_source_options"), candidate_ids)
@@ -140,7 +147,12 @@ class TerminalBench2PromptPack:
         else:
             raise ValueError(f"Unknown Terminal-Bench 2 session kind: {kind}")
 
-        resolved = _resolved_assets(kind, patch_phase, skill_paths)
+        selection_mode = context.get("selection_mode", "accepted_pool")
+        if selection_mode not in ("accepted_pool", "latest_node"):
+            raise ValueError(f"Unknown Terminal-Bench 2 selection_mode: {selection_mode}")
+        if (kind == "select") != (selection_mode == "latest_node") and kind in ("select", "evolve"):
+            raise ValueError(f"Terminal-Bench 2 session kind {kind!r} does not match selection_mode {selection_mode!r}")
+        resolved = _resolved_assets(kind, patch_phase, skill_paths, latest_node=selection_mode == "latest_node")
         workspace_files[_PROMPT_ASSETS_PATH] = _provenance_manifest(resolved)
         return SessionSpec(
             kind=kind,
@@ -218,6 +230,24 @@ def _evolve_schema(
     }
 
 
+def _selection_schema(candidate_ids: tuple[str, ...]) -> Mapping[str, JsonValue]:
+    return {
+        "type": "object",
+        "required": ["schema_version", "parent_candidate_ids", "reasoning"],
+        "properties": {
+            "schema_version": {"const": "autosaddler-terminal-bench-2-selection/v1"},
+            "parent_candidate_ids": {
+                "type": "array",
+                "items": {"type": "string", "enum": list(candidate_ids)},
+                "minItems": 1,
+                "uniqueItems": True,
+            },
+            "reasoning": {"type": "string", "minLength": 1},
+        },
+        "additionalProperties": False,
+    }
+
+
 def _reflection_schema() -> Mapping[str, JsonValue]:
     return {
         "type": "object",
@@ -259,7 +289,13 @@ def _component_source_options(value: JsonValue | None, candidate_ids: tuple[str,
     return options
 
 
-def _resolved_assets(kind: str, patch_phase: str, skill_paths: Mapping[str, str | None]) -> ResolvedPromptAssets:
+def _resolved_assets(
+    kind: str,
+    patch_phase: str,
+    skill_paths: Mapping[str, str | None],
+    *,
+    latest_node: bool = False,
+) -> ResolvedPromptAssets:
     shared_skills = {
         "history-analysis": "methodology/skills/history-analysis/SKILL.md",
         "diagnose": "methodology/skills/causal-diagnosis/SKILL.md",
@@ -277,6 +313,16 @@ def _resolved_assets(kind: str, patch_phase: str, skill_paths: Mapping[str, str 
         PromptComposition(
             system_assets=(
                 _shared_asset("methodology/system/optimizer-invariants.md", "methodology.system.invariants"),
+                *(
+                    (
+                        _shared_asset(
+                            "methodology/system/latest-node-selection.md",
+                            "methodology.system.latest_node_selection",
+                        ),
+                    )
+                    if latest_node
+                    else ()
+                ),
                 _plugin_asset("SYSTEM.md", "terminal_bench_2.system"),
             ),
             task_assets=tuple(task_assets),
@@ -302,6 +348,12 @@ def terminal_bench_2_prompt_composition_entity() -> Mapping[str, JsonValue]:
         skills["patch-verification"] = "skills/patch-verification/SKILL.md"
         return _resolved_assets("diagnose_patch", phase, skills)
 
+    def latest_node_diagnosis(phase: str) -> ResolvedPromptAssets:
+        skills: dict[str, str | None] = {"history-analysis": None, "diagnose": None}
+        skills.update({name: f"skills/{name}/SKILL.md" for name in _PHASE_SKILLS[phase]})
+        skills["patch-verification"] = "skills/patch-verification/SKILL.md"
+        return _resolved_assets("diagnose_patch", phase, skills, latest_node=True)
+
     return prompt_composition_record(
         plugin_name="terminal_bench_2",
         compositions={
@@ -310,6 +362,16 @@ def terminal_bench_2_prompt_composition_entity() -> Mapping[str, JsonValue]:
             "diagnose_patch.capability": diagnosis("capability"),
             "diagnose_patch.steering": diagnosis("steering"),
             "reflect": _resolved_assets("reflect", "mixed", {"history-analysis": None}),
+            "latest_node.select": _resolved_assets(
+                "select",
+                "mixed",
+                {"history-analysis": None, "patch-verification": "skills/patch-verification/SKILL.md"},
+                latest_node=True,
+            ),
+            "latest_node.diagnose_patch.mixed": latest_node_diagnosis("mixed"),
+            "latest_node.diagnose_patch.capability": latest_node_diagnosis("capability"),
+            "latest_node.diagnose_patch.steering": latest_node_diagnosis("steering"),
+            "latest_node.reflect": _resolved_assets("reflect", "mixed", {"history-analysis": None}, latest_node=True),
         },
     )
 

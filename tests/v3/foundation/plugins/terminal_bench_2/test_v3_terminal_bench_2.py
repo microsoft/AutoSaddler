@@ -408,18 +408,34 @@ def test_a_candidate_agent_module_takes_precedence_over_the_baseline(tmp_path: P
 def test_evidence_exposes_traces_oracles_and_definitions_for_training_only(tmp_path: Path) -> None:
     runner = _FakeRunner({"fix-git": [0.0]})
     evaluation, store = _evaluate(tmp_path, runner, ["fix-git"])
-    (tmp_path / "oracles/fix-git").mkdir(parents=True)
+    (tmp_path / "oracles/fix-git/tests").mkdir(parents=True)
+    (tmp_path / "oracles/fix-git/tests/test_outputs.py").write_text("def test(): pass\n")
+    (tmp_path / "oracles/dev-task").mkdir(parents=True)
     (tmp_path / "cache/abc/fix-git").mkdir(parents=True)
+    (tmp_path / "cache/abc/dev-task").mkdir(parents=True)
     builder = TerminalBench2EvidenceBuilder(
         store=store, task_oracle_source=tmp_path / "oracles", harbor_task_cache=tmp_path / "cache"
     )
 
-    evidence = store.read_json(builder.build(evaluation).uri)
+    artifact = builder.build(evaluation)
+    evidence = store.read_json(artifact.uri)
     record = evidence["case_records"][0]
     assert (record["case_id"], record["status"]) == ("fix-git", "failed")
-    assert record["task_oracle"] == str(tmp_path / "oracles/fix-git")
-    assert record["task_definition"] == str(tmp_path / "cache/abc/fix-git")
+    # The batch task's oracle is copied next to the evidence and its Harbor definition linked inside the run, so the
+    # session never learns the shared directories, which also hold development and test tasks.
+    oracle = Path(record["task_oracle"])
+    assert oracle == (store.run_dir / artifact.uri).parent / "task-oracles/fix-git"
+    assert (oracle / "tests/test_outputs.py").read_text() == "def test(): pass\n"
+    assert sorted(path.name for path in oracle.parent.iterdir()) == ["fix-git"]
+    definition = Path(record["task_definition"])
+    assert definition == store.run_dir / "task_cache/fix-git"
+    assert definition.resolve() == (tmp_path / "cache/abc/fix-git").resolve()
+    assert sorted(path.name for path in definition.parent.iterdir()) == ["fix-git"]
+    assert str(tmp_path / "oracles") not in json.dumps(evidence)
+    assert str(tmp_path / "cache") not in json.dumps(evidence)
     assert record["instruction"] == "Fix the repository."
+    # Building again (a resumed iteration) reuses the copy and the link.
+    assert store.read_json(builder.build(evaluation).uri) == evidence
     run = record["runs"][0]
     assert run["verifier_output_tail"] == "1 failed\n"
     assert Path(run["files"]["trial"]).is_absolute() and Path(run["files"]["result"]).is_file()
@@ -508,6 +524,48 @@ def test_diagnosis_session_carries_scope_runtime_evidence_and_phase_skills(tmp_p
     assert spec.mutation_label == "capability"
 
 
+def test_latest_node_selection_session_prepares_the_harness_with_the_batch_and_candidate_copies(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    seed, child = sha256_digest("seed"), sha256_digest("child")
+    context = {
+        "iteration": 3,
+        "selection_mode": "latest_node",
+        "candidate_ids": [seed, child],
+        "latest_candidate_id": child,
+        "train_case_ids": ["fix-git"],
+        "candidates": [
+            {"candidate_id": seed, "status": "seed", "harness_root": "/runs/x/worktrees/inspect-seed"},
+            {"candidate_id": child, "status": "declined", "harness_root": "/runs/x/worktrees/inspect-child"},
+        ],
+    }
+    spec = _pack(store, "mixed").session("select", context)
+
+    rendered = json.loads(spec.workspace_files[".autosaddler/session_context.json"])
+    assert rendered["candidates"][1]["harness_root"] == "/runs/x/worktrees/inspect-child"
+    assert rendered["runtime"]["python_executable"] == "/opt/harbor/.venv/bin/python"
+    assert ".autosaddler/training_evidence.json" not in spec.workspace_files
+    assert set(spec.skills) == {"history-analysis", "patch-verification"}
+    assert spec.mutation_label == "selection"
+    assert "edit_workspace" in spec.capabilities
+    assert spec.output_schema["properties"]["parent_candidate_ids"]["items"]["enum"] == [seed, child]
+    assert spec.output_schema["required"] == ["schema_version", "parent_candidate_ids", "reasoning"]
+    assert "Latest-Node Preparation" in spec.system_context
+    assert "Anti-sunk-cost" in spec.task_prompt and "rsync -a --delete" in spec.task_prompt
+
+
+def test_latest_node_mode_adds_the_overlay_to_every_session_and_rejects_mismatched_kinds(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    pack = _pack(store, "mixed")
+    diagnosis = pack.session("diagnose_patch", {**_diagnosis_context(store), "selection_mode": "latest_node"})
+    default = pack.session("diagnose_patch", _diagnosis_context(store))
+    assert "Latest-Node Preparation" in diagnosis.system_context
+    assert "Latest-Node Preparation" not in default.system_context
+    with pytest.raises(ValueError, match="does not match selection_mode"):
+        pack.session("evolve", {"iteration": 1, "candidate_ids": [sha256_digest("seed")], "selection_mode": "latest_node"})
+    with pytest.raises(ValueError, match="does not match selection_mode"):
+        pack.session("select", {"iteration": 1, "candidate_ids": [sha256_digest("seed")]})
+
+
 def test_selection_does_not_see_the_batch_and_compositions_are_recorded(tmp_path: Path) -> None:
     store = _store(tmp_path)
     spec = _pack(store, "mixed").session("evolve", {"iteration": 0, "candidate_ids": [sha256_digest("seed")]})
@@ -520,6 +578,11 @@ def test_selection_does_not_see_the_batch_and_compositions_are_recorded(tmp_path
         "diagnose_patch.capability",
         "diagnose_patch.steering",
         "reflect",
+        "latest_node.select",
+        "latest_node.diagnose_patch.mixed",
+        "latest_node.diagnose_patch.capability",
+        "latest_node.diagnose_patch.steering",
+        "latest_node.reflect",
     }
 
 

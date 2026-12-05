@@ -44,6 +44,8 @@ class NamedPolicyConfig:
 class BudgetConfig:
     max_rollouts: int
     max_iterations: int
+    # Which evaluation attempts count toward max_rollouts: "all", or "development" (the pre-V3 max_metric_calls).
+    rollout_scope: str = "all"
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,7 +143,15 @@ class RunConfig:
         development = _named_policy(optimization_value["development"], "optimization.development")
         ranking = _named_policy(optimization_value["ranking"], "optimization.ranking")
         budget_value = _mapping(optimization_value["budget"], "optimization.budget")
-        _exact(budget_value, {"max_rollouts", "max_iterations"}, "optimization.budget")
+        _required_and_allowed(
+            budget_value,
+            {"max_rollouts", "max_iterations"},
+            {"max_rollouts", "max_iterations", "rollout_scope"},
+            "optimization.budget",
+        )
+        rollout_scope = budget_value.get("rollout_scope", "all")
+        if rollout_scope not in ("all", "development"):
+            raise ValueError("optimization.budget.rollout_scope must be 'all' or 'development'")
         diagnosis_patch_timeout = _positive_number(
             optimization_value["diagnosis_patch_timeout_seconds"],
             "optimization.diagnosis_patch_timeout_seconds",
@@ -187,6 +197,7 @@ class RunConfig:
                 budget=BudgetConfig(
                     max_rollouts=_positive_int(budget_value["max_rollouts"], "optimization.budget.max_rollouts"),
                     max_iterations=_positive_int(budget_value["max_iterations"], "optimization.budget.max_iterations"),
+                    rollout_scope=cast(str, rollout_scope),
                 ),
                 diagnosis_patch_timeout_seconds=diagnosis_patch_timeout,
                 selection_timeout_seconds=selection_timeout,

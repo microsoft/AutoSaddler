@@ -2,13 +2,17 @@
 
 As in the pre-V3 adapter, the coding agent reads Harbor's trial directory directly (episode prompts and responses,
 ``trajectory.json``, the tmux pane, verifier output); it is referenced by absolute path rather than copied into the
-workspace. The adapter also exposed, for the current training batch only, each task's oracle (tests and reference
-solution) and its Harbor task definition; here those are referenced by path in the same way. Only training
-evaluations are allowed, so development and test tasks never appear.
+workspace. Like the adapter, which copied the current batch's task oracles (tests and reference solution) into
+``task-oracles/`` and linked training tasks' Harbor definitions under ``task_cache/``, the evidence copies each batch
+task's oracle into the evidence directory and links its Harbor definition under the run's ``task_cache/``. The shared
+oracle and Harbor cache directories also hold development and test tasks, so the session never gets their paths.
+Only training evaluations are allowed, so development and test tasks never appear.
 """
 
 from __future__ import annotations
 
+import shutil
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -33,6 +37,8 @@ class TerminalBench2EvidenceBuilder:
     def build(self, evaluation: Evaluation) -> ArtifactRef:
         if evaluation.split != "train":
             raise ValueError("Terminal-Bench 2 optimization evidence may use training evaluations only")
+        evidence_id = sha256_digest(evaluation.evaluation_id)
+        evidence_dir = f"evidence/{evidence_id.removeprefix('sha256:')}"
         case_records = []
         for case_id in evaluation.requested_case_ids:
             observations = sorted(
@@ -73,14 +79,13 @@ class TerminalBench2EvidenceBuilder:
                     "case_id": case_id,
                     "status": _status(observations),
                     "instruction": instruction,
-                    "task_oracle": self._oracle(case_id),
+                    "task_oracle": self._oracle(case_id, self.store.run_dir / evidence_dir / "task-oracles"),
                     "task_definition": self._definition(case_id),
                     "runs": runs,
                 }
             )
-        evidence_id = sha256_digest(evaluation.evaluation_id)
         return self.store.write_json(
-            f"evidence/{evidence_id.removeprefix('sha256:')}/evidence.json",
+            f"{evidence_dir}/evidence.json",
             {
                 "schema_version": EVIDENCE_SCHEMA_VERSION,
                 "evaluation_id": evaluation.evaluation_id,
@@ -96,17 +101,38 @@ class TerminalBench2EvidenceBuilder:
             kind="terminal-bench-2-training-evidence",
         )
 
-    def _oracle(self, case_id: str) -> str | None:
+    def _oracle(self, case_id: str, oracle_root: Path) -> str | None:
+        """A private copy of the task's oracle, so the session never learns the shared oracle directory."""
         if self.task_oracle_source is None:
             return None
-        path = self.task_oracle_source / case_id
-        return str(path) if path.is_dir() else None
+        source = self.task_oracle_source / case_id
+        if not source.is_dir():
+            return None
+        destination = oracle_root / case_id
+        if not destination.is_dir():
+            oracle_root.mkdir(parents=True, exist_ok=True)
+            staging = Path(tempfile.mkdtemp(prefix=f".{case_id}.", dir=oracle_root))
+            try:
+                shutil.copytree(source, staging / case_id, symlinks=True)
+                (staging / case_id).rename(destination)
+            finally:
+                shutil.rmtree(staging, ignore_errors=True)
+        return str(destination)
 
     def _definition(self, case_id: str) -> str | None:
+        """A run-local link to the task's Harbor definition; the Harbor cache also holds non-training tasks."""
         if self.harbor_task_cache is None or not self.harbor_task_cache.is_dir():
             return None
         matches = sorted(path for path in self.harbor_task_cache.glob(f"*/{case_id}") if path.is_dir())
-        return str(matches[0]) if len(matches) == 1 else None
+        if len(matches) != 1:
+            return None
+        link = self.store.run_dir / "task_cache" / case_id
+        if link.is_symlink() and link.resolve() != matches[0].resolve():
+            link.unlink()
+        if not link.is_symlink():
+            link.parent.mkdir(parents=True, exist_ok=True)
+            link.symlink_to(matches[0], target_is_directory=True)
+        return str(link)
 
     def _trace(self, artifact: ArtifactRef | None) -> Mapping[str, object]:
         if artifact is None:

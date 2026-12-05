@@ -163,7 +163,11 @@ class Orchestrator:
                 await self._drain_deferred()
             # 2. Start the iteration: budget check.
             state = self._state()
-            if not self.budget.allows_iteration(iteration=number, attempted_rollouts=state.attempted_rollouts):
+            counted = self.budget.counted_rollouts(
+                attempted_rollouts=state.attempted_rollouts,
+                development_rollouts=state.development_rollouts,
+            )
+            if not self.budget.allows_iteration(iteration=number, attempted_rollouts=counted):
                 break
             if self.store.find("IterationCompleted", operation_id(self.store.run_id, "iteration", number)):
                 continue
