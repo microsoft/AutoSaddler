@@ -477,10 +477,13 @@ def test_verifier_rejects_an_agent_that_fails_to_import(tmp_path: Path) -> None:
     assert (verdict.accepted, verdict.check) == (False, "agent_import")
 
 
-_REAL_RUNTIME = Path("/mnt/data2/v-parksungho/meta-harness-tbench2-artifact-copilot/reference_examples/terminal_bench_2")
+# The Terminal-Bench 2 project directory of a meta-harness checkout whose .venv has Harbor installed.
+_REAL_RUNTIME = Path(os.environ.get("AUTOSADDLER_TB2_HARBOR_PROJECT", "/nonexistent"))
 
 
-@pytest.mark.skipif(not (_REAL_RUNTIME / ".venv/bin/python").is_file(), reason="Harbor runtime not installed")
+@pytest.mark.skipif(
+    not (_REAL_RUNTIME / ".venv/bin/python").is_file(), reason="set AUTOSADDLER_TB2_HARBOR_PROJECT to run"
+)
 def test_verifier_accepts_the_real_baseline_with_harbor(tmp_path: Path) -> None:
     workspace = tmp_path / "workspace"
     (workspace / PROJECT / "agents").mkdir(parents=True)
