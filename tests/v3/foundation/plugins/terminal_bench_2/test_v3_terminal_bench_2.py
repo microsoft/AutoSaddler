@@ -351,6 +351,25 @@ def test_unreadable_or_failed_jobs_are_infrastructure(tmp_path: Path) -> None:
     assert detect_infrastructure_failure(wrong, {"task_name": "other"})["reason"] == "wrong_task"
 
 
+def test_host_failures_are_recognised_only_behind_unclean_jobs(tmp_path: Path) -> None:
+    docker = "Cannot connect to the Docker daemon at unix:///var/run/docker.sock"
+    missing = _harbor_run(tmp_path, trial=False)
+    missing.log_path.write_text(f"RuntimeError: {docker}\n")
+    assert detect_infrastructure_failure(missing, None)["reason"] == "host_environment_failure"
+    full = _harbor_run(tmp_path, return_code=1)
+    full.log_path.write_text("OSError: [Errno 28] No space left on device\n")
+    assert detect_infrastructure_failure(full, {})["reason"] == "host_environment_failure"
+    trial = _harbor_run(tmp_path)
+    failed = {"task_name": "fix-git", "exception_info": {"exception_type": "RuntimeError", "exception_message": docker}}
+    assert detect_infrastructure_failure(trial, failed)["reason"] == "host_environment_failure"
+    # A full disk inside the task container can be the agent's doing, and a clean trial is never a host failure.
+    disk = {"task_name": "fix-git", "exception_info": {"exception_message": "No space left on device"}}
+    assert detect_infrastructure_failure(_harbor_run(tmp_path), disk) is None
+    clean = _harbor_run(tmp_path)
+    clean.log_path.write_text("No space left on device\n")
+    assert detect_infrastructure_failure(clean, {"task_name": "fix-git"}) is None
+
+
 def test_two_trials_in_one_job_are_rejected(tmp_path: Path) -> None:
     for name in ("fix-git__a", "fix-git__b"):
         (tmp_path / "run" / name).mkdir(parents=True)
@@ -386,6 +405,24 @@ def test_infrastructure_failures_are_retried_then_recorded_as_execution_errors(t
     assert (by_case["crack-7z-hash"].disposition, by_case["crack-7z-hash"].score) == ("execution_error", None)
     assert by_case["crack-7z-hash"].metadata["infrastructure_failure"] == "provider_error"
     assert len(store.events_of_type("EvaluationAttemptFailed")) == 2
+
+
+def test_host_failures_stop_the_run_after_their_retries(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError, match="host environment failed for fix-git after 2 attempts"):
+        _evaluate(tmp_path, _FakeRunner({"fix-git": ["docker", "docker"]}), ["fix-git"], retries=1)
+    store = LocalRunStore(run_dir=tmp_path / "run", run_id="run")
+    failed = [event.payload["error_kind"] for event in store.events_of_type("EvaluationAttemptFailed")]
+    assert failed == ["host_environment_failure"] * 2
+
+
+def test_the_retry_budget_survives_a_resume(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError):
+        _evaluate(tmp_path, _FakeRunner({"fix-git": ["docker", "docker"]}), ["fix-git"], retries=1)
+    # The failures before the resume used the whole budget: one more failure is final.
+    again = _FakeRunner({"fix-git": ["provider", 1.0]})
+    evaluation, _ = _evaluate(tmp_path, again, ["fix-git"], retries=1, fresh=False)
+    assert again.calls == ["fix-git"]
+    assert (evaluation.observations[0].disposition, evaluation.observations[0].attempts) == ("execution_error", 3)
 
 
 def test_completed_attempts_are_reused_on_resume(tmp_path: Path) -> None:
@@ -621,8 +658,8 @@ def test_components_wire_the_harness_scope_and_record_the_benchmark(tmp_path: Pa
 
 
 class _FakeRunner:
-    """Writes a Harbor-shaped trial per scripted outcome: a reward, an exception name, ``"missing"`` (no result) or
-    ``"provider"`` (a model-provider exception)."""
+    """Writes a Harbor-shaped trial per scripted outcome: a reward, an exception name, ``"missing"`` (no result),
+    ``"provider"`` (a model-provider exception) or ``"docker"`` (no result because the Docker daemon is down)."""
 
     def __init__(self, outcomes: dict[str, list]) -> None:
         self.outcomes = {key: list(value) for key, value in outcomes.items()}
@@ -635,7 +672,7 @@ class _FakeRunner:
         outcome = self.outcomes[request.task_id].pop(0)
         request.attempt_dir.mkdir(parents=True, exist_ok=True)
         log = request.attempt_dir / "harbor.log"
-        log.write_text("ok\n")
+        log.write_text("RuntimeError: Cannot connect to the Docker daemon\n" if outcome == "docker" else "ok\n")
         job_dir = request.attempt_dir / "run"
         trial = job_dir / f"{request.task_id}__x1"
         (trial / "agent/episode-0").mkdir(parents=True)
@@ -644,7 +681,7 @@ class _FakeRunner:
             "Task Description:\nFix the repository.\nCurrent terminal state:\n$ "
         )
         (trial / "verifier/test-stdout.txt").write_text("1 failed\n")
-        if outcome != "missing":
+        if outcome not in ("missing", "docker"):
             exception = None
             reward: float | None = None
             if outcome == "provider":

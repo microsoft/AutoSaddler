@@ -74,6 +74,11 @@ PROVIDER_EXCEPTIONS = frozenset(
         "BadGatewayError",
     }
 )
+# Failures of the host rather than of one task: they would fail every task alike, so an evaluation that still has
+# them after its retries stops the run instead of recording results.
+FATAL_INFRASTRUCTURE_REASONS = frozenset({"host_environment_failure"})
+_DOCKER_UNAVAILABLE = re.compile(r"(?i)Cannot connect to the Docker daemon")
+_HOST_FAILURE = re.compile(r"(?i)(Cannot connect to the Docker daemon|No space left on device)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -329,6 +334,10 @@ def detect_infrastructure_failure(run: HarborRun, result: Mapping[str, object] |
     an ordinary task failure; a job without a readable result is an infrastructure failure. A model-provider
     exception is also treated as infrastructure, so a provider outage is never scored as the agent's failure.
     """
+    exception = result.get("exception_info") if result is not None else None
+    host = _host_failure(run, result, exception)
+    if host is not None:
+        return _failure("host_environment_failure", f"{host}; see {run.log_path}")
     if run.timed_out:
         return _failure("harbor_timeout", f"Harbor did not finish; see {run.log_path}")
     if result is None:
@@ -340,7 +349,6 @@ def detect_infrastructure_failure(run: HarborRun, result: Mapping[str, object] |
     task_name = result.get("task_name")
     if task_name not in (None, run.task_id):
         return _failure("wrong_task", f"Harbor ran {task_name!r} instead of {run.task_id!r}")
-    exception = result.get("exception_info")
     exception_type = exception.get("exception_type") if isinstance(exception, Mapping) else None
     if exception_type in PROVIDER_EXCEPTIONS:
         message = str(exception.get("exception_message") or "") if isinstance(exception, Mapping) else ""
@@ -416,6 +424,22 @@ def _read_text(path: Path, *, limit: int, tail_only: bool = False) -> str:
         return "... [truncated] ...\n" + text[-limit:]
     half = limit // 2
     return text[:half] + "\n... [truncated] ...\n" + text[-half:]
+
+
+def _host_failure(run: HarborRun, result: Mapping[str, object] | None, exception: object) -> str | None:
+    """An unreachable Docker daemon or a full host disk behind a Harbor job that did not finish cleanly.
+
+    A clean trial is never a host failure. The trial's own exception is searched only for the Docker daemon, since a
+    full disk inside the task container can be the agent's doing.
+    """
+    if result is not None and run.return_code == 0 and exception is None:
+        return None
+    found = _HOST_FAILURE.search(_read_text(run.log_path, limit=1_000_000, tail_only=True))
+    if found is not None:
+        return found.group(0)
+    message = str(exception.get("exception_message") or "") if isinstance(exception, Mapping) else ""
+    found = _DOCKER_UNAVAILABLE.search(message)
+    return found.group(0) if found is not None else None
 
 
 def _failure(reason: str, detail: str) -> dict[str, str]:

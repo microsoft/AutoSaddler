@@ -30,6 +30,7 @@ from autosaddler.v3.core.domain import (
 from autosaddler.v3.core.ports import EvaluationContext, HarnessSpace
 from autosaddler.v3.plugins.terminal_bench_2.config import agent_module_path
 from autosaddler.v3.plugins.terminal_bench_2.harbor import (
+    FATAL_INFRASTRUCTURE_REASONS,
     HarborRun,
     HarborRunner,
     HarborRunRequest,
@@ -150,16 +151,16 @@ class TerminalBench2Evaluator:
         import_path: str,
     ) -> Observation:
         maximum_attempts = self.infrastructure_retries + 1
-        failures = 0
+        key_dir = context.artifact_dir / "tasks" / f"{case.case_id}-{repetition}"
+        # Failures recorded before a resume count against the same budget.
+        failures = _recorded_failures(key_dir)
         while True:
             attempt_id, attempt_number = context.attempt_sink.start(
                 candidate_id=candidate.candidate_id,
                 case_id=case.case_id,
                 repetition=repetition,
             )
-            attempt_dir = (
-                context.artifact_dir / "tasks" / f"{case.case_id}-{repetition}" / f"attempt-{attempt_number:03d}"
-            )
+            attempt_dir = key_dir / f"attempt-{attempt_number:03d}"
             run = await asyncio.to_thread(
                 self.runner.run,
                 HarborRunRequest(
@@ -197,6 +198,12 @@ class TerminalBench2Evaluator:
                     context.attempt_sink.fail(attempt_id, attempt.failure["reason"], cost)
                     await asyncio.sleep(self._backoff_seconds(attempt.failure, failures - 1))
                     continue
+                if attempt.failure["reason"] in FATAL_INFRASTRUCTURE_REASONS:
+                    context.attempt_sink.fail(attempt_id, attempt.failure["reason"], cost)
+                    raise RuntimeError(
+                        f"Terminal-Bench 2 host environment failed for {case.case_id} after {failures} attempts; "
+                        f"fix it and resume the run: {attempt.failure['detail']}"
+                    )
             observation = self._observation(
                 candidate=candidate,
                 case=case,
@@ -314,6 +321,11 @@ def _artifact(path: Path, root: Path, kind: str) -> ArtifactRef:
     return ArtifactRef(
         uri=path.relative_to(root).as_posix(), kind=kind, sha256=sha256_digest(payload), bytes=len(payload)
     )
+
+
+def _recorded_failures(key_dir: Path) -> int:
+    """Infrastructure failures already recorded for one task and repetition, including those of earlier processes."""
+    return sum(1 for _ in key_dir.glob("attempt-*/infrastructure-error.json"))
 
 
 def _relative(path: Path | None, root: Path) -> str | None:
