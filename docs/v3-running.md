@@ -42,6 +42,19 @@ Scenario plugins available in V3:
 | `fake` | Structured component map | Synthetic cases | `configs/v3/local_template.yaml` |
 | `meta_are` | Meta-ARE default ReAct agent (Git) | GAIA2 | `configs/v3/meta_are_smoke.yaml` |
 | `clawmark` | OpenClaw source (Git) | ClawMark | `configs/v3/clawmark_smoke.yaml` |
+| `terminal_bench_2` | Terminus-2 agent project (Git) | Terminal-Bench 2.0 | `configs/v3/terminal_bench_2_smoke.yaml` |
+
+### Options that reproduce the pre-V3 (V1) engine
+
+Four opt-in settings make a V3 run behave like the engine used for the paper's experiments. Leave them out to
+use V2 behaviour.
+
+| Setting | Value | Effect |
+|---|---|---|
+| `method.settings.parent_selection` | `latest_node` | Each iteration samples its training tasks first. A selection session that sees the batch then prepares the working harness by editing the latest candidate that reached the training gate, whether accepted or declined (V1's Session 0). The default, `accepted_pool`, lets an evolution session choose among accepted candidates without seeing the batch. Only scenarios with a `select` session support `latest_node`; currently that is `terminal_bench_2`. Other scenarios are rejected before the run starts. |
+| `optimization.task_selection.type` | `v1_epoch_shuffled` | V1's mini-batch sampler, which gives the same batch sequence for the same seed. The number of training tasks must be a multiple of `batch_size`. |
+| `optimization.ranking.type` | `mean_development_score_earliest` | Breaks ties in mean development score in favour of the earliest candidate, as V1 did. The default breaks them in favour of the latest. |
+| `optimization.budget.rollout_scope` | `development` | Counts only development-set rollouts toward `max_rollouts`, as V1's metric-call budget did. The default, `all`, counts every evaluation attempt. |
 
 ## Running a benchmark
 
@@ -277,3 +290,78 @@ failure that happened before any model call. The block takes the following setti
 
 Each worker uses port `proxy_port + worker`. Without `routing`, token usage is not recorded and provider
 failures are detected only from ClawMark's own output.
+
+## Terminal-Bench 2.0 (Terminus-2)
+
+The `terminal_bench_2` plugin optimizes a Terminus-2 agent project on Terminal-Bench 2.0. Each candidate is a
+commit of the project. The optimizer may edit `agents/` and `prompt-templates/` under `project_subdir`.
+AutoSaddler runs each task as its own Harbor job (`harbor run -d terminal-bench@2.0 -e docker`) with the
+candidate's agent class. A task scores 1 when the verifier reward is greater than 0 and 0 otherwise.
+
+`configs/v3/terminal_bench_2_smoke.yaml` runs three training tasks and three development tasks (the smoke
+manifests in `configs/datasets/TB2/`) for one optimization iteration. The full splits are described in
+`configs/datasets/TB2/README.md`. Terminal-Bench tasks are long: `task_timeout_seconds` defaults to three hours
+per Harbor job.
+
+### 1. Prepare the harness project
+
+`source_repo` is a Git checkout of the agent project. At `base_revision` (a full 40-character SHA) the project
+must provide:
+
+- `agents/gepa_terminus2.py` or `agents/baseline_terminus2.py` under `project_subdir`
+  (`reference_examples/terminal_bench_2` by default), defining `AgentHarness`. A candidate's
+  `agents.gepa_terminus2` takes precedence over the baseline; `agent_import_paths` changes this order.
+- `agents/` and `prompt-templates/` tracked by Git. Candidates are Git trees, so the plugin rejects a writable
+  path that `.gitignore` hides: new files there would never reach a candidate.
+
+### 2. Prepare Harbor and Docker
+
+`runtime_project_dir` is a directory whose `.venv/bin/harbor` is the Harbor CLI. AutoSaddler runs that
+executable from the candidate's project directory. The same Python environment needs the agent project's
+dependencies. Optimizer sessions use this environment too, so they can import and check the agent. Docker must
+be available to Harbor. Harbor caches the downloaded task definitions in `harbor_task_cache` (default
+`~/.cache/harbor/tasks`).
+
+The diagnosis session gets private copies of the Harbor definitions of the current training batch. Optionally,
+set `task_oracle_source` to a directory with one folder per task (its tests and reference solution), and the
+session also gets private copies of the batch tasks' oracles. Development and test tasks are never shown.
+
+### 3. Configure the agent's model and run
+
+`model` is the LiteLLM model name that Harbor passes to the agent, and `api_base` is its endpoint. Set
+`agent_kwargs` for other agent arguments; `reasoning_effort` defaults to `xhigh`. There are two
+authentication modes:
+
+- `auth_mode: api_key`: Harbor gets `api_key` and `api_base` as `OPENAI_API_KEY` and `OPENAI_API_BASE`.
+  Credentials in AutoSaddler's own environment are not passed to Harbor, and `api_key` is recorded in the run's
+  resolved config. Prefer an endpoint that adds the key itself (for example a local proxy) and keep
+  `api_key: EMPTY`.
+- `auth_mode: azure_cli_helper`: an Azure OpenAI deployment reached with Azure CLI tokens. `model` must start
+  with `azure/`. Also set `azure_config_dir` (the Azure CLI profile to use) and `azure_resource` (the token
+  audience of the endpoint). AutoSaddler wraps the candidate's agent so that tokens are refreshed during long
+  tasks.
+
+Then run:
+
+```bash
+export ANTHROPIC_API_KEY="..."
+cd ../working_dir
+RUN_ID="tb2-smoke-$(date -u +%Y%m%dT%H%M%SZ)"
+uv run --project ../AutoSaddler \
+  python -m autosaddler.v3.cli \
+  --config ../AutoSaddler/configs/v3/terminal_bench_2_smoke.yaml \
+  --run-id "$RUN_ID"
+```
+
+Runs are written under `working_dir/outputs/v3_terminal_bench_2/runs/<run-id>/`. Each attempt keeps Harbor's
+log and trial directory (agent episodes, trajectory and verifier output) under `evaluations/`.
+
+### How runs are scored and retried
+
+- A trial exception (an agent or verifier timeout, a tmux error, a missing reward) is an ordinary task
+  failure.
+- A Harbor job that leaves no readable result, exits with an error, exceeds `task_timeout_seconds`, or fails
+  with a model-provider exception is retried up to `infrastructure_retries` times with backoff. A task that
+  still fails is recorded as an execution error and does not count as a score.
+- An unreachable Docker daemon or a full host disk stops the run after its retries. Fix the cause, then resume
+  the run.
