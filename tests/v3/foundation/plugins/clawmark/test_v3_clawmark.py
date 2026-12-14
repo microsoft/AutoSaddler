@@ -183,6 +183,24 @@ def test_infrastructure_failures_are_retried_then_recorded_as_execution_errors(t
     assert [event.payload["error_kind"] for event in failed] == ["provider_rate_limit"] * 3
 
 
+def test_host_failures_stop_the_run_after_their_retries(tmp_path: Path) -> None:
+    runner = _FakeRunner({"hr_task1": ["docker", "docker"]})
+    with pytest.raises(RuntimeError, match="benchmark environment failed for hr_task1 after 2 attempts"):
+        _evaluate(tmp_path, runner, ["hr_task1"], retries=1)
+    failed = [event.payload["error_kind"] for event in _store_at(tmp_path).events_of_type("EvaluationAttemptFailed")]
+    assert failed == ["host_environment_failure"] * 2
+
+
+def test_the_retry_budget_survives_a_resume(tmp_path: Path) -> None:
+    with pytest.raises(RuntimeError):
+        _evaluate(tmp_path, _FakeRunner({"hr_task1": ["docker", "docker"]}), ["hr_task1"], retries=1)
+    # The failures before the resume used the whole budget: one more failure is final.
+    again = _FakeRunner({"hr_task1": ["infra", 1.0]})
+    evaluation, _ = _evaluate(tmp_path, again, ["hr_task1"], retries=1, fresh=False)
+    assert again.calls == ["hr_task1"]
+    assert (evaluation.observations[0].disposition, evaluation.observations[0].attempts) == ("execution_error", 3)
+
+
 def test_completed_attempts_are_reused_on_resume(tmp_path: Path) -> None:
     runner = _FakeRunner({"hr_task1": [1.0]})
     _evaluate(tmp_path, runner, ["hr_task1"])
@@ -294,7 +312,10 @@ def test_selection_does_not_see_the_batch_and_compositions_are_recorded(tmp_path
 
 
 class _FakeRunner:
-    """Writes a ClawMark-shaped result for each scripted outcome; ``"infra"`` simulates a provider rate limit."""
+    """Writes a ClawMark-shaped result for each scripted outcome.
+
+    ``"infra"`` simulates a provider rate limit and ``"docker"`` an unreachable Docker daemon.
+    """
 
     def __init__(self, outcomes: dict[str, list]) -> None:
         self.outcomes = {key: list(value) for key, value in outcomes.items()}
@@ -306,6 +327,10 @@ class _FakeRunner:
         result_dir = request.results_dir / "gpt" / request.task_id
         result_dir.mkdir(parents=True)
         log = request.results_dir.parent / f"clawmark_{request.task_id}.log"
+        if outcome == "docker":
+            # ClawMark could not start its containers, so it never wrote a result.
+            log.write_text("ERROR Cannot connect to the Docker daemon at unix:///var/run/docker.sock\n")
+            return TaskRun(request.task_id, request.results_dir, None, log, False, 1)
         if outcome == "infra":
             log.write_text("ok\n")
             (result_dir / "result.json").write_text(json.dumps({"score": 0.0, "stages": [], "rubric": []}))
@@ -383,6 +408,10 @@ def _evaluate(tmp_path: Path, runner, case_ids, *, retries: int = 0, fresh: bool
         attempt_sink=EventEvaluationAttemptSink(store=store, evaluation_operation_id="evaluation"),
     )
     return asyncio.run(evaluator.evaluate(candidate, cases, context)), store
+
+
+def _store_at(tmp_path: Path) -> LocalRunStore:
+    return LocalRunStore(run_dir=tmp_path / "run", run_id="run")
 
 
 def _builder(tmp_path: Path) -> OpenClawSourceBuilder:

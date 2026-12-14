@@ -31,9 +31,10 @@ _TRANSPORT_FAILURE = re.compile(
 )
 TIMEOUT_MARKER = "[AUTOSADDLER] scenario_timeout scored as task failure"
 INFRA_TIMEOUT_MARKER = "[AUTOSADDLER_INFRA] scenario_timeout"
-# Failures of the benchmark environment itself: retrying cannot help, so an evaluation that still has them after
-# its retries stops instead of recording results.
-FATAL_INFRASTRUCTURE_REASONS = frozenset({"benchmark_setup_failure"})
+# Failures of the host or of the benchmark environment itself: they would fail every task alike, so an evaluation
+# that still has them after its retries stops the run instead of recording results.
+FATAL_INFRASTRUCTURE_REASONS = frozenset({"benchmark_setup_failure", "host_environment_failure"})
+_HOST_FAILURE = re.compile(r"(?i)(Cannot connect to the Docker daemon|No space left on device)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,6 +201,9 @@ def detect_infrastructure_failure(
     example expired Google or Notion credentials), not because of the candidate.
     """
     log_text = _read_text(run.log_path)
+    host = _HOST_FAILURE.search(log_text)
+    if host is not None:
+        return _failure("host_environment_failure", host.group(0), "task_log")
     if (
         "ERROR clawmark.main: Task" in log_text
         and "failed: Notion API error 409" in log_text

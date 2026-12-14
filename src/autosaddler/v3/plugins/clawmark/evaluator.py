@@ -176,16 +176,16 @@ class ClawMarkEvaluator:
         worker: int,
     ) -> Observation:
         maximum_attempts = self.infrastructure_retries + 1
-        failures = 0
+        key_dir = context.artifact_dir / "tasks" / f"{case.case_id}-{repetition}"
+        # Failures recorded before a resume count against the same budget.
+        failures = _recorded_failures(key_dir)
         while True:
             attempt_id, attempt_number = context.attempt_sink.start(
                 candidate_id=candidate.candidate_id,
                 case_id=case.case_id,
                 repetition=repetition,
             )
-            attempt_dir = (
-                context.artifact_dir / "tasks" / f"{case.case_id}-{repetition}" / f"attempt-{attempt_number:03d}"
-            )
+            attempt_dir = key_dir / f"attempt-{attempt_number:03d}"
             result = await asyncio.to_thread(
                 self._attempt,
                 case=case,
@@ -381,6 +381,11 @@ def _artifact(path: Path, root: Path, kind: str) -> ArtifactRef:
     return ArtifactRef(
         uri=path.relative_to(root).as_posix(), kind=kind, sha256=sha256_digest(payload), bytes=len(payload)
     )
+
+
+def _recorded_failures(key_dir: Path) -> int:
+    """Infrastructure failures already recorded for one task and repetition, including those of earlier processes."""
+    return sum(1 for _ in key_dir.glob("attempt-*/infrastructure-error.json"))
 
 
 def _relative(path: Path | None, root: Path) -> str | None:
