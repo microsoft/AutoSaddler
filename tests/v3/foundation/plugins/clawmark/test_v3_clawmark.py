@@ -183,6 +183,14 @@ def test_infrastructure_failures_are_retried_then_recorded_as_execution_errors(t
     assert [event.payload["error_kind"] for event in failed] == ["provider_rate_limit"] * 3
 
 
+def test_a_run_without_a_result_or_infrastructure_marker_scores_zero(tmp_path: Path) -> None:
+    # As in the pre-V2 adapter: ClawMark died before grading, for no recognised infrastructure reason.
+    evaluation, store = _evaluate(tmp_path, _FakeRunner({"hr_task1": ["missing"]}), ["hr_task1"], retries=2)
+    observation = evaluation.observations[0]
+    assert (observation.disposition, observation.score, observation.attempts) == ("task_failure", 0.0, 1)
+    assert store.read_json(observation.trace.uri)["status"] == "missing"
+
+
 def test_host_failures_stop_the_run_after_their_retries(tmp_path: Path) -> None:
     runner = _FakeRunner({"hr_task1": ["docker", "docker"]})
     with pytest.raises(RuntimeError, match="benchmark environment failed for hr_task1 after 2 attempts"):
@@ -314,7 +322,8 @@ def test_selection_does_not_see_the_batch_and_compositions_are_recorded(tmp_path
 class _FakeRunner:
     """Writes a ClawMark-shaped result for each scripted outcome.
 
-    ``"infra"`` simulates a provider rate limit and ``"docker"`` an unreachable Docker daemon.
+    ``"infra"`` simulates a provider rate limit, ``"docker"`` an unreachable Docker daemon and ``"missing"`` a ClawMark
+    crash that left no result.
     """
 
     def __init__(self, outcomes: dict[str, list]) -> None:
@@ -327,6 +336,9 @@ class _FakeRunner:
         result_dir = request.results_dir / "gpt" / request.task_id
         result_dir.mkdir(parents=True)
         log = request.results_dir.parent / f"clawmark_{request.task_id}.log"
+        if outcome == "missing":
+            log.write_text("Traceback (most recent call last):\n")
+            return TaskRun(request.task_id, request.results_dir, None, log, False, 1)
         if outcome == "docker":
             # ClawMark could not start its containers, so it never wrote a result.
             log.write_text("ERROR Cannot connect to the Docker daemon at unix:///var/run/docker.sock\n")

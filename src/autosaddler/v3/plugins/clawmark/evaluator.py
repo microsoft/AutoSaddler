@@ -4,7 +4,9 @@ For each requested task and repetition: build the candidate (cached), run ClawMa
 proxy, retry infrastructure failures with backoff, and record one observation. As in the pre-V2 adapter, the score
 is ClawMark's weighted rubric pass rate in ``[0, 1]`` and a run passes only at ``1.0``; a scenario timeout is an
 ordinary task failure with score 0. A task whose infrastructure keeps failing is recorded as an execution error, so
-it never contributes a zero score to the optimization signal.
+it never contributes a zero score to the optimization signal; a host failure (Docker unreachable, disk full) or a
+benchmark setup failure stops the run instead. Also as in the adapter, a run that ends without a ``result.json`` and
+without any infrastructure marker is recorded with status ``missing`` as a task failure with score 0.
 """
 
 from __future__ import annotations
