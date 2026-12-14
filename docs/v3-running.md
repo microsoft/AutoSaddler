@@ -41,6 +41,7 @@ Scenario plugins available in V3:
 |---|---|---|---|
 | `fake` | Structured component map | Synthetic cases | `configs/v3/local_template.yaml` |
 | `meta_are` | Meta-ARE default ReAct agent (Git) | GAIA2 | `configs/v3/meta_are_smoke.yaml` |
+| `clawmark` | OpenClaw source (Git) | ClawMark | `configs/v3/clawmark_smoke.yaml` |
 
 ## Running a benchmark
 
@@ -177,3 +178,102 @@ and `judge_model`, `judge_provider` and `judge_endpoint` (judge) under `scenario
 wire API is accepted only with `model_provider: copilot`. Change the optimizer under `provider`. For example,
 a Copilot provider takes `model`, `reasoning_effort` and an optional custom `provider` block with `type`,
 `base_url`, `wire_api`, `model_id` and `wire_model`.
+
+## ClawMark (OpenClaw)
+
+The `clawmark` plugin optimizes OpenClaw's source code and configuration on ClawMark tasks. Each candidate is a
+commit of the OpenClaw repository. AutoSaddler builds each candidate once (the build is cached by source
+content) and mounts the build read-only into ClawMark's agent container. ClawMark then runs each task in Docker
+and grades it with its rubric. A task's score is the weighted fraction of rubric checks passed, and a task
+passes only with every check passed.
+
+`configs/v3/clawmark_smoke.yaml` runs three training tasks and three development tasks (the smoke manifests in
+`configs/datasets/ClawMark/`) for two optimization iterations. The full splits are described in
+`configs/datasets/ClawMark/README.md`.
+
+### 1. Prepare ClawMark
+
+The config expects this sibling layout:
+
+```text
+<parent>/
+|-- AutoSaddler/
+|-- ClawMark/
+|-- openclaw/
+`-- working_dir/
+```
+
+Set up the ClawMark checkout as its own README describes:
+
+1. Run `uv sync` in the checkout. AutoSaddler runs `uv run clawmark` there by default (`clawmark_command`).
+2. Create its `.env` with the model credentials and the service credentials that the tasks need (for example
+   Notion and Google). ClawMark reads `ANTHROPIC_API_KEY` and `ANTHROPIC_API_BASE` for the agent's model,
+   whatever the API format.
+3. Build the agent image:
+
+   ```bash
+   docker build -t clawmark-main:latest -f docker/Dockerfile docker/
+   ```
+
+Each manifest task ID `<domain>_task<N>` must exist as `tasks/<domain>/task<N>/task.py` in the checkout.
+AutoSaddler checks this when the run starts.
+
+### 2. Prepare the OpenClaw seed
+
+`source_repo` is a Git checkout of the OpenClaw source that ClawMark runs. The seed commit must contain the
+harness configuration that ClawMark passes to OpenClaw, at `config/clawopt-harness.yaml` by default
+(`openclaw_config_path`). Commit the seed, then set `base_revision` to its full 40-character SHA.
+
+The host needs Node.js with `corepack` for `build_command`. A patch is rejected before it costs any rollouts if
+its build fails, or if `openclaw config validate` in the `clawmark-main:latest` image rejects its harness
+configuration (`config_validation_image`). By default the optimizer may edit the whole
+repository except `tasks`, `node_modules` and `dist` (`writable_paths` and `forbidden_paths`).
+
+### 3. Configure models and run
+
+`model` and `api_format` select the OpenClaw agent's model. ClawMark receives them as `MODEL` and
+`API_FORMAT`. `api_format` is `anthropic`, `openrouter` or `openai-responses`. The example uses an Anthropic
+model for the agent and Anthropic `claude-opus-4-6` for the optimizer:
+
+```bash
+export ANTHROPIC_API_KEY="..."
+cd ../working_dir
+RUN_ID="clawmark-smoke-$(date -u +%Y%m%dT%H%M%SZ)"
+uv run --project ../AutoSaddler \
+  python -m autosaddler.v3.cli \
+  --config ../AutoSaddler/configs/v3/clawmark_smoke.yaml \
+  --run-id "$RUN_ID"
+```
+
+Runs are written under `working_dir/outputs/v3_clawmark/runs/<run-id>/`. Each task attempt keeps ClawMark's
+log, `result.json` and agent messages under `evaluations/`.
+
+### How runs are scored and retried
+
+- A task that exceeds `scenario_timeout_seconds` is a task failure with score 0. To treat timeouts as
+  infrastructure failures instead, set `timeout_is_task_failure: false`.
+- Model-provider failures (rate limits, 5xx responses, broken connections) and benchmark state conflicts are
+  retried up to `infrastructure_retries` times with backoff. A task that still fails is recorded as an
+  execution error and does not count as a score.
+- An unreachable Docker daemon, a full disk, or a benchmark setup failure (a stage error before the agent
+  made any model call) stops the run after its retries. Fix the cause, then resume the run.
+- A ClawMark run that ends without a `result.json` and shows none of these failures is a task failure with
+  score 0.
+
+### Optional: per-task model traces
+
+With a `routing` block, each evaluation worker sends its model calls through its own capture proxy. AutoSaddler
+then records per-task token usage, request and response bodies, and model calls, and it can detect a setup
+failure that happened before any model call. The block takes the following settings:
+
+- `clawopt_repo`, `proxy_config`, `proxy_port` and `served_model_id` (required).
+- `api_base`, `api_key` and `environment` (optional): the address the agent uses to reach its proxy (it must
+  contain `{proxy_port}`), the key it sends, and extra environment variables for the proxies and the sidecar.
+- `start_sidecar` (optional, default `false`): also start a local sidecar that the proxies forward to, for
+  example one that adds authentication for your model endpoint. With `start_sidecar: true`, set `sidecar_script`
+  (a Python script; a relative path is resolved against `clawopt_repo`) and `sidecar_port_variable` (the name of
+  the environment variable from which the script reads its port). The sidecar listens on `sidecar_port`
+  (default `9040`).
+
+Each worker uses port `proxy_port + worker`. Without `routing`, token usage is not recorded and provider
+failures are detected only from ClawMark's own output.
