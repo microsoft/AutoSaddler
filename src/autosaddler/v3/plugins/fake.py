@@ -254,6 +254,7 @@ def build_fake_components(
             Case(case_id=case_id, split="development", payload={}) for case_id in settings.development_case_ids
         ),
         required_capabilities=frozenset({"read_workspace", "edit_workspace", "load_skills"}),
+        selection_session=True,
         resolved_entities={
             "resolved/sources/harness.json": {
                 "type": "structured",

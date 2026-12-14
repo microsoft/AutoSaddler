@@ -102,6 +102,7 @@ def build_terminal_bench_2_components(
         required_capabilities=REQUIRED_CAPABILITIES,
         evaluation_repetitions=resolved.repetitions,
         resolved_entities=_resolved_entities(resolved, train_cases, development_cases),
+        selection_session=True,
     )
 
 

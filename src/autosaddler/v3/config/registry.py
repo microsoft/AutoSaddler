@@ -323,6 +323,11 @@ def build_runtime(
     )
     recipe = method_factory(policies, config.method.settings)
     recipe.validate()
+    if recipe.parameters.get("parent_selection") == "latest_node" and not scenario.selection_session:
+        raise ValueError(
+            "method.settings.parent_selection latest_node needs a scenario with a select session; "
+            f"{scenario.name!r} has none, so use accepted_pool"
+        )
     resolved_entities = _resolved_entities(
         config,
         scenario,

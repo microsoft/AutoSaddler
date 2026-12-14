@@ -162,6 +162,8 @@ class ScenarioComponents:
     required_capabilities: frozenset[Capability]
     evaluation_repetitions: int = 1
     resolved_entities: Mapping[str, str | Mapping[str, JsonValue]] = field(default_factory=dict)
+    # Whether the prompt pack builds the ``select`` session that the ``latest_node`` parent selection needs.
+    selection_session: bool = False
 
     def __post_init__(self) -> None:
         if not self.name or not self.version:

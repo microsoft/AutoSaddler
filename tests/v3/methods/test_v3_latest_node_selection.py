@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from autosaddler.v3.config import registry as registry_module
 from autosaddler.v3.config.registry import build_runtime, default_registry
 from autosaddler.v3.core.domain import canonical_json
 from autosaddler.v3.providers.fake import FakeAgentProvider
@@ -179,6 +180,18 @@ def test_a_prompt_pack_without_the_selection_session_fails_before_paid_work(tmp_
     with pytest.raises(ValueError, match="select"):
         runtime.orchestrator.run()
     assert runtime.store.events_of_type("EvaluationAttemptStarted") == ()
+
+
+def test_a_scenario_without_a_select_session_is_rejected_before_the_run_starts(tmp_path: Path, monkeypatch) -> None:
+    original = registry_module._fake_scenario
+    monkeypatch.setattr(
+        registry_module,
+        "_fake_scenario",
+        lambda **kwargs: dataclasses.replace(original(**kwargs), selection_session=False),
+    )
+    with pytest.raises(ValueError, match="'fake' has none, so use accepted_pool"):
+        build_runtime(_config(tmp_path), run_id="no-select", registry=default_registry())
+    assert not (tmp_path / "runs/no-select/events.jsonl").exists()
 
 
 @pytest.mark.parametrize("value", ["random", 3])
