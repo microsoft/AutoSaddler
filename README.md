@@ -73,6 +73,7 @@ Repeating the command resumes the same run after validating its resolved inputs.
 ## 🧭 Versions
 
 - **V2 (current):** the durable, plugin-based implementation documented in this README. New users and integrations should start here.
+- **V3 (in review):** the next engine, which separates the optimization method from scenario plugins. See [Running AutoSaddler V3](docs/v3-running.md).
 - **V1 (legacy):** the research-quality implementation used for the experiments in the arXiv paper, retained for paper reproduction and reference. See the [V1 README](src/autosaddler/v1/README.md).
 
 ## 🗂️ Repository Structure
