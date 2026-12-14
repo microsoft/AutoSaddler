@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -412,6 +413,7 @@ def test_evidence_exposes_traces_oracles_and_definitions_for_training_only(tmp_p
     (tmp_path / "oracles/fix-git/tests/test_outputs.py").write_text("def test(): pass\n")
     (tmp_path / "oracles/dev-task").mkdir(parents=True)
     (tmp_path / "cache/abc/fix-git").mkdir(parents=True)
+    (tmp_path / "cache/abc/fix-git/task.toml").write_text("[verifier]\n")
     (tmp_path / "cache/abc/dev-task").mkdir(parents=True)
     builder = TerminalBench2EvidenceBuilder(
         store=store, task_oracle_source=tmp_path / "oracles", harbor_task_cache=tmp_path / "cache"
@@ -421,21 +423,25 @@ def test_evidence_exposes_traces_oracles_and_definitions_for_training_only(tmp_p
     evidence = store.read_json(artifact.uri)
     record = evidence["case_records"][0]
     assert (record["case_id"], record["status"]) == ("fix-git", "failed")
-    # The batch task's oracle is copied next to the evidence and its Harbor definition linked inside the run, so the
-    # session never learns the shared directories, which also hold development and test tasks.
+    # The batch task's oracle is copied next to the evidence and its Harbor definition inside the run, so the session
+    # never learns the shared directories, which also hold development and test tasks.
     oracle = Path(record["task_oracle"])
     assert oracle == (store.run_dir / artifact.uri).parent / "task-oracles/fix-git"
     assert (oracle / "tests/test_outputs.py").read_text() == "def test(): pass\n"
     assert sorted(path.name for path in oracle.parent.iterdir()) == ["fix-git"]
     definition = Path(record["task_definition"])
     assert definition == store.run_dir / "task_cache/fix-git"
-    assert definition.resolve() == (tmp_path / "cache/abc/fix-git").resolve()
+    assert not definition.is_symlink() and (definition / "task.toml").read_text() == "[verifier]\n"
     assert sorted(path.name for path in definition.parent.iterdir()) == ["fix-git"]
     assert str(tmp_path / "oracles") not in json.dumps(evidence)
     assert str(tmp_path / "cache") not in json.dumps(evidence)
     assert record["instruction"] == "Fix the repository."
-    # Building again (a resumed iteration) reuses the copy and the link.
+    # Building again (a resumed iteration) reuses the copies; a link left by an older run is replaced by a copy.
     assert store.read_json(builder.build(evaluation).uri) == evidence
+    shutil.rmtree(definition)
+    definition.symlink_to(tmp_path / "cache/abc/fix-git", target_is_directory=True)
+    assert store.read_json(builder.build(evaluation).uri) == evidence
+    assert not definition.is_symlink() and (definition / "task.toml").is_file()
     run = record["runs"][0]
     assert run["verifier_output_tail"] == "1 failed\n"
     assert Path(run["files"]["trial"]).is_absolute() and Path(run["files"]["result"]).is_file()

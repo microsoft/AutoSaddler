@@ -4,8 +4,8 @@ As in the pre-V3 adapter, the coding agent reads Harbor's trial directory direct
 ``trajectory.json``, the tmux pane, verifier output); it is referenced by absolute path rather than copied into the
 workspace. Like the adapter, which copied the current batch's task oracles (tests and reference solution) into
 ``task-oracles/`` and linked training tasks' Harbor definitions under ``task_cache/``, the evidence copies each batch
-task's oracle into the evidence directory and links its Harbor definition under the run's ``task_cache/``. The shared
-oracle and Harbor cache directories also hold development and test tasks, so the session never gets their paths.
+task's oracle into the evidence directory and its Harbor definition into the run's ``task_cache/``. The shared oracle
+and Harbor cache directories also hold development and test tasks, so the session never gets their paths.
 Only training evaluations are allowed, so development and test tasks never appear.
 """
 
@@ -108,31 +108,16 @@ class TerminalBench2EvidenceBuilder:
         source = self.task_oracle_source / case_id
         if not source.is_dir():
             return None
-        destination = oracle_root / case_id
-        if not destination.is_dir():
-            oracle_root.mkdir(parents=True, exist_ok=True)
-            staging = Path(tempfile.mkdtemp(prefix=f".{case_id}.", dir=oracle_root))
-            try:
-                shutil.copytree(source, staging / case_id, symlinks=True)
-                (staging / case_id).rename(destination)
-            finally:
-                shutil.rmtree(staging, ignore_errors=True)
-        return str(destination)
+        return _private_copy(source, oracle_root, case_id)
 
     def _definition(self, case_id: str) -> str | None:
-        """A run-local link to the task's Harbor definition; the Harbor cache also holds non-training tasks."""
+        """A run-local copy of the task's Harbor definition; the Harbor cache also holds non-training tasks."""
         if self.harbor_task_cache is None or not self.harbor_task_cache.is_dir():
             return None
         matches = sorted(path for path in self.harbor_task_cache.glob(f"*/{case_id}") if path.is_dir())
         if len(matches) != 1:
             return None
-        link = self.store.run_dir / "task_cache" / case_id
-        if link.is_symlink() and link.resolve() != matches[0].resolve():
-            link.unlink()
-        if not link.is_symlink():
-            link.parent.mkdir(parents=True, exist_ok=True)
-            link.symlink_to(matches[0], target_is_directory=True)
-        return str(link)
+        return _private_copy(matches[0], self.store.run_dir / "task_cache", case_id)
 
     def _trace(self, artifact: ArtifactRef | None) -> Mapping[str, object]:
         if artifact is None:
@@ -150,6 +135,23 @@ class TerminalBench2EvidenceBuilder:
         if not isinstance(path, str):
             return None
         return path if path.startswith("/") else str(self.store.run_dir / path)
+
+
+def _private_copy(source: Path, root: Path, case_id: str) -> str:
+    """Copy ``source`` to ``root/case_id`` once, atomically; a link would reveal the shared directory."""
+    destination = root / case_id
+    if destination.is_symlink():
+        # Runs before private copies linked the shared directory.
+        destination.unlink()
+    if not destination.is_dir():
+        root.mkdir(parents=True, exist_ok=True)
+        staging = Path(tempfile.mkdtemp(prefix=f".{case_id}.", dir=root))
+        try:
+            shutil.copytree(source, staging / case_id, symlinks=True)
+            (staging / case_id).rename(destination)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+    return str(destination)
 
 
 def _status(observations) -> str:
