@@ -14,13 +14,14 @@ from autosaddler.v3.plugins.clawmark.config import _DEFAULTS as CLAWMARK_DEFAULT
 from autosaddler.v3.plugins.clawmark.config import _REQUIRED_KEYS as CLAWMARK_REQUIRED
 from autosaddler.v3.plugins.meta_are.config import _CAPABILITY_TRANSITION_KEYS as META_ARE_TRANSITION_KEYS
 from autosaddler.v3.plugins.meta_are.config import _EXPECTED_KEYS as META_ARE_KEYS
+from autosaddler.v3.plugins.meta_are.config import _OPTIONAL_KEYS as META_ARE_OPTIONAL
 from autosaddler.v3.plugins.terminal_bench_2.config import _DEFAULTS as TB2_DEFAULTS
 from autosaddler.v3.plugins.terminal_bench_2.config import _REQUIRED_KEYS as TB2_REQUIRED
 
 CONFIGS = Path(__file__).parents[3] / "configs/v3"
 # The settings keys each example must use, so the documented configs fail here rather than at a user's first run.
 SCENARIO_KEYS: dict[str, tuple[set[str], set[str]]] = {
-    "meta_are": (META_ARE_KEYS, META_ARE_KEYS | META_ARE_TRANSITION_KEYS),
+    "meta_are": (META_ARE_KEYS, META_ARE_KEYS | META_ARE_OPTIONAL.keys() | META_ARE_TRANSITION_KEYS),
     "clawmark": (CLAWMARK_REQUIRED, CLAWMARK_REQUIRED | CLAWMARK_DEFAULTS.keys()),
     "terminal_bench_2": (TB2_REQUIRED, TB2_REQUIRED | TB2_DEFAULTS.keys()),
 }
@@ -48,6 +49,7 @@ def test_example_configs_load_and_name_registered_components(path: Path) -> None
 
 @pytest.mark.parametrize("path", sorted(CONFIGS.glob("*.yaml")), ids=lambda path: path.name)
 def test_example_configs_build_their_method_recipe(path: Path) -> None:
+    """Policy and method settings (for example ParetoSaddler's pricing and screen) are checked by their factories."""
     config = RunConfig.load(path)
     registry = default_registry()
     optimization = config.optimization
