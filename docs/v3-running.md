@@ -25,7 +25,7 @@ Every V3 config starts with `schema_version: autosaddler/v3`. It has the same se
 
 | Section | Responsibility |
 |---|---|
-| `method` | The optimization recipe (`type: autosaddler`) and its `settings` |
+| `method` | The optimization recipe (`type: autosaddler` or `activesaddler`; see [ActiveSaddler](#activesaddler)) and its `settings` |
 | `scenario` | Plugin type and its settings: sources, datasets, evaluator and mutable harness surface |
 | `optimization` | Task selection, objective, gate, development evaluation, final selection, budget, session retries and timeouts |
 | `provider` | Optimizer provider (`claude`, `copilot`, `codex` or `fake`), capabilities and settings |
@@ -142,6 +142,92 @@ uv run python -m autosaddler.v3.cli \
 ```
 
 Only `optimization.budget.max_iterations` may differ between the source and the fork.
+
+## ActiveSaddler
+
+ActiveSaddler is AutoSaddler with an agent-driven training curriculum. It groups training failures into
+**failure-pattern arms** and decides which training tasks drive each harness update. Every iteration:
+
+1. An evolution session chooses the working harness, as in AutoSaddler.
+2. If no arm exists yet, the curriculum draws unseen training tasks. Otherwise a `decide_arm` session chooses
+   between pulling a known arm and drawing unseen tasks. For a pull, a `score_arms` session scores every arm
+   against the working harness, and one arm is sampled by a softmax over the scores. Its tasks form the batch.
+   Once every task has been drawn and every arm has been pulled since, a new draw epoch makes the executed
+   tasks that own no arm drawable again.
+3. Diagnosis, patching, the gate, the development evaluation and reflection run as in AutoSaddler.
+4. After the reflection, an `extract_patterns` session groups the iteration's failures, before and after the
+   patch, into new or existing patterns. The arms the batch overlapped record how active their pattern still is.
+
+If no task can be selected, the iteration ends with the outcome `no_selectable_cases`.
+
+### Configuration
+
+```yaml
+method:
+  type: activesaddler
+  settings:
+    softmax_temperature: 0.15
+    min_prob: 0.0
+    ema_eta: 0.9
+    pattern_extraction_timeout_seconds: 300
+    arm_scoring_timeout_seconds: 300
+optimization:
+  task_selection:
+    type: epoch_shuffled
+    batch_size: 2
+    seed: 0
+```
+
+| Setting | Meaning |
+|---|---|
+| `softmax_temperature` | Temperature of the softmax over arm scores (> 0) |
+| `min_prob` | Probability floor of every arm, in [0, 1) |
+| `ema_eta` | Decay of the pattern-activity average shown to the agent; selection does not use it |
+| `pattern_extraction_timeout_seconds` | Timeout of `extract_patterns` sessions |
+| `arm_scoring_timeout_seconds` | Timeout of `decide_arm` and `score_arms` sessions |
+| `failure_rule` | Optional. `any_unsuccessful` (default): a task failed if any repetition did not succeed. `mean_score_below_half`: a task failed if its mean score is below 0.5 |
+| `reflection_context` | Optional, default `true`. Gives the reflection session the curriculum prompts and a summary of how the batch was chosen (the arm decision and the pulled pattern) |
+
+The five required settings are those of the ActiveSaddler research branch. The method requires
+`optimization.task_selection.type: epoch_shuffled` and takes the batch size and seed from it. It uses the
+`score` objective, the `strict_improvement` gate and the `best_on_development` final selection; other gates or
+final selections are rejected. Session retries and backoff apply to the curriculum sessions as to the others.
+
+Two defaults differ from the research branch. `failure_rule` defaults to `any_unsuccessful`, the rule the
+training gate and the all-pass early exit already use; the two rules disagree only when repetitions of one task
+disagree. The research branch's reflection did not see the curriculum (`reflection_context: false`). Set
+`failure_rule: mean_score_below_half` and `reflection_context: false` to reproduce it.
+
+### Prompts
+
+The curriculum prompts work with every scenario plugin. They wrap the plugin's prompt pack:
+
+- Evolution, diagnosis and (with `reflection_context: true`) reflection sessions keep the plugin's prompts. The
+  curriculum's system context and a short curriculum section are appended to them. Diagnosis and reflection
+  sessions also see the pattern registry under `.autosaddler/curriculum/` in their workspace.
+- The `decide_arm`, `score_arms` and `extract_patterns` sessions start from the plugin's reflection session,
+  with its system context, history files and skills. The curriculum replaces the task prompt, the output
+  schema and the response contract. `extract_patterns` also gets the training evidence from before and after
+  the patch, as `.autosaddler/training_evidence_before.json` and `.autosaddler/training_evidence_after.json`, in
+  the plugin's own evidence format.
+
+Each session's workspace lists the curriculum prompt assets it received in
+`.autosaddler/curriculum/prompt_assets.json`. The run records their sources under
+`resolved/prompts/sources/methods/activesaddler/` and `resolved/prompts/methods/activesaddler.json`. The curriculum's state is recorded in `events.jsonl` and
+projected to `strategy/curriculum.json`.
+
+### Running on GAIA2
+
+`configs/v3/meta_are_activesaddler_smoke.yaml` is the GAIA2 smoke config with ActiveSaddler. Prepare the
+inputs as for [GAIA2 (Meta-ARE)](#gaia2-meta-are) and run it in the same way. It runs up to three iterations
+and 40 rollouts, and incurs provider charges.
+
+It also sets the optional Meta-ARE `capability_transition_mode: full_coverage`. The patch phase then switches
+from capability to steering once every training task has been sampled in an earlier iteration, instead of
+after `capability_phase_iterations`. A curriculum re-pulls known arms, so an iteration count does not imply that
+every task was seen. With `full_coverage`, `capability_phase_iterations` must be `0`. A nonzero
+`capability_phase_max_iterations` forces the switch after that many iterations. Both keys are optional, and a
+config without them keeps the iteration-count schedule.
 
 ## GAIA2 (Meta-ARE)
 
