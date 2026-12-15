@@ -1,0 +1,3770 @@
+{
+ "description": "The arm decision session fails; the curriculum pulls.",
+ "events": [
+  {
+   "event_type": "RunStarted",
+   "operation_id": "as-decide-arm-failure:run:start",
+   "payload": {
+    "scenario": {
+     "name": "fake",
+     "version": "1"
+    },
+    "seed_candidate": {
+     "artifact": {
+      "bytes": 27,
+      "kind": "component-map",
+      "sha256": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+      "uri": "candidates/226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57/candidate.json"
+     },
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "change": null,
+     "parent_ids": [],
+     "space": "component-map"
+    }
+   },
+   "sequence": 1
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "as-decide-arm-failure:seed:development",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_ids": [
+     "dev-a"
+    ],
+    "iteration": 0,
+    "purpose": "development",
+    "split": "development"
+   },
+   "sequence": 2
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:b160f1b563af145d33544f0c04fdce7d431c6aff1c7e059339ed6917b7d29863",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "as-decide-arm-failure:seed:development",
+    "repetition": 0
+   },
+   "sequence": 3
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:b160f1b563af145d33544f0c04fdce7d431c6aff1c7e059339ed6917b7d29863",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-a",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "as-decide-arm-failure:seed:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "dev-a",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "task_failure",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:38f67f2dadf4ba386407cc85b7af8ca4d98dba9f9b5e988f013297f1ab9be31e",
+     "output": null,
+     "repetition": 0,
+     "score": 0.0,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 4
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "as-decide-arm-failure:seed:development",
+   "payload": {
+    "artifact": {
+     "bytes": 956,
+     "kind": "evaluation",
+     "sha256": "sha256:bcf63be990d2f2b7071302abebca81e1d8cd2d210e1a30648c6f30f47a570be1",
+     "uri": "quarantine/dev/63227dcb082e388188101be735b1c8e59f079e20254e7ffed7182b22f6249d40/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "quarantine/dev/63227dcb082e388188101be735b1c8e59f079e20254e7ffed7182b22f6249d40"
+     },
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "evaluation_id": "sha256:63227dcb082e388188101be735b1c8e59f079e20254e7ffed7182b22f6249d40",
+     "iteration": 0,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "dev-a",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "task_failure",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:38f67f2dadf4ba386407cc85b7af8ca4d98dba9f9b5e988f013297f1ab9be31e",
+       "output": null,
+       "repetition": 0,
+       "score": 0.0,
+       "split": "development",
+       "trace": null
+      }
+     ],
+     "purpose": "development",
+     "requested_case_ids": [
+      "dev-a"
+     ],
+     "split": "development"
+    }
+   },
+   "sequence": 5
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:seed:development:budget",
+   "payload": {
+    "attempted_rollouts": 1,
+    "logical_operation_id": "as-decide-arm-failure:seed:development",
+    "source": "evaluation",
+    "valid_rollouts": 1
+   },
+   "sequence": 6
+  },
+  {
+   "event_type": "IterationStarted",
+   "operation_id": "as-decide-arm-failure:iteration:0",
+   "payload": {
+    "iteration": 0
+   },
+   "sequence": 7
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "as-decide-arm-failure:iteration:0:evolve:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:iteration:0:evolve",
+    "request": {
+     "bytes": 1622,
+     "kind": "session-request",
+     "sha256": "sha256:7654cf61e5e38a94e16d23d43555a5bd12607c4e75d5907c0d907ba9367585ab",
+     "uri": "sessions/ec4570a660d4e1647d87c0698ab67f488326929c490875ab4a431c75c970daba/request.json"
+    },
+    "session_id": "sha256:ec4570a660d4e1647d87c0698ab67f488326929c490875ab4a431c75c970daba",
+    "stage": "proposal.selection"
+   },
+   "sequence": 8
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "as-decide-arm-failure:iteration:0:evolve:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "as-decide-arm-failure:iteration:0:evolve:attempt:1",
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:iteration:0:evolve",
+    "provider": "FailingKindsProvider",
+    "session_id": "sha256:ec4570a660d4e1647d87c0698ab67f488326929c490875ab4a431c75c970daba",
+    "session_kind": "evolve",
+    "stage": "proposal.selection",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 5,
+     "model": "fake-deterministic-v1",
+     "output_tokens": 3,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "success",
+     "total_tokens": 8,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 5,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 9
+  },
+  {
+   "event_type": "SessionCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:0:evolve:attempt:1",
+   "payload": {
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:iteration:0:evolve",
+    "result": {
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 5,
+      "output_tokens": 3,
+      "rollouts": 0,
+      "sessions": 1
+     },
+     "error": null,
+     "raw_response": "{\"component_sources\":{},\"parent_ids\":[\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\"],\"rationale\":\"Use the only accepted candidate.\",\"schema_version\":\"autosaddler-evolution/v1\"}",
+     "status": "completed",
+     "structured_output": {
+      "component_sources": {},
+      "parent_ids": [
+       "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+      ],
+      "rationale": "Use the only accepted candidate.",
+      "schema_version": "autosaddler-evolution/v1"
+     },
+     "tool_calls": [],
+     "usage": [
+      {
+       "agent_id": null,
+       "agent_scope": "unknown",
+       "cached_input_tokens": 0,
+       "configured_settings": {},
+       "duration_seconds": null,
+       "error_type": null,
+       "input_token_semantics": "unknown",
+       "input_tokens": 5,
+       "model": "fake-deterministic-v1",
+       "output_tokens": 3,
+       "provider_ai_credits": null,
+       "provider_correlation_id": null,
+       "provider_cost": null,
+       "provider_cost_unit": null,
+       "provider_metadata": {},
+       "provider_nano_aiu": null,
+       "provider_reported_input_tokens": null,
+       "provider_reported_total_tokens": null,
+       "reasoning_tokens": 0,
+       "reported_settings": {},
+       "role": "optimizer",
+       "status": "success",
+       "total_tokens": 8,
+       "total_tokens_is_inferred": false,
+       "uncached_input_tokens": 5,
+       "usage_incomplete": false
+      }
+     ]
+    },
+    "result_artifact": {
+     "bytes": 1281,
+     "kind": "session-result",
+     "sha256": "sha256:d0ef7f4f76aff3286aa1e47a087e379a004eac61af83292f5ceabda9cac69d23",
+     "uri": "sessions/ec4570a660d4e1647d87c0698ab67f488326929c490875ab4a431c75c970daba/result.json"
+    },
+    "session_id": "sha256:ec4570a660d4e1647d87c0698ab67f488326929c490875ab4a431c75c970daba",
+    "stage": "proposal.selection"
+   },
+   "sequence": 10
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:0:evolve:budget",
+   "payload": {
+    "delta": {
+     "currency_amount": null,
+     "input_tokens": 5,
+     "output_tokens": 3,
+     "rollouts": 0,
+     "sessions": 1
+    },
+    "logical_operation_id": "as-decide-arm-failure:iteration:0:evolve",
+    "source": "session"
+   },
+   "sequence": 11
+  },
+  {
+   "event_type": "ExtensionStateChanged",
+   "operation_id": "as-decide-arm-failure:iteration:0:selection:arm-decision",
+   "payload": {
+    "action": "unseen_draw",
+    "change": "arm_decision",
+    "draw_epoch": 0,
+    "fallback_reason": null,
+    "iteration": 0,
+    "namespace": "autosaddler.curriculum",
+    "num_arms": 0,
+    "num_unseen": 4,
+    "rationale": "No failure-pattern arm exists yet; draw unseen training cases.",
+    "requested_action": null,
+    "schema_version": "autosaddler-curriculum/v1"
+   },
+   "sequence": 12
+  },
+  {
+   "event_type": "BatchSampled",
+   "operation_id": "as-decide-arm-failure:iteration:0:batch",
+   "payload": {
+    "case_ids": [
+     "train-c",
+     "train-d"
+    ],
+    "iteration": 0,
+    "provenance": {
+     "action": "unseen_draw",
+     "arms": [],
+     "batch_size": 2,
+     "chosen_arm": null,
+     "draw_epoch": 0,
+     "ema_eta": 0.9,
+     "iteration": 0,
+     "min_prob": 0.0,
+     "n_probes": 0,
+     "num_arms": 0,
+     "num_unseen_before": 4,
+     "policy": "activesaddler",
+     "score_formula": "phi(p) = mean(severity, fixability, breadth, 1 - side_effect); P(pull p) = softmax(phi / tau) floored at min_prob",
+     "seed": 0,
+     "softmax_temperature": 0.15,
+     "unseen_case_ids": [
+      "train-c",
+      "train-d",
+      "train-b",
+      "train-a"
+     ]
+    }
+   },
+   "sequence": 13
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "as-decide-arm-failure:iteration:0:train-before",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_ids": [
+     "train-c",
+     "train-d"
+    ],
+    "iteration": 0,
+    "purpose": "train_before",
+    "split": "train"
+   },
+   "sequence": 14
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:75c0ed22ca68756e12770811e5502c647abca964e62e4cbde53e36638873b96d",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-c",
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:0:train-before",
+    "repetition": 0
+   },
+   "sequence": 15
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:75c0ed22ca68756e12770811e5502c647abca964e62e4cbde53e36638873b96d",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-c",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:0:train-before",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "train-c",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "task_failure",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:43e7a8a68417ae7e243a6b13a9741f12a94b865689bbaf964a6eccb51d7d4855",
+     "output": null,
+     "repetition": 0,
+     "score": 0.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 16
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:bbe2a07afe87bf407c5aaacd7521c956c656c2bc8c9b4071b165ab84853f1263",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-d",
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:0:train-before",
+    "repetition": 0
+   },
+   "sequence": 17
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:bbe2a07afe87bf407c5aaacd7521c956c656c2bc8c9b4071b165ab84853f1263",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-d",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:0:train-before",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "train-d",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "task_failure",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:78b3243d933a10c1a512ab2b35f56a3d11dcc617bcaabb3abd3d916e7b89d709",
+     "output": null,
+     "repetition": 0,
+     "score": 0.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 18
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:0:train-before",
+   "payload": {
+    "artifact": {
+     "bytes": 1457,
+     "kind": "evaluation",
+     "sha256": "sha256:5cde4f8f8a4d38daeca1158e3d76c486c27967e5f43b6a4a7b60a1ddb7c7dbc7",
+     "uri": "evaluations/4fdafc82984345796e9fa0766e1719a346abbd143d990514956af864fcc5c639/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "evaluations/4fdafc82984345796e9fa0766e1719a346abbd143d990514956af864fcc5c639"
+     },
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "evaluation_id": "sha256:4fdafc82984345796e9fa0766e1719a346abbd143d990514956af864fcc5c639",
+     "iteration": 0,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "train-c",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "task_failure",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:43e7a8a68417ae7e243a6b13a9741f12a94b865689bbaf964a6eccb51d7d4855",
+       "output": null,
+       "repetition": 0,
+       "score": 0.0,
+       "split": "train",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "train-d",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "task_failure",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:78b3243d933a10c1a512ab2b35f56a3d11dcc617bcaabb3abd3d916e7b89d709",
+       "output": null,
+       "repetition": 0,
+       "score": 0.0,
+       "split": "train",
+       "trace": null
+      }
+     ],
+     "purpose": "train_before",
+     "requested_case_ids": [
+      "train-c",
+      "train-d"
+     ],
+     "split": "train"
+    }
+   },
+   "sequence": 19
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:0:train-before:budget",
+   "payload": {
+    "attempted_rollouts": 2,
+    "logical_operation_id": "as-decide-arm-failure:iteration:0:train-before",
+    "source": "evaluation",
+    "valid_rollouts": 2
+   },
+   "sequence": 20
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "as-decide-arm-failure:iteration:0:diagnose-patch:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:iteration:0:diagnose-patch",
+    "request": {
+     "bytes": 1846,
+     "kind": "session-request",
+     "sha256": "sha256:6ffdad5be10fca893705e085418604bb9880c3f3c1ff6dadbd3002ccf929ab35",
+     "uri": "sessions/05e771bf1b5b925d37c378f9bb64e6308396bfdbaded96d0968cb92658f60c4b/request.json"
+    },
+    "session_id": "sha256:05e771bf1b5b925d37c378f9bb64e6308396bfdbaded96d0968cb92658f60c4b",
+    "stage": "proposal.patch"
+   },
+   "sequence": 21
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "as-decide-arm-failure:iteration:0:diagnose-patch:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "as-decide-arm-failure:iteration:0:diagnose-patch:attempt:1",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:iteration:0:diagnose-patch",
+    "provider": "FailingKindsProvider",
+    "session_id": "sha256:05e771bf1b5b925d37c378f9bb64e6308396bfdbaded96d0968cb92658f60c4b",
+    "session_kind": "diagnose_patch",
+    "stage": "proposal.patch",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 5,
+     "model": "fake-deterministic-v1",
+     "output_tokens": 3,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "success",
+     "total_tokens": 8,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 5,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 22
+  },
+  {
+   "event_type": "SessionCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:0:diagnose-patch:attempt:1",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:iteration:0:diagnose-patch",
+    "result": {
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 5,
+      "output_tokens": 3,
+      "rollouts": 0,
+      "sessions": 1
+     },
+     "error": null,
+     "raw_response": "{\"diagnosis\":\"The baseline instruction is intentionally incomplete.\",\"schema_version\":\"autosaddler-diagnosis-patch/v1\",\"updates\":{\"instruction\":\"improved\"}}",
+     "status": "completed",
+     "structured_output": {
+      "diagnosis": "The baseline instruction is intentionally incomplete.",
+      "schema_version": "autosaddler-diagnosis-patch/v1",
+      "updates": {
+       "instruction": "improved"
+      }
+     },
+     "tool_calls": [],
+     "usage": [
+      {
+       "agent_id": null,
+       "agent_scope": "unknown",
+       "cached_input_tokens": 0,
+       "configured_settings": {},
+       "duration_seconds": null,
+       "error_type": null,
+       "input_token_semantics": "unknown",
+       "input_tokens": 5,
+       "model": "fake-deterministic-v1",
+       "output_tokens": 3,
+       "provider_ai_credits": null,
+       "provider_correlation_id": null,
+       "provider_cost": null,
+       "provider_cost_unit": null,
+       "provider_metadata": {},
+       "provider_nano_aiu": null,
+       "provider_reported_input_tokens": null,
+       "provider_reported_total_tokens": null,
+       "reasoning_tokens": 0,
+       "reported_settings": {},
+       "role": "optimizer",
+       "status": "success",
+       "total_tokens": 8,
+       "total_tokens_is_inferred": false,
+       "uncached_input_tokens": 5,
+       "usage_incomplete": false
+      }
+     ]
+    },
+    "result_artifact": {
+     "bytes": 1185,
+     "kind": "session-result",
+     "sha256": "sha256:dc6c486e01984b5d1dd4a1d36943ce50cd9e8cbbaae300ca73ac323ebf357e23",
+     "uri": "sessions/05e771bf1b5b925d37c378f9bb64e6308396bfdbaded96d0968cb92658f60c4b/result.json"
+    },
+    "session_id": "sha256:05e771bf1b5b925d37c378f9bb64e6308396bfdbaded96d0968cb92658f60c4b",
+    "stage": "proposal.patch"
+   },
+   "sequence": 23
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:0:diagnose-patch:budget",
+   "payload": {
+    "delta": {
+     "currency_amount": null,
+     "input_tokens": 5,
+     "output_tokens": 3,
+     "rollouts": 0,
+     "sessions": 1
+    },
+    "logical_operation_id": "as-decide-arm-failure:iteration:0:diagnose-patch",
+    "source": "session"
+   },
+   "sequence": 24
+  },
+  {
+   "event_type": "CandidateFinalized",
+   "operation_id": "as-decide-arm-failure:iteration:0:candidate",
+   "payload": {
+    "candidate": {
+     "artifact": {
+      "bytes": 27,
+      "kind": "component-map",
+      "sha256": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+      "uri": "candidates/5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3/candidate.json"
+     },
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "change": {
+      "added": 1,
+      "changed_units": [
+       "instruction"
+      ],
+      "diff": null,
+      "labels": [],
+      "removed": 1
+     },
+     "parent_ids": [
+      "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+     ],
+     "space": "component-map"
+    },
+    "iteration": 0
+   },
+   "sequence": 25
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "as-decide-arm-failure:iteration:0:train-after",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_ids": [
+     "train-c",
+     "train-d"
+    ],
+    "iteration": 0,
+    "purpose": "train_after",
+    "split": "train"
+   },
+   "sequence": 26
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:2c7e9685089ee1368336d8f10bc5f84578659120328ef209a2cf64652cd6ef75",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-c",
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:0:train-after",
+    "repetition": 0
+   },
+   "sequence": 27
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:2c7e9685089ee1368336d8f10bc5f84578659120328ef209a2cf64652cd6ef75",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-c",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:0:train-after",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "train-c",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:6767cce2b4ae872246f61841d9e7a9d25355a7879dcb95328b94c1e6bcc2764e",
+     "output": null,
+     "repetition": 0,
+     "score": 1.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 28
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:de143862dc2358e77a90e8d05cb61cd0ecfa3a2e8662d94284bae5865711b406",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-d",
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:0:train-after",
+    "repetition": 0
+   },
+   "sequence": 29
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:de143862dc2358e77a90e8d05cb61cd0ecfa3a2e8662d94284bae5865711b406",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-d",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:0:train-after",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "train-d",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:3e61f9207ec59547c827aa9406d58cf067fb64574e22f999642e5594662b0b73",
+     "output": null,
+     "repetition": 0,
+     "score": 1.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 30
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:0:train-after",
+   "payload": {
+    "artifact": {
+     "bytes": 1446,
+     "kind": "evaluation",
+     "sha256": "sha256:8e3c7d89784a9e2936a4946b508c0426e4c2da5996ea019946a39c01ac5e79bd",
+     "uri": "evaluations/1bafde489e410df207c3c7de28578da2c4c8db63a12c86c8dc3521b5dda7bf53/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "evaluations/1bafde489e410df207c3c7de28578da2c4c8db63a12c86c8dc3521b5dda7bf53"
+     },
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "evaluation_id": "sha256:1bafde489e410df207c3c7de28578da2c4c8db63a12c86c8dc3521b5dda7bf53",
+     "iteration": 0,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "train-c",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:6767cce2b4ae872246f61841d9e7a9d25355a7879dcb95328b94c1e6bcc2764e",
+       "output": null,
+       "repetition": 0,
+       "score": 1.0,
+       "split": "train",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "train-d",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:3e61f9207ec59547c827aa9406d58cf067fb64574e22f999642e5594662b0b73",
+       "output": null,
+       "repetition": 0,
+       "score": 1.0,
+       "split": "train",
+       "trace": null
+      }
+     ],
+     "purpose": "train_after",
+     "requested_case_ids": [
+      "train-c",
+      "train-d"
+     ],
+     "split": "train"
+    }
+   },
+   "sequence": 31
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:0:train-after:budget",
+   "payload": {
+    "attempted_rollouts": 2,
+    "logical_operation_id": "as-decide-arm-failure:iteration:0:train-after",
+    "source": "evaluation",
+    "valid_rollouts": 2
+   },
+   "sequence": 32
+  },
+  {
+   "event_type": "AcceptanceDecided",
+   "operation_id": "as-decide-arm-failure:iteration:0:acceptance",
+   "payload": {
+    "child_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 0,
+    "parent_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "parent_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    ],
+    "verdict": {
+     "accepted": true,
+     "after_score": 1.0,
+     "before_score": 0.0,
+     "compared_case_ids": [
+      "train-c",
+      "train-d"
+     ],
+     "reason": "strict matched-valid improvement"
+    }
+   },
+   "sequence": 33
+  },
+  {
+   "event_type": "DevelopmentGateDecided",
+   "operation_id": "as-decide-arm-failure:iteration:0:development-gate",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "evaluate": true,
+    "iteration": 0,
+    "reason": "candidate accepted on training"
+   },
+   "sequence": 34
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "as-decide-arm-failure:iteration:0:development",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_ids": [
+     "dev-a"
+    ],
+    "iteration": 0,
+    "purpose": "development",
+    "split": "development"
+   },
+   "sequence": 35
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:b2d85daf4253bd193b1f04c4ea51670abbe96c20f378f7d8f2761d7003125370",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:0:development",
+    "repetition": 0
+   },
+   "sequence": 36
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:b2d85daf4253bd193b1f04c4ea51670abbe96c20f378f7d8f2761d7003125370",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-a",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:0:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "dev-a",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:44d4f18059774cb83f12dc69b49baf5a9ab324cb82f66f867cf72be1886f0354",
+     "output": null,
+     "repetition": 0,
+     "score": 1.0,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 37
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:0:development",
+   "payload": {
+    "artifact": {
+     "bytes": 951,
+     "kind": "evaluation",
+     "sha256": "sha256:fa90fff1ef2e7fd59f0f4859e1e6f869ed04f31dcf5749d4839f8ea6297ba7a5",
+     "uri": "quarantine/dev/9d3d117ee27ab2a775aada53eec8b6bae0caed7c45f703f3a6754e865d497ea5/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "quarantine/dev/9d3d117ee27ab2a775aada53eec8b6bae0caed7c45f703f3a6754e865d497ea5"
+     },
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "evaluation_id": "sha256:9d3d117ee27ab2a775aada53eec8b6bae0caed7c45f703f3a6754e865d497ea5",
+     "iteration": 0,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "dev-a",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:44d4f18059774cb83f12dc69b49baf5a9ab324cb82f66f867cf72be1886f0354",
+       "output": null,
+       "repetition": 0,
+       "score": 1.0,
+       "split": "development",
+       "trace": null
+      }
+     ],
+     "purpose": "development",
+     "requested_case_ids": [
+      "dev-a"
+     ],
+     "split": "development"
+    }
+   },
+   "sequence": 38
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:0:development:budget",
+   "payload": {
+    "attempted_rollouts": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:0:development",
+    "source": "evaluation",
+    "valid_rollouts": 1
+   },
+   "sequence": 39
+  },
+  {
+   "event_type": "EvolutionRecorded",
+   "operation_id": "as-decide-arm-failure:iteration:0:evolution",
+   "payload": {
+    "accepted": true,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "development_aggregate": 1.0,
+    "iteration": 0,
+    "parent_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    ],
+    "train_after_evaluation_id": "sha256:1bafde489e410df207c3c7de28578da2c4c8db63a12c86c8dc3521b5dda7bf53",
+    "train_before_evaluation_id": "sha256:4fdafc82984345796e9fa0766e1719a346abbd143d990514956af864fcc5c639"
+   },
+   "sequence": 40
+  },
+  {
+   "event_type": "DeferredWorkScheduled",
+   "operation_id": "as-decide-arm-failure:iteration:0:deferred-reflect",
+   "payload": {
+    "acceptance_reason": "strict matched-valid improvement",
+    "accepted_by_minibatch_gate": true,
+    "candidate_development_aggregate": 1.0,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "changed_components": [
+     "instruction"
+    ],
+    "component_sources": {},
+    "diagnosis": "The baseline instruction is intentionally incomplete.",
+    "obligation_id": "sha256:e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02",
+    "owning_iteration": 0,
+    "parent_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "parent_development_aggregate": 0.0,
+    "patch_phase": "diagnosis-patch",
+    "selection_parent_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    ],
+    "selection_rationale": "Use the only accepted candidate.",
+    "session_kind": "reflect",
+    "task_selection_feedback": {
+     "case_ids": [
+      "train-c",
+      "train-d"
+     ],
+     "child_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "diagnosis": "The baseline instruction is intentionally incomplete.",
+     "iteration": 0,
+     "outcome": "accepted",
+     "patch_intent": {
+      "diagnosis": "The baseline instruction is intentionally incomplete.",
+      "updates": {
+       "instruction": "improved"
+      }
+     },
+     "train_after_case_scores": {
+      "train-c": 1.0,
+      "train-d": 1.0
+     },
+     "train_after_evaluation_id": "sha256:1bafde489e410df207c3c7de28578da2c4c8db63a12c86c8dc3521b5dda7bf53",
+     "train_after_evidence": {
+      "bytes": 306,
+      "kind": "training-evidence",
+      "sha256": "sha256:6a3ad01a08f31b610c5876e3e1cfbcc6930721d8ee60680f7d23e73efba641af",
+      "uri": "evidence/35d11a57c91f9428f2c61dd9091443151abcf277af08208119e384b93e0b4b2b/evidence.json"
+     },
+     "train_before_case_scores": {
+      "train-c": 0.0,
+      "train-d": 0.0
+     },
+     "train_before_evaluation_id": "sha256:4fdafc82984345796e9fa0766e1719a346abbd143d990514956af864fcc5c639",
+     "train_before_evidence": {
+      "bytes": 316,
+      "kind": "training-evidence",
+      "sha256": "sha256:88cc420c4e9f147010fe47dfdbc34a37b265187a57c611d4f7e7366e2c717509",
+      "uri": "evidence/638d60c5d40b4ef17335a63169f58cdb0bfc7b5acd8a611eb1a8cb5aef6e787f/evidence.json"
+     },
+     "working_parent_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    },
+    "train_after_aggregate": 1.0,
+    "train_after_case_scores": {
+     "train-c": 1.0,
+     "train-d": 1.0
+    },
+    "train_before_aggregate": 0.0,
+    "train_before_case_scores": {
+     "train-c": 0.0,
+     "train-d": 0.0
+    },
+    "train_case_ids": [
+     "train-c",
+     "train-d"
+    ],
+    "updates": {
+     "instruction": "improved"
+    },
+    "working_parent_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+   },
+   "sequence": 41
+  },
+  {
+   "event_type": "IterationCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:0",
+   "payload": {
+    "accepted": true,
+    "evaluated_candidate_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+    ],
+    "iteration": 0,
+    "outcome": "accepted",
+    "resulting_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "schema_version": "autosaddler-iteration-completion/v1"
+   },
+   "sequence": 42
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect",
+    "request": {
+     "bytes": 2338,
+     "kind": "session-request",
+     "sha256": "sha256:99b62e9c17e5307289aaf8ad6f9036da77047acd663beeebcdf554d30440dd2d",
+     "uri": "sessions/a8aac3d15b64862aec6f0ff217085b9e20f2fd17d5a73521b08af7a05d83b1d8/request.json"
+    },
+    "session_id": "sha256:a8aac3d15b64862aec6f0ff217085b9e20f2fd17d5a73521b08af7a05d83b1d8",
+    "stage": "proposal.reflection"
+   },
+   "sequence": 43
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:attempt:1",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect",
+    "provider": "FailingKindsProvider",
+    "session_id": "sha256:a8aac3d15b64862aec6f0ff217085b9e20f2fd17d5a73521b08af7a05d83b1d8",
+    "session_kind": "reflect",
+    "stage": "proposal.reflection",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 5,
+     "model": "fake-deterministic-v1",
+     "output_tokens": 3,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "success",
+     "total_tokens": 8,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 5,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 44
+  },
+  {
+   "event_type": "SessionCompleted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:attempt:1",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect",
+    "result": {
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 5,
+      "output_tokens": 3,
+      "rollouts": 0,
+      "sessions": 1
+     },
+     "error": null,
+     "raw_response": "{\"lessons\":[{\"evidence_case_ids\":[\"train-c\",\"train-d\"],\"scope\":\"component\",\"statement\":\"Precise instructions improved every matched training case.\"}],\"schema_version\":\"autosaddler-reflection/v1\"}",
+     "status": "completed",
+     "structured_output": {
+      "lessons": [
+       {
+        "evidence_case_ids": [
+         "train-c",
+         "train-d"
+        ],
+        "scope": "component",
+        "statement": "Precise instructions improved every matched training case."
+       }
+      ],
+      "schema_version": "autosaddler-reflection/v1"
+     },
+     "tool_calls": [],
+     "usage": [
+      {
+       "agent_id": null,
+       "agent_scope": "unknown",
+       "cached_input_tokens": 0,
+       "configured_settings": {},
+       "duration_seconds": null,
+       "error_type": null,
+       "input_token_semantics": "unknown",
+       "input_tokens": 5,
+       "model": "fake-deterministic-v1",
+       "output_tokens": 3,
+       "provider_ai_credits": null,
+       "provider_correlation_id": null,
+       "provider_cost": null,
+       "provider_cost_unit": null,
+       "provider_metadata": {},
+       "provider_nano_aiu": null,
+       "provider_reported_input_tokens": null,
+       "provider_reported_total_tokens": null,
+       "reasoning_tokens": 0,
+       "reported_settings": {},
+       "role": "optimizer",
+       "status": "success",
+       "total_tokens": 8,
+       "total_tokens_is_inferred": false,
+       "uncached_input_tokens": 5,
+       "usage_incomplete": false
+      }
+     ]
+    },
+    "result_artifact": {
+     "bytes": 1269,
+     "kind": "session-result",
+     "sha256": "sha256:eaf0001ffea96966c5158645c8b56949fa0b9256fe967379d7b9ac9f0ad62c20",
+     "uri": "sessions/a8aac3d15b64862aec6f0ff217085b9e20f2fd17d5a73521b08af7a05d83b1d8/result.json"
+    },
+    "session_id": "sha256:a8aac3d15b64862aec6f0ff217085b9e20f2fd17d5a73521b08af7a05d83b1d8",
+    "stage": "proposal.reflection"
+   },
+   "sequence": 45
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:budget",
+   "payload": {
+    "delta": {
+     "currency_amount": null,
+     "input_tokens": 5,
+     "output_tokens": 3,
+     "rollouts": 0,
+     "sessions": 1
+    },
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect",
+    "source": "session"
+   },
+   "sequence": 46
+  },
+  {
+   "event_type": "ExtensionStateChanged",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:lessons",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "lessons": [
+     {
+      "evidence_case_ids": [
+       "train-c",
+       "train-d"
+      ],
+      "scope": "component",
+      "statement": "Precise instructions improved every matched training case."
+     }
+    ],
+    "namespace": "autosaddler.lessons",
+    "owning_iteration": 0,
+    "schema_version": "autosaddler-lessons/v1"
+   },
+   "sequence": 47
+  },
+  {
+   "event_type": "DeferredWorkScheduled",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:schedule:extract_patterns",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "obligation_id": "sha256:b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e",
+    "owning_iteration": 0,
+    "session_kind": "extract_patterns",
+    "stage": "proposal.pattern_extraction",
+    "task_selection": {
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "diagnosis": "The baseline instruction is intentionally incomplete.",
+     "iteration": 0,
+     "lessons": [
+      {
+       "evidence_case_ids": [
+        "train-c",
+        "train-d"
+       ],
+       "scope": "component",
+       "statement": "Precise instructions improved every matched training case."
+      }
+     ],
+     "patch_intent": {
+      "diagnosis": "The baseline instruction is intentionally incomplete.",
+      "updates": {
+       "instruction": "improved"
+      }
+     },
+     "post_patch_failures": [],
+     "pre_patch_failures": [
+      {
+       "case_id": "train-c",
+       "status": "fixed",
+       "train_after_score": 1.0,
+       "train_before_score": 0.0
+      },
+      {
+       "case_id": "train-d",
+       "status": "fixed",
+       "train_after_score": 1.0,
+       "train_before_score": 0.0
+      }
+     ],
+     "train_after_case_scores": {
+      "train-c": 1.0,
+      "train-d": 1.0
+     },
+     "train_after_evaluation_id": "sha256:1bafde489e410df207c3c7de28578da2c4c8db63a12c86c8dc3521b5dda7bf53",
+     "train_after_evidence": {
+      "bytes": 306,
+      "kind": "training-evidence",
+      "sha256": "sha256:6a3ad01a08f31b610c5876e3e1cfbcc6930721d8ee60680f7d23e73efba641af",
+      "uri": "evidence/35d11a57c91f9428f2c61dd9091443151abcf277af08208119e384b93e0b4b2b/evidence.json"
+     },
+     "train_before_case_scores": {
+      "train-c": 0.0,
+      "train-d": 0.0
+     },
+     "train_before_evaluation_id": "sha256:4fdafc82984345796e9fa0766e1719a346abbd143d990514956af864fcc5c639",
+     "train_before_evidence": {
+      "bytes": 316,
+      "kind": "training-evidence",
+      "sha256": "sha256:88cc420c4e9f147010fe47dfdbc34a37b265187a57c611d4f7e7366e2c717509",
+      "uri": "evidence/638d60c5d40b4ef17335a63169f58cdb0bfc7b5acd8a611eb1a8cb5aef6e787f/evidence.json"
+     },
+     "train_case_ids": [
+      "train-c",
+      "train-d"
+     ],
+     "working_parent_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    }
+   },
+   "sequence": 48
+  },
+  {
+   "event_type": "DeferredWorkCompleted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:complete",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "obligation_id": "sha256:e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02"
+   },
+   "sequence": 49
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:extract_patterns:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:extract_patterns",
+    "request": {
+     "bytes": 4200,
+     "kind": "session-request",
+     "sha256": "sha256:b365434ebe1058ace394c3932a056e5512baf2f61095b6bf2b28e18957f13c71",
+     "uri": "sessions/6e18657a80eaa288debd1233820e0f02002675b33339067f3f5cc69f8437b685/request.json"
+    },
+    "session_id": "sha256:6e18657a80eaa288debd1233820e0f02002675b33339067f3f5cc69f8437b685",
+    "stage": "proposal.pattern_extraction"
+   },
+   "sequence": 50
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:extract_patterns:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:extract_patterns:attempt:1",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:extract_patterns",
+    "provider": "FailingKindsProvider",
+    "session_id": "sha256:6e18657a80eaa288debd1233820e0f02002675b33339067f3f5cc69f8437b685",
+    "session_kind": "extract_patterns",
+    "stage": "proposal.pattern_extraction",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 5,
+     "model": "fake-deterministic-v1",
+     "output_tokens": 3,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "success",
+     "total_tokens": 8,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 5,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 51
+  },
+  {
+   "event_type": "SessionCompleted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:extract_patterns:attempt:1",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 0,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:extract_patterns",
+    "result": {
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 5,
+      "output_tokens": 3,
+      "rollouts": 0,
+      "sessions": 1
+     },
+     "error": null,
+     "raw_response": "{\"new_patterns\":[{\"key\":\"incomplete-instruction\",\"label\":\"Incomplete instruction\"}],\"schema_version\":\"autosaddler-fake-pattern-extraction/v1\",\"tags\":[{\"case_id\":\"train-c\",\"pattern_refs\":[\"incomplete-instruction\"],\"root_cause\":\"The instruction omits the required behavior.\",\"source\":\"pre_patch\"},{\"case_id\":\"train-d\",\"pattern_refs\":[\"incomplete-instruction\"],\"root_cause\":\"The instruction omits the required behavior.\",\"source\":\"pre_patch\"}]}",
+     "status": "completed",
+     "structured_output": {
+      "new_patterns": [
+       {
+        "key": "incomplete-instruction",
+        "label": "Incomplete instruction"
+       }
+      ],
+      "schema_version": "autosaddler-fake-pattern-extraction/v1",
+      "tags": [
+       {
+        "case_id": "train-c",
+        "pattern_refs": [
+         "incomplete-instruction"
+        ],
+        "root_cause": "The instruction omits the required behavior.",
+        "source": "pre_patch"
+       },
+       {
+        "case_id": "train-d",
+        "pattern_refs": [
+         "incomplete-instruction"
+        ],
+        "root_cause": "The instruction omits the required behavior.",
+        "source": "pre_patch"
+       }
+      ]
+     },
+     "tool_calls": [],
+     "usage": [
+      {
+       "agent_id": null,
+       "agent_scope": "unknown",
+       "cached_input_tokens": 0,
+       "configured_settings": {},
+       "duration_seconds": null,
+       "error_type": null,
+       "input_token_semantics": "unknown",
+       "input_tokens": 5,
+       "model": "fake-deterministic-v1",
+       "output_tokens": 3,
+       "provider_ai_credits": null,
+       "provider_correlation_id": null,
+       "provider_cost": null,
+       "provider_cost_unit": null,
+       "provider_metadata": {},
+       "provider_nano_aiu": null,
+       "provider_reported_input_tokens": null,
+       "provider_reported_total_tokens": null,
+       "reasoning_tokens": 0,
+       "reported_settings": {},
+       "role": "optimizer",
+       "status": "success",
+       "total_tokens": 8,
+       "total_tokens_is_inferred": false,
+       "uncached_input_tokens": 5,
+       "usage_incomplete": false
+      }
+     ]
+    },
+    "result_artifact": {
+     "bytes": 1789,
+     "kind": "session-result",
+     "sha256": "sha256:84ebab80ebc29759aabe79dbb7a470fed7469c59efb116d2d149cf342ccc0376",
+     "uri": "sessions/6e18657a80eaa288debd1233820e0f02002675b33339067f3f5cc69f8437b685/result.json"
+    },
+    "session_id": "sha256:6e18657a80eaa288debd1233820e0f02002675b33339067f3f5cc69f8437b685",
+    "stage": "proposal.pattern_extraction"
+   },
+   "sequence": 52
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:extract_patterns:budget",
+   "payload": {
+    "delta": {
+     "currency_amount": null,
+     "input_tokens": 5,
+     "output_tokens": 3,
+     "rollouts": 0,
+     "sessions": 1
+    },
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:extract_patterns",
+    "source": "session"
+   },
+   "sequence": 53
+  },
+  {
+   "event_type": "ExtensionStateChanged",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:state:0",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "change": "patterns_extracted",
+    "iteration": 0,
+    "namespace": "autosaddler.curriculum",
+    "new_patterns": [
+     {
+      "key": "incomplete-instruction",
+      "label": "Incomplete instruction",
+      "pattern_id": "pattern-9ed46494556b"
+     }
+    ],
+    "schema_version": "autosaddler-curriculum/v1",
+    "tags": [
+     {
+      "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+      "case_id": "train-c",
+      "evaluation_id": "sha256:4fdafc82984345796e9fa0766e1719a346abbd143d990514956af864fcc5c639",
+      "pattern_id": "pattern-9ed46494556b",
+      "root_cause": "The instruction omits the required behavior.",
+      "source": "pre_patch"
+     },
+     {
+      "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+      "case_id": "train-d",
+      "evaluation_id": "sha256:4fdafc82984345796e9fa0766e1719a346abbd143d990514956af864fcc5c639",
+      "pattern_id": "pattern-9ed46494556b",
+      "root_cause": "The instruction omits the required behavior.",
+      "source": "pre_patch"
+     }
+    ]
+   },
+   "sequence": 54
+  },
+  {
+   "event_type": "ExtensionStateChanged",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:state:1",
+   "payload": {
+    "change": "observations_recorded",
+    "iteration": 0,
+    "namespace": "autosaddler.curriculum",
+    "observations": [
+     {
+      "active": 0.0,
+      "evaluated_case_ids": [
+       "train-c",
+       "train-d"
+      ],
+      "pattern_id": "pattern-9ed46494556b",
+      "tagged_case_ids": []
+     }
+    ],
+    "schema_version": "autosaddler-curriculum/v1"
+   },
+   "sequence": 55
+  },
+  {
+   "event_type": "DeferredWorkCompleted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:complete",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "obligation_id": "sha256:b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e"
+   },
+   "sequence": 56
+  },
+  {
+   "event_type": "IterationStarted",
+   "operation_id": "as-decide-arm-failure:iteration:1",
+   "payload": {
+    "iteration": 1
+   },
+   "sequence": 57
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "as-decide-arm-failure:iteration:1:evolve:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:evolve",
+    "request": {
+     "bytes": 1791,
+     "kind": "session-request",
+     "sha256": "sha256:d5f732b28324b11fdcd629d30879744d566b350d427681742e8e47cc5c0fb7e7",
+     "uri": "sessions/9eee65c693a0d401b926e748d64bdef07ba67cb918d430814835777646e25262/request.json"
+    },
+    "session_id": "sha256:9eee65c693a0d401b926e748d64bdef07ba67cb918d430814835777646e25262",
+    "stage": "proposal.selection"
+   },
+   "sequence": 58
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "as-decide-arm-failure:iteration:1:evolve:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "as-decide-arm-failure:iteration:1:evolve:attempt:1",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:evolve",
+    "provider": "FailingKindsProvider",
+    "session_id": "sha256:9eee65c693a0d401b926e748d64bdef07ba67cb918d430814835777646e25262",
+    "session_kind": "evolve",
+    "stage": "proposal.selection",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 5,
+     "model": "fake-deterministic-v1",
+     "output_tokens": 3,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "success",
+     "total_tokens": 8,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 5,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 59
+  },
+  {
+   "event_type": "SessionCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:1:evolve:attempt:1",
+   "payload": {
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:evolve",
+    "result": {
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 5,
+      "output_tokens": 3,
+      "rollouts": 0,
+      "sessions": 1
+     },
+     "error": null,
+     "raw_response": "{\"component_sources\":{},\"parent_ids\":[\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\"],\"rationale\":\"Use the only accepted candidate.\",\"schema_version\":\"autosaddler-evolution/v1\"}",
+     "status": "completed",
+     "structured_output": {
+      "component_sources": {},
+      "parent_ids": [
+       "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+      ],
+      "rationale": "Use the only accepted candidate.",
+      "schema_version": "autosaddler-evolution/v1"
+     },
+     "tool_calls": [],
+     "usage": [
+      {
+       "agent_id": null,
+       "agent_scope": "unknown",
+       "cached_input_tokens": 0,
+       "configured_settings": {},
+       "duration_seconds": null,
+       "error_type": null,
+       "input_token_semantics": "unknown",
+       "input_tokens": 5,
+       "model": "fake-deterministic-v1",
+       "output_tokens": 3,
+       "provider_ai_credits": null,
+       "provider_correlation_id": null,
+       "provider_cost": null,
+       "provider_cost_unit": null,
+       "provider_metadata": {},
+       "provider_nano_aiu": null,
+       "provider_reported_input_tokens": null,
+       "provider_reported_total_tokens": null,
+       "reasoning_tokens": 0,
+       "reported_settings": {},
+       "role": "optimizer",
+       "status": "success",
+       "total_tokens": 8,
+       "total_tokens_is_inferred": false,
+       "uncached_input_tokens": 5,
+       "usage_incomplete": false
+      }
+     ]
+    },
+    "result_artifact": {
+     "bytes": 1281,
+     "kind": "session-result",
+     "sha256": "sha256:d0ef7f4f76aff3286aa1e47a087e379a004eac61af83292f5ceabda9cac69d23",
+     "uri": "sessions/9eee65c693a0d401b926e748d64bdef07ba67cb918d430814835777646e25262/result.json"
+    },
+    "session_id": "sha256:9eee65c693a0d401b926e748d64bdef07ba67cb918d430814835777646e25262",
+    "stage": "proposal.selection"
+   },
+   "sequence": 60
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:1:evolve:budget",
+   "payload": {
+    "delta": {
+     "currency_amount": null,
+     "input_tokens": 5,
+     "output_tokens": 3,
+     "rollouts": 0,
+     "sessions": 1
+    },
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:evolve",
+    "source": "session"
+   },
+   "sequence": 61
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "as-decide-arm-failure:iteration:1:decide-arm:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:decide-arm",
+    "request": {
+     "bytes": 1963,
+     "kind": "session-request",
+     "sha256": "sha256:a5894a1b5286ec4e24ebc73b679eed6228afb91e5c157807813389e20c31af64",
+     "uri": "sessions/ffc86eea3598b027d2495c6c6ca2fde774586410d11c0eddf8646361a24244f0/request.json"
+    },
+    "session_id": "sha256:ffc86eea3598b027d2495c6c6ca2fde774586410d11c0eddf8646361a24244f0",
+    "stage": "proposal.arm_decision"
+   },
+   "sequence": 62
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "as-decide-arm-failure:iteration:1:decide-arm:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "as-decide-arm-failure:iteration:1:decide-arm:attempt:1",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:decide-arm",
+    "provider": "FailingKindsProvider",
+    "session_id": "sha256:ffc86eea3598b027d2495c6c6ca2fde774586410d11c0eddf8646361a24244f0",
+    "session_kind": "decide_arm",
+    "stage": "proposal.arm_decision",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": "SessionResultError",
+     "input_token_semantics": "unknown",
+     "input_tokens": 0,
+     "model": null,
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "failed",
+     "total_tokens": 0,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 0,
+     "usage_incomplete": true
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 63
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:1:decide-arm:attempt:1:budget",
+   "payload": {
+    "delta": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 0,
+     "sessions": 1
+    },
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:decide-arm:attempt:1",
+    "source": "session"
+   },
+   "sequence": 64
+  },
+  {
+   "event_type": "SessionFailed",
+   "operation_id": "as-decide-arm-failure:iteration:1:decide-arm:attempt:1",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "error": "persistent decide_arm failure",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:decide-arm",
+    "result": {
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 0,
+      "sessions": 1
+     },
+     "error": "persistent decide_arm failure",
+     "raw_response": "",
+     "status": "failed",
+     "structured_output": null,
+     "tool_calls": [],
+     "usage": []
+    },
+    "result_artifact": {
+     "bytes": 242,
+     "kind": "session-result",
+     "sha256": "sha256:84254f5030a044c1c7f877c43455385f22e9cf84205b4c342a8d85a8b7944ede",
+     "uri": "sessions/ffc86eea3598b027d2495c6c6ca2fde774586410d11c0eddf8646361a24244f0/result.json"
+    },
+    "session_id": "sha256:ffc86eea3598b027d2495c6c6ca2fde774586410d11c0eddf8646361a24244f0",
+    "stage": "proposal.arm_decision",
+    "status": "failed",
+    "usage_incomplete": true
+   },
+   "sequence": 65
+  },
+  {
+   "event_type": "ExtensionStateChanged",
+   "operation_id": "as-decide-arm-failure:iteration:1:selection:decide-arm",
+   "payload": {
+    "action": "arm_pull",
+    "change": "arm_decision",
+    "draw_epoch": 0,
+    "fallback_reason": "Provider session failed after 1 attempts: persistent decide_arm failure",
+    "iteration": 1,
+    "namespace": "autosaddler.curriculum",
+    "num_arms": 1,
+    "num_unseen": 2,
+    "rationale": "Arm decision session failed; defaulting to an arm pull.",
+    "requested_action": "pull",
+    "schema_version": "autosaddler-curriculum/v1"
+   },
+   "sequence": 66
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "as-decide-arm-failure:iteration:1:score-arms:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:score-arms",
+    "request": {
+     "bytes": 2485,
+     "kind": "session-request",
+     "sha256": "sha256:fc44da03005f6f82a863e915715617479e0eebd2efae8796c1c7c37e3ff52de1",
+     "uri": "sessions/d9726e8788fb2eea8112f86deb42a325cefe750d2e53c582b8218b8d7176ba86/request.json"
+    },
+    "session_id": "sha256:d9726e8788fb2eea8112f86deb42a325cefe750d2e53c582b8218b8d7176ba86",
+    "stage": "proposal.arm_scoring"
+   },
+   "sequence": 67
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "as-decide-arm-failure:iteration:1:score-arms:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "as-decide-arm-failure:iteration:1:score-arms:attempt:1",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:score-arms",
+    "provider": "FailingKindsProvider",
+    "session_id": "sha256:d9726e8788fb2eea8112f86deb42a325cefe750d2e53c582b8218b8d7176ba86",
+    "session_kind": "score_arms",
+    "stage": "proposal.arm_scoring",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 5,
+     "model": "fake-deterministic-v1",
+     "output_tokens": 3,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "success",
+     "total_tokens": 8,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 5,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 68
+  },
+  {
+   "event_type": "SessionCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:1:score-arms:attempt:1",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:score-arms",
+    "result": {
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 5,
+      "output_tokens": 3,
+      "rollouts": 0,
+      "sessions": 1
+     },
+     "error": null,
+     "raw_response": "{\"schema_version\":\"autosaddler-fake-arm-scoring/v1\",\"scores\":[{\"breadth\":0.5,\"fixability\":1.0,\"pattern_id\":\"pattern-9ed46494556b\",\"rationale\":\"The deterministic baseline failure remains fixable.\",\"severity\":1.0,\"side_effect\":0.0}]}",
+     "status": "completed",
+     "structured_output": {
+      "schema_version": "autosaddler-fake-arm-scoring/v1",
+      "scores": [
+       {
+        "breadth": 0.5,
+        "fixability": 1.0,
+        "pattern_id": "pattern-9ed46494556b",
+        "rationale": "The deterministic baseline failure remains fixable.",
+        "severity": 1.0,
+        "side_effect": 0.0
+       }
+      ]
+     },
+     "tool_calls": [],
+     "usage": [
+      {
+       "agent_id": null,
+       "agent_scope": "unknown",
+       "cached_input_tokens": 0,
+       "configured_settings": {},
+       "duration_seconds": null,
+       "error_type": null,
+       "input_token_semantics": "unknown",
+       "input_tokens": 5,
+       "model": "fake-deterministic-v1",
+       "output_tokens": 3,
+       "provider_ai_credits": null,
+       "provider_correlation_id": null,
+       "provider_cost": null,
+       "provider_cost_unit": null,
+       "provider_metadata": {},
+       "provider_nano_aiu": null,
+       "provider_reported_input_tokens": null,
+       "provider_reported_total_tokens": null,
+       "reasoning_tokens": 0,
+       "reported_settings": {},
+       "role": "optimizer",
+       "status": "success",
+       "total_tokens": 8,
+       "total_tokens_is_inferred": false,
+       "uncached_input_tokens": 5,
+       "usage_incomplete": false
+      }
+     ]
+    },
+    "result_artifact": {
+     "bytes": 1343,
+     "kind": "session-result",
+     "sha256": "sha256:13e022c7962e860a625ab36204e50e3934f5cec68e57532915401499a8aa6412",
+     "uri": "sessions/d9726e8788fb2eea8112f86deb42a325cefe750d2e53c582b8218b8d7176ba86/result.json"
+    },
+    "session_id": "sha256:d9726e8788fb2eea8112f86deb42a325cefe750d2e53c582b8218b8d7176ba86",
+    "stage": "proposal.arm_scoring"
+   },
+   "sequence": 69
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:1:score-arms:budget",
+   "payload": {
+    "delta": {
+     "currency_amount": null,
+     "input_tokens": 5,
+     "output_tokens": 3,
+     "rollouts": 0,
+     "sessions": 1
+    },
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:score-arms",
+    "source": "session"
+   },
+   "sequence": 70
+  },
+  {
+   "event_type": "ExtensionStateChanged",
+   "operation_id": "as-decide-arm-failure:iteration:1:selection:score-arms",
+   "payload": {
+    "change": "arm_scores",
+    "iteration": 1,
+    "namespace": "autosaddler.curriculum",
+    "schema_version": "autosaddler-curriculum/v1",
+    "scores": [
+     {
+      "breadth": 0.5,
+      "fixability": 1.0,
+      "pattern_id": "pattern-9ed46494556b",
+      "rationale": "The deterministic baseline failure remains fixable.",
+      "severity": 1.0,
+      "side_effect": 0.0
+     }
+    ]
+   },
+   "sequence": 71
+  },
+  {
+   "event_type": "BatchSampled",
+   "operation_id": "as-decide-arm-failure:iteration:1:batch",
+   "payload": {
+    "case_ids": [
+     "train-c",
+     "train-d"
+    ],
+    "iteration": 1,
+    "provenance": {
+     "action": "arm_pull",
+     "arms": [
+      {
+       "breadth": 0.5,
+       "case_ids": [
+        "train-c",
+        "train-d"
+       ],
+       "ema": 0.09999999999999998,
+       "fixability": 1.0,
+       "label": "Incomplete instruction",
+       "num_cases": 2,
+       "num_observations": 1,
+       "pattern_id": "pattern-9ed46494556b",
+       "prob": 1.0,
+       "rationale": "The deterministic baseline failure remains fixable.",
+       "score": 0.875,
+       "selected": true,
+       "severity": 1.0,
+       "side_effect": 0.0
+      }
+     ],
+     "batch_size": 2,
+     "chosen_arm": "pattern-9ed46494556b",
+     "draw_epoch": 0,
+     "ema_eta": 0.9,
+     "iteration": 1,
+     "min_prob": 0.0,
+     "n_probes": 4,
+     "num_arms": 1,
+     "num_unseen_before": 2,
+     "policy": "activesaddler",
+     "score_formula": "phi(p) = mean(severity, fixability, breadth, 1 - side_effect); P(pull p) = softmax(phi / tau) floored at min_prob",
+     "seed": 0,
+     "softmax_temperature": 0.15,
+     "unseen_case_ids": [
+      "train-b",
+      "train-a"
+     ]
+    }
+   },
+   "sequence": 72
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "as-decide-arm-failure:iteration:1:train-before",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_ids": [
+     "train-c",
+     "train-d"
+    ],
+    "iteration": 1,
+    "purpose": "train_before",
+    "split": "train"
+   },
+   "sequence": 73
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:12e1d76dfccfb651535905bfa70b77a6f9a1859e8f98bf9bb07048bcb7f71b0b",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-c",
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:1:train-before",
+    "repetition": 0
+   },
+   "sequence": 74
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:12e1d76dfccfb651535905bfa70b77a6f9a1859e8f98bf9bb07048bcb7f71b0b",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-c",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:1:train-before",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "train-c",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "task_failure",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:43e7a8a68417ae7e243a6b13a9741f12a94b865689bbaf964a6eccb51d7d4855",
+     "output": null,
+     "repetition": 0,
+     "score": 0.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 75
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:810fc967c1d0c5690ce1cd1afbe13b0bda71658ec822aa09862808592b377933",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-d",
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:1:train-before",
+    "repetition": 0
+   },
+   "sequence": 76
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:810fc967c1d0c5690ce1cd1afbe13b0bda71658ec822aa09862808592b377933",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-d",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:1:train-before",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "train-d",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "task_failure",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:78b3243d933a10c1a512ab2b35f56a3d11dcc617bcaabb3abd3d916e7b89d709",
+     "output": null,
+     "repetition": 0,
+     "score": 0.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 77
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:1:train-before",
+   "payload": {
+    "artifact": {
+     "bytes": 1457,
+     "kind": "evaluation",
+     "sha256": "sha256:b88d69b5a0b077b623a7a2419bad4ba147caa013e4e6ec9cbaf2032c79bff7a1",
+     "uri": "evaluations/d44b67691239c3b9a48144d1ee35bc10dfd671d897b6464d1248527f4921fba4/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "evaluations/d44b67691239c3b9a48144d1ee35bc10dfd671d897b6464d1248527f4921fba4"
+     },
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "evaluation_id": "sha256:d44b67691239c3b9a48144d1ee35bc10dfd671d897b6464d1248527f4921fba4",
+     "iteration": 1,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "train-c",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "task_failure",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:43e7a8a68417ae7e243a6b13a9741f12a94b865689bbaf964a6eccb51d7d4855",
+       "output": null,
+       "repetition": 0,
+       "score": 0.0,
+       "split": "train",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "train-d",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "task_failure",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:78b3243d933a10c1a512ab2b35f56a3d11dcc617bcaabb3abd3d916e7b89d709",
+       "output": null,
+       "repetition": 0,
+       "score": 0.0,
+       "split": "train",
+       "trace": null
+      }
+     ],
+     "purpose": "train_before",
+     "requested_case_ids": [
+      "train-c",
+      "train-d"
+     ],
+     "split": "train"
+    }
+   },
+   "sequence": 78
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:1:train-before:budget",
+   "payload": {
+    "attempted_rollouts": 2,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:train-before",
+    "source": "evaluation",
+    "valid_rollouts": 2
+   },
+   "sequence": 79
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "as-decide-arm-failure:iteration:1:diagnose-patch:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:diagnose-patch",
+    "request": {
+     "bytes": 1863,
+     "kind": "session-request",
+     "sha256": "sha256:9be35842c84b5e02be776b2f18c61899098256b62a37120e0ca66791d5e9461d",
+     "uri": "sessions/50c9ab262048e699f53ecf7a3592a780358d331c69c3b297f3c642edb43b9eab/request.json"
+    },
+    "session_id": "sha256:50c9ab262048e699f53ecf7a3592a780358d331c69c3b297f3c642edb43b9eab",
+    "stage": "proposal.patch"
+   },
+   "sequence": 80
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "as-decide-arm-failure:iteration:1:diagnose-patch:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "as-decide-arm-failure:iteration:1:diagnose-patch:attempt:1",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:diagnose-patch",
+    "provider": "FailingKindsProvider",
+    "session_id": "sha256:50c9ab262048e699f53ecf7a3592a780358d331c69c3b297f3c642edb43b9eab",
+    "session_kind": "diagnose_patch",
+    "stage": "proposal.patch",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 5,
+     "model": "fake-deterministic-v1",
+     "output_tokens": 3,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "success",
+     "total_tokens": 8,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 5,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 81
+  },
+  {
+   "event_type": "SessionCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:1:diagnose-patch:attempt:1",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:diagnose-patch",
+    "result": {
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 5,
+      "output_tokens": 3,
+      "rollouts": 0,
+      "sessions": 1
+     },
+     "error": null,
+     "raw_response": "{\"diagnosis\":\"The baseline instruction is intentionally incomplete.\",\"schema_version\":\"autosaddler-diagnosis-patch/v1\",\"updates\":{\"instruction\":\"improved\"}}",
+     "status": "completed",
+     "structured_output": {
+      "diagnosis": "The baseline instruction is intentionally incomplete.",
+      "schema_version": "autosaddler-diagnosis-patch/v1",
+      "updates": {
+       "instruction": "improved"
+      }
+     },
+     "tool_calls": [],
+     "usage": [
+      {
+       "agent_id": null,
+       "agent_scope": "unknown",
+       "cached_input_tokens": 0,
+       "configured_settings": {},
+       "duration_seconds": null,
+       "error_type": null,
+       "input_token_semantics": "unknown",
+       "input_tokens": 5,
+       "model": "fake-deterministic-v1",
+       "output_tokens": 3,
+       "provider_ai_credits": null,
+       "provider_correlation_id": null,
+       "provider_cost": null,
+       "provider_cost_unit": null,
+       "provider_metadata": {},
+       "provider_nano_aiu": null,
+       "provider_reported_input_tokens": null,
+       "provider_reported_total_tokens": null,
+       "reasoning_tokens": 0,
+       "reported_settings": {},
+       "role": "optimizer",
+       "status": "success",
+       "total_tokens": 8,
+       "total_tokens_is_inferred": false,
+       "uncached_input_tokens": 5,
+       "usage_incomplete": false
+      }
+     ]
+    },
+    "result_artifact": {
+     "bytes": 1185,
+     "kind": "session-result",
+     "sha256": "sha256:dc6c486e01984b5d1dd4a1d36943ce50cd9e8cbbaae300ca73ac323ebf357e23",
+     "uri": "sessions/50c9ab262048e699f53ecf7a3592a780358d331c69c3b297f3c642edb43b9eab/result.json"
+    },
+    "session_id": "sha256:50c9ab262048e699f53ecf7a3592a780358d331c69c3b297f3c642edb43b9eab",
+    "stage": "proposal.patch"
+   },
+   "sequence": 82
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:1:diagnose-patch:budget",
+   "payload": {
+    "delta": {
+     "currency_amount": null,
+     "input_tokens": 5,
+     "output_tokens": 3,
+     "rollouts": 0,
+     "sessions": 1
+    },
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:diagnose-patch",
+    "source": "session"
+   },
+   "sequence": 83
+  },
+  {
+   "event_type": "CandidateFinalized",
+   "operation_id": "as-decide-arm-failure:iteration:1:candidate",
+   "payload": {
+    "candidate": {
+     "artifact": {
+      "bytes": 27,
+      "kind": "component-map",
+      "sha256": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+      "uri": "candidates/5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3/candidate.json"
+     },
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "change": {
+      "added": 1,
+      "changed_units": [
+       "instruction"
+      ],
+      "diff": null,
+      "labels": [],
+      "removed": 1
+     },
+     "parent_ids": [
+      "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+     ],
+     "space": "component-map"
+    },
+    "iteration": 1
+   },
+   "sequence": 84
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "as-decide-arm-failure:iteration:1:train-after",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_ids": [
+     "train-c",
+     "train-d"
+    ],
+    "iteration": 1,
+    "purpose": "train_after",
+    "split": "train"
+   },
+   "sequence": 85
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:988b7bfda62ffa94c2faeeadccd58e69b0e71afb1e2f26856a2241ecf939a8bd",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-c",
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:1:train-after",
+    "repetition": 0
+   },
+   "sequence": 86
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:988b7bfda62ffa94c2faeeadccd58e69b0e71afb1e2f26856a2241ecf939a8bd",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-c",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:1:train-after",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "train-c",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:6767cce2b4ae872246f61841d9e7a9d25355a7879dcb95328b94c1e6bcc2764e",
+     "output": null,
+     "repetition": 0,
+     "score": 1.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 87
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:36aee767271bd9c637717ce0cfb4d342fa103da48f163092153cb69f654b0152",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-d",
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:1:train-after",
+    "repetition": 0
+   },
+   "sequence": 88
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:36aee767271bd9c637717ce0cfb4d342fa103da48f163092153cb69f654b0152",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-d",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:1:train-after",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "train-d",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:3e61f9207ec59547c827aa9406d58cf067fb64574e22f999642e5594662b0b73",
+     "output": null,
+     "repetition": 0,
+     "score": 1.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 89
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:1:train-after",
+   "payload": {
+    "artifact": {
+     "bytes": 1446,
+     "kind": "evaluation",
+     "sha256": "sha256:bc22b43a585fc2a345a945396affed431203ec61ba740f8e0200336f76af60f6",
+     "uri": "evaluations/1b9cde478a35edf415bf2e2482d0db33b97cd38f31067e3174b06a6db6330d0e/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "evaluations/1b9cde478a35edf415bf2e2482d0db33b97cd38f31067e3174b06a6db6330d0e"
+     },
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "evaluation_id": "sha256:1b9cde478a35edf415bf2e2482d0db33b97cd38f31067e3174b06a6db6330d0e",
+     "iteration": 1,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "train-c",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:6767cce2b4ae872246f61841d9e7a9d25355a7879dcb95328b94c1e6bcc2764e",
+       "output": null,
+       "repetition": 0,
+       "score": 1.0,
+       "split": "train",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "train-d",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:3e61f9207ec59547c827aa9406d58cf067fb64574e22f999642e5594662b0b73",
+       "output": null,
+       "repetition": 0,
+       "score": 1.0,
+       "split": "train",
+       "trace": null
+      }
+     ],
+     "purpose": "train_after",
+     "requested_case_ids": [
+      "train-c",
+      "train-d"
+     ],
+     "split": "train"
+    }
+   },
+   "sequence": 90
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:1:train-after:budget",
+   "payload": {
+    "attempted_rollouts": 2,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:train-after",
+    "source": "evaluation",
+    "valid_rollouts": 2
+   },
+   "sequence": 91
+  },
+  {
+   "event_type": "AcceptanceDecided",
+   "operation_id": "as-decide-arm-failure:iteration:1:acceptance",
+   "payload": {
+    "child_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 1,
+    "parent_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "parent_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    ],
+    "verdict": {
+     "accepted": true,
+     "after_score": 1.0,
+     "before_score": 0.0,
+     "compared_case_ids": [
+      "train-c",
+      "train-d"
+     ],
+     "reason": "strict matched-valid improvement"
+    }
+   },
+   "sequence": 92
+  },
+  {
+   "event_type": "DevelopmentGateDecided",
+   "operation_id": "as-decide-arm-failure:iteration:1:development-gate",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "evaluate": true,
+    "iteration": 1,
+    "reason": "candidate accepted on training"
+   },
+   "sequence": 93
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "as-decide-arm-failure:iteration:1:development",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_ids": [
+     "dev-a"
+    ],
+    "iteration": 1,
+    "purpose": "development",
+    "split": "development"
+   },
+   "sequence": 94
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:8d63d2d32b69423c16edfff29067c74f7c5e6e43ca0f318bfd5f8a0bca53ed8d",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:1:development",
+    "repetition": 0
+   },
+   "sequence": 95
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:8d63d2d32b69423c16edfff29067c74f7c5e6e43ca0f318bfd5f8a0bca53ed8d",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-a",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "as-decide-arm-failure:iteration:1:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "dev-a",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:44d4f18059774cb83f12dc69b49baf5a9ab324cb82f66f867cf72be1886f0354",
+     "output": null,
+     "repetition": 0,
+     "score": 1.0,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 96
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:1:development",
+   "payload": {
+    "artifact": {
+     "bytes": 951,
+     "kind": "evaluation",
+     "sha256": "sha256:416275b4ccf863955e460428b060097e210634f274367973a8a7672290b8059b",
+     "uri": "quarantine/dev/0fedc74968a6db5eefb3480dcedea8ac84a3530d63c4cd4491e5ceae18d435a1/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "quarantine/dev/0fedc74968a6db5eefb3480dcedea8ac84a3530d63c4cd4491e5ceae18d435a1"
+     },
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "evaluation_id": "sha256:0fedc74968a6db5eefb3480dcedea8ac84a3530d63c4cd4491e5ceae18d435a1",
+     "iteration": 1,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "dev-a",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:44d4f18059774cb83f12dc69b49baf5a9ab324cb82f66f867cf72be1886f0354",
+       "output": null,
+       "repetition": 0,
+       "score": 1.0,
+       "split": "development",
+       "trace": null
+      }
+     ],
+     "purpose": "development",
+     "requested_case_ids": [
+      "dev-a"
+     ],
+     "split": "development"
+    }
+   },
+   "sequence": 97
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:iteration:1:development:budget",
+   "payload": {
+    "attempted_rollouts": 1,
+    "logical_operation_id": "as-decide-arm-failure:iteration:1:development",
+    "source": "evaluation",
+    "valid_rollouts": 1
+   },
+   "sequence": 98
+  },
+  {
+   "event_type": "EvolutionRecorded",
+   "operation_id": "as-decide-arm-failure:iteration:1:evolution",
+   "payload": {
+    "accepted": true,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "development_aggregate": 1.0,
+    "iteration": 1,
+    "parent_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    ],
+    "train_after_evaluation_id": "sha256:1b9cde478a35edf415bf2e2482d0db33b97cd38f31067e3174b06a6db6330d0e",
+    "train_before_evaluation_id": "sha256:d44b67691239c3b9a48144d1ee35bc10dfd671d897b6464d1248527f4921fba4"
+   },
+   "sequence": 99
+  },
+  {
+   "event_type": "DeferredWorkScheduled",
+   "operation_id": "as-decide-arm-failure:iteration:1:deferred-reflect",
+   "payload": {
+    "acceptance_reason": "strict matched-valid improvement",
+    "accepted_by_minibatch_gate": true,
+    "candidate_development_aggregate": 1.0,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "changed_components": [
+     "instruction"
+    ],
+    "component_sources": {},
+    "diagnosis": "The baseline instruction is intentionally incomplete.",
+    "obligation_id": "sha256:a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae",
+    "owning_iteration": 1,
+    "parent_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "parent_development_aggregate": 0.0,
+    "patch_phase": "diagnosis-patch",
+    "selection_parent_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    ],
+    "selection_rationale": "Use the only accepted candidate.",
+    "session_kind": "reflect",
+    "task_selection_feedback": {
+     "case_ids": [
+      "train-c",
+      "train-d"
+     ],
+     "child_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "diagnosis": "The baseline instruction is intentionally incomplete.",
+     "iteration": 1,
+     "outcome": "accepted",
+     "patch_intent": {
+      "diagnosis": "The baseline instruction is intentionally incomplete.",
+      "updates": {
+       "instruction": "improved"
+      }
+     },
+     "train_after_case_scores": {
+      "train-c": 1.0,
+      "train-d": 1.0
+     },
+     "train_after_evaluation_id": "sha256:1b9cde478a35edf415bf2e2482d0db33b97cd38f31067e3174b06a6db6330d0e",
+     "train_after_evidence": {
+      "bytes": 306,
+      "kind": "training-evidence",
+      "sha256": "sha256:f80175c57fbfe7c334b4907692a150fdd073af4121cdedd72e99c891e6108563",
+      "uri": "evidence/8e7daa372f12d9fc9ef25b05cc48d2c5907b88a269169d70cb566c3ac101e11d/evidence.json"
+     },
+     "train_before_case_scores": {
+      "train-c": 0.0,
+      "train-d": 0.0
+     },
+     "train_before_evaluation_id": "sha256:d44b67691239c3b9a48144d1ee35bc10dfd671d897b6464d1248527f4921fba4",
+     "train_before_evidence": {
+      "bytes": 316,
+      "kind": "training-evidence",
+      "sha256": "sha256:559e002600710141be2af1e7dca747ed938fec1d13564b4f27b67c7049d1d6a1",
+      "uri": "evidence/003900f8d009751b707e6a754ccb4b519a46a876117fe499215cd233190cda27/evidence.json"
+     },
+     "working_parent_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    },
+    "train_after_aggregate": 1.0,
+    "train_after_case_scores": {
+     "train-c": 1.0,
+     "train-d": 1.0
+    },
+    "train_before_aggregate": 0.0,
+    "train_before_case_scores": {
+     "train-c": 0.0,
+     "train-d": 0.0
+    },
+    "train_case_ids": [
+     "train-c",
+     "train-d"
+    ],
+    "updates": {
+     "instruction": "improved"
+    },
+    "working_parent_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+   },
+   "sequence": 100
+  },
+  {
+   "event_type": "IterationCompleted",
+   "operation_id": "as-decide-arm-failure:iteration:1",
+   "payload": {
+    "accepted": true,
+    "evaluated_candidate_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+    ],
+    "iteration": 1,
+    "outcome": "accepted",
+    "resulting_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "schema_version": "autosaddler-iteration-completion/v1"
+   },
+   "sequence": 101
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:reflect:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:reflect",
+    "request": {
+     "bytes": 2338,
+     "kind": "session-request",
+     "sha256": "sha256:cd9b0b85eb51e1e4384fa94bf6bf7039a715b1f456e0a51da7d68e36e33aff80",
+     "uri": "sessions/c8040fd7df19a1c26e48ab7eaa42401f042cc7c760c9cd25323db703c674ca8d/request.json"
+    },
+    "session_id": "sha256:c8040fd7df19a1c26e48ab7eaa42401f042cc7c760c9cd25323db703c674ca8d",
+    "stage": "proposal.reflection"
+   },
+   "sequence": 102
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:reflect:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:reflect:attempt:1",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:reflect",
+    "provider": "FailingKindsProvider",
+    "session_id": "sha256:c8040fd7df19a1c26e48ab7eaa42401f042cc7c760c9cd25323db703c674ca8d",
+    "session_kind": "reflect",
+    "stage": "proposal.reflection",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 5,
+     "model": "fake-deterministic-v1",
+     "output_tokens": 3,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "success",
+     "total_tokens": 8,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 5,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 103
+  },
+  {
+   "event_type": "SessionCompleted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:reflect:attempt:1",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:reflect",
+    "result": {
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 5,
+      "output_tokens": 3,
+      "rollouts": 0,
+      "sessions": 1
+     },
+     "error": null,
+     "raw_response": "{\"lessons\":[{\"evidence_case_ids\":[\"train-c\",\"train-d\"],\"scope\":\"component\",\"statement\":\"Precise instructions improved every matched training case.\"}],\"schema_version\":\"autosaddler-reflection/v1\"}",
+     "status": "completed",
+     "structured_output": {
+      "lessons": [
+       {
+        "evidence_case_ids": [
+         "train-c",
+         "train-d"
+        ],
+        "scope": "component",
+        "statement": "Precise instructions improved every matched training case."
+       }
+      ],
+      "schema_version": "autosaddler-reflection/v1"
+     },
+     "tool_calls": [],
+     "usage": [
+      {
+       "agent_id": null,
+       "agent_scope": "unknown",
+       "cached_input_tokens": 0,
+       "configured_settings": {},
+       "duration_seconds": null,
+       "error_type": null,
+       "input_token_semantics": "unknown",
+       "input_tokens": 5,
+       "model": "fake-deterministic-v1",
+       "output_tokens": 3,
+       "provider_ai_credits": null,
+       "provider_correlation_id": null,
+       "provider_cost": null,
+       "provider_cost_unit": null,
+       "provider_metadata": {},
+       "provider_nano_aiu": null,
+       "provider_reported_input_tokens": null,
+       "provider_reported_total_tokens": null,
+       "reasoning_tokens": 0,
+       "reported_settings": {},
+       "role": "optimizer",
+       "status": "success",
+       "total_tokens": 8,
+       "total_tokens_is_inferred": false,
+       "uncached_input_tokens": 5,
+       "usage_incomplete": false
+      }
+     ]
+    },
+    "result_artifact": {
+     "bytes": 1269,
+     "kind": "session-result",
+     "sha256": "sha256:eaf0001ffea96966c5158645c8b56949fa0b9256fe967379d7b9ac9f0ad62c20",
+     "uri": "sessions/c8040fd7df19a1c26e48ab7eaa42401f042cc7c760c9cd25323db703c674ca8d/result.json"
+    },
+    "session_id": "sha256:c8040fd7df19a1c26e48ab7eaa42401f042cc7c760c9cd25323db703c674ca8d",
+    "stage": "proposal.reflection"
+   },
+   "sequence": 104
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:reflect:budget",
+   "payload": {
+    "delta": {
+     "currency_amount": null,
+     "input_tokens": 5,
+     "output_tokens": 3,
+     "rollouts": 0,
+     "sessions": 1
+    },
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:reflect",
+    "source": "session"
+   },
+   "sequence": 105
+  },
+  {
+   "event_type": "ExtensionStateChanged",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:lessons",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "lessons": [
+     {
+      "evidence_case_ids": [
+       "train-c",
+       "train-d"
+      ],
+      "scope": "component",
+      "statement": "Precise instructions improved every matched training case."
+     }
+    ],
+    "namespace": "autosaddler.lessons",
+    "owning_iteration": 1,
+    "schema_version": "autosaddler-lessons/v1"
+   },
+   "sequence": 106
+  },
+  {
+   "event_type": "DeferredWorkScheduled",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:schedule:extract_patterns",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "obligation_id": "sha256:e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80",
+    "owning_iteration": 1,
+    "session_kind": "extract_patterns",
+    "stage": "proposal.pattern_extraction",
+    "task_selection": {
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "diagnosis": "The baseline instruction is intentionally incomplete.",
+     "iteration": 1,
+     "lessons": [
+      {
+       "evidence_case_ids": [
+        "train-c",
+        "train-d"
+       ],
+       "scope": "component",
+       "statement": "Precise instructions improved every matched training case."
+      }
+     ],
+     "patch_intent": {
+      "diagnosis": "The baseline instruction is intentionally incomplete.",
+      "updates": {
+       "instruction": "improved"
+      }
+     },
+     "post_patch_failures": [],
+     "pre_patch_failures": [
+      {
+       "case_id": "train-c",
+       "status": "fixed",
+       "train_after_score": 1.0,
+       "train_before_score": 0.0
+      },
+      {
+       "case_id": "train-d",
+       "status": "fixed",
+       "train_after_score": 1.0,
+       "train_before_score": 0.0
+      }
+     ],
+     "train_after_case_scores": {
+      "train-c": 1.0,
+      "train-d": 1.0
+     },
+     "train_after_evaluation_id": "sha256:1b9cde478a35edf415bf2e2482d0db33b97cd38f31067e3174b06a6db6330d0e",
+     "train_after_evidence": {
+      "bytes": 306,
+      "kind": "training-evidence",
+      "sha256": "sha256:f80175c57fbfe7c334b4907692a150fdd073af4121cdedd72e99c891e6108563",
+      "uri": "evidence/8e7daa372f12d9fc9ef25b05cc48d2c5907b88a269169d70cb566c3ac101e11d/evidence.json"
+     },
+     "train_before_case_scores": {
+      "train-c": 0.0,
+      "train-d": 0.0
+     },
+     "train_before_evaluation_id": "sha256:d44b67691239c3b9a48144d1ee35bc10dfd671d897b6464d1248527f4921fba4",
+     "train_before_evidence": {
+      "bytes": 316,
+      "kind": "training-evidence",
+      "sha256": "sha256:559e002600710141be2af1e7dca747ed938fec1d13564b4f27b67c7049d1d6a1",
+      "uri": "evidence/003900f8d009751b707e6a754ccb4b519a46a876117fe499215cd233190cda27/evidence.json"
+     },
+     "train_case_ids": [
+      "train-c",
+      "train-d"
+     ],
+     "working_parent_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    }
+   },
+   "sequence": 107
+  },
+  {
+   "event_type": "DeferredWorkCompleted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:complete",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "obligation_id": "sha256:a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae"
+   },
+   "sequence": 108
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:extract_patterns:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:extract_patterns",
+    "request": {
+     "bytes": 4147,
+     "kind": "session-request",
+     "sha256": "sha256:ba9c806b8f2f473095148373563794a9a8396410d1ce723f816a510d010fa6fa",
+     "uri": "sessions/4df82922d0fa88b48c8126006b5e18dbbffdba37db090ce74b7422b20eba7fde/request.json"
+    },
+    "session_id": "sha256:4df82922d0fa88b48c8126006b5e18dbbffdba37db090ce74b7422b20eba7fde",
+    "stage": "proposal.pattern_extraction"
+   },
+   "sequence": 109
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:extract_patterns:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:extract_patterns:attempt:1",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:extract_patterns",
+    "provider": "FailingKindsProvider",
+    "session_id": "sha256:4df82922d0fa88b48c8126006b5e18dbbffdba37db090ce74b7422b20eba7fde",
+    "session_kind": "extract_patterns",
+    "stage": "proposal.pattern_extraction",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 5,
+     "model": "fake-deterministic-v1",
+     "output_tokens": 3,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "success",
+     "total_tokens": 8,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 5,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 110
+  },
+  {
+   "event_type": "SessionCompleted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:extract_patterns:attempt:1",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 1,
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:extract_patterns",
+    "result": {
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 5,
+      "output_tokens": 3,
+      "rollouts": 0,
+      "sessions": 1
+     },
+     "error": null,
+     "raw_response": "{\"new_patterns\":[],\"schema_version\":\"autosaddler-fake-pattern-extraction/v1\",\"tags\":[{\"case_id\":\"train-c\",\"pattern_refs\":[\"pattern-9ed46494556b\"],\"root_cause\":\"The instruction omits the required behavior.\",\"source\":\"pre_patch\"},{\"case_id\":\"train-d\",\"pattern_refs\":[\"pattern-9ed46494556b\"],\"root_cause\":\"The instruction omits the required behavior.\",\"source\":\"pre_patch\"}]}",
+     "status": "completed",
+     "structured_output": {
+      "new_patterns": [],
+      "schema_version": "autosaddler-fake-pattern-extraction/v1",
+      "tags": [
+       {
+        "case_id": "train-c",
+        "pattern_refs": [
+         "pattern-9ed46494556b"
+        ],
+        "root_cause": "The instruction omits the required behavior.",
+        "source": "pre_patch"
+       },
+       {
+        "case_id": "train-d",
+        "pattern_refs": [
+         "pattern-9ed46494556b"
+        ],
+        "root_cause": "The instruction omits the required behavior.",
+        "source": "pre_patch"
+       }
+      ]
+     },
+     "tool_calls": [],
+     "usage": [
+      {
+       "agent_id": null,
+       "agent_scope": "unknown",
+       "cached_input_tokens": 0,
+       "configured_settings": {},
+       "duration_seconds": null,
+       "error_type": null,
+       "input_token_semantics": "unknown",
+       "input_tokens": 5,
+       "model": "fake-deterministic-v1",
+       "output_tokens": 3,
+       "provider_ai_credits": null,
+       "provider_correlation_id": null,
+       "provider_cost": null,
+       "provider_cost_unit": null,
+       "provider_metadata": {},
+       "provider_nano_aiu": null,
+       "provider_reported_input_tokens": null,
+       "provider_reported_total_tokens": null,
+       "reasoning_tokens": 0,
+       "reported_settings": {},
+       "role": "optimizer",
+       "status": "success",
+       "total_tokens": 8,
+       "total_tokens_is_inferred": false,
+       "uncached_input_tokens": 5,
+       "usage_incomplete": false
+      }
+     ]
+    },
+    "result_artifact": {
+     "bytes": 1643,
+     "kind": "session-result",
+     "sha256": "sha256:bd3d42c1244ebc7089d97bdafdf2478d495f7e63632d0988526eae1210be096d",
+     "uri": "sessions/4df82922d0fa88b48c8126006b5e18dbbffdba37db090ce74b7422b20eba7fde/result.json"
+    },
+    "session_id": "sha256:4df82922d0fa88b48c8126006b5e18dbbffdba37db090ce74b7422b20eba7fde",
+    "stage": "proposal.pattern_extraction"
+   },
+   "sequence": 111
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:extract_patterns:budget",
+   "payload": {
+    "delta": {
+     "currency_amount": null,
+     "input_tokens": 5,
+     "output_tokens": 3,
+     "rollouts": 0,
+     "sessions": 1
+    },
+    "logical_operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:extract_patterns",
+    "source": "session"
+   },
+   "sequence": 112
+  },
+  {
+   "event_type": "ExtensionStateChanged",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:state:0",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "change": "patterns_extracted",
+    "iteration": 1,
+    "namespace": "autosaddler.curriculum",
+    "new_patterns": [],
+    "schema_version": "autosaddler-curriculum/v1",
+    "tags": [
+     {
+      "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+      "case_id": "train-c",
+      "evaluation_id": "sha256:d44b67691239c3b9a48144d1ee35bc10dfd671d897b6464d1248527f4921fba4",
+      "pattern_id": "pattern-9ed46494556b",
+      "root_cause": "The instruction omits the required behavior.",
+      "source": "pre_patch"
+     },
+     {
+      "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+      "case_id": "train-d",
+      "evaluation_id": "sha256:d44b67691239c3b9a48144d1ee35bc10dfd671d897b6464d1248527f4921fba4",
+      "pattern_id": "pattern-9ed46494556b",
+      "root_cause": "The instruction omits the required behavior.",
+      "source": "pre_patch"
+     }
+    ]
+   },
+   "sequence": 113
+  },
+  {
+   "event_type": "ExtensionStateChanged",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:state:1",
+   "payload": {
+    "change": "observations_recorded",
+    "iteration": 1,
+    "namespace": "autosaddler.curriculum",
+    "observations": [
+     {
+      "active": 0.0,
+      "evaluated_case_ids": [
+       "train-c",
+       "train-d"
+      ],
+      "pattern_id": "pattern-9ed46494556b",
+      "tagged_case_ids": []
+     }
+    ],
+    "schema_version": "autosaddler-curriculum/v1"
+   },
+   "sequence": 114
+  },
+  {
+   "event_type": "DeferredWorkCompleted",
+   "operation_id": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:complete",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "obligation_id": "sha256:e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80"
+   },
+   "sequence": 115
+  },
+  {
+   "event_type": "BestCandidateSelected",
+   "operation_id": "as-decide-arm-failure:best-candidate",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "development_aggregate": 1.0,
+    "evaluation_id": "sha256:0fedc74968a6db5eefb3480dcedea8ac84a3530d63c4cd4491e5ceae18d435a1"
+   },
+   "sequence": 116
+  },
+  {
+   "event_type": "OptimizationCompleted",
+   "operation_id": "as-decide-arm-failure:optimization:complete",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+   },
+   "sequence": 117
+  },
+  {
+   "event_type": "RunCompleted",
+   "operation_id": "as-decide-arm-failure:run:complete",
+   "payload": {
+    "development_score": 1.0,
+    "iterations": 2,
+    "run_id": "as-decide-arm-failure",
+    "selected_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+   },
+   "sequence": 118
+  }
+ ],
+ "invocations": [
+  {
+   "result": {
+    "development_score": 1.0,
+    "iterations": 2,
+    "run_id": "as-decide-arm-failure",
+    "selected_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+   },
+   "status": "completed"
+  }
+ ],
+ "paid_work": [
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"dev-a\",\"evaluation_operation_id\":\"as-decide-arm-failure:seed:development\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "as-decide-arm-failure:iteration:0:evolve:attempt:1",
+   "kind": "session"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"train-c\",\"evaluation_operation_id\":\"as-decide-arm-failure:iteration:0:train-before\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"train-d\",\"evaluation_operation_id\":\"as-decide-arm-failure:iteration:0:train-before\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "as-decide-arm-failure:iteration:0:diagnose-patch:attempt:1",
+   "kind": "session"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"train-c\",\"evaluation_operation_id\":\"as-decide-arm-failure:iteration:0:train-after\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"train-d\",\"evaluation_operation_id\":\"as-decide-arm-failure:iteration:0:train-after\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"dev-a\",\"evaluation_operation_id\":\"as-decide-arm-failure:iteration:0:development\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "as-decide-arm-failure:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:attempt:1",
+   "kind": "session"
+  },
+  {
+   "key": "as-decide-arm-failure:deferred:sha256_b1f310a7e2ace52e8e31faa1ebcd083bb39a9b5ee113f42a06c124dafc6f9b5e:extract_patterns:attempt:1",
+   "kind": "session"
+  },
+  {
+   "key": "as-decide-arm-failure:iteration:1:evolve:attempt:1",
+   "kind": "session"
+  },
+  {
+   "key": "as-decide-arm-failure:iteration:1:score-arms:attempt:1",
+   "kind": "session"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"train-c\",\"evaluation_operation_id\":\"as-decide-arm-failure:iteration:1:train-before\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"train-d\",\"evaluation_operation_id\":\"as-decide-arm-failure:iteration:1:train-before\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "as-decide-arm-failure:iteration:1:diagnose-patch:attempt:1",
+   "kind": "session"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"train-c\",\"evaluation_operation_id\":\"as-decide-arm-failure:iteration:1:train-after\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"train-d\",\"evaluation_operation_id\":\"as-decide-arm-failure:iteration:1:train-after\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"dev-a\",\"evaluation_operation_id\":\"as-decide-arm-failure:iteration:1:development\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "as-decide-arm-failure:deferred:sha256_a81f877e15199e626eb5b082fcfd0399a6d3a51de1fd5dd93509701a4360fcae:reflect:attempt:1",
+   "kind": "session"
+  },
+  {
+   "key": "as-decide-arm-failure:deferred:sha256_e30d0c2081bad3d6a57c03229b376a4cd97885affdf91a74b090e49502942f80:extract_patterns:attempt:1",
+   "kind": "session"
+  }
+ ],
+ "reference": {
+  "branch": "feat/activesaddler",
+  "commit": "30f6e53"
+ },
+ "scenario": "decide_arm_exhausted",
+ "schema_version": "autosaddler-v3-regression-golden/v1"
+}
