@@ -30,20 +30,32 @@ class MetaAREPromptPack:
         store: LocalRunStore,
         writable_paths: Sequence[PurePosixPath],
         capability_phase_iterations: int,
+        capability_transition_mode: str = "iterations",
+        capability_phase_max_iterations: int = 0,
+        train_case_ids: Sequence[str] = (),
     ) -> None:
         if not writable_paths:
             raise ValueError("Meta-ARE prompt pack requires writable paths")
         if capability_phase_iterations < 0:
             raise ValueError("Meta-ARE capability phase iterations cannot be negative")
+        if capability_phase_max_iterations < 0:
+            raise ValueError("Meta-ARE capability phase max iterations cannot be negative")
+        if capability_transition_mode not in {"iterations", "full_coverage"}:
+            raise ValueError(f"Unknown Meta-ARE capability transition mode: {capability_transition_mode}")
+        if capability_transition_mode == "full_coverage" and not train_case_ids:
+            raise ValueError("Meta-ARE full_coverage transitions require training case IDs")
         self.store = store
         self.writable_paths = tuple(writable_paths)
         self.capability_phase_iterations = capability_phase_iterations
+        self.capability_transition_mode = capability_transition_mode
+        self.capability_phase_max_iterations = capability_phase_max_iterations
+        self.train_case_ids = frozenset(train_case_ids)
 
     def session(self, kind: str, context: Mapping[str, JsonValue]) -> SessionSpec:
         iteration = context.get("iteration")
         if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 0:
             raise ValueError("Meta-ARE prompt context requires a nonnegative iteration")
-        patch_phase = "capability" if iteration + 1 <= self.capability_phase_iterations else "steering"
+        patch_phase = self.patch_phase(iteration)
         rendered_context: dict[str, JsonValue] = {
             **context,
             "patch_phase": patch_phase,
@@ -93,6 +105,25 @@ class MetaAREPromptPack:
             capabilities=frozenset({"read_workspace", "edit_workspace", "run_commands", "load_skills"}),
             mutation_label=mutation_label,
         )
+
+    def patch_phase(self, iteration: int) -> str:
+        """Return the patch phase; full_coverage switches after every training case was sampled once."""
+        if self.capability_transition_mode == "iterations":
+            return "capability" if iteration + 1 <= self.capability_phase_iterations else "steering"
+        if self.capability_phase_max_iterations and iteration >= self.capability_phase_max_iterations:
+            return "steering"
+        covered: set[str] = set()
+        for event in self.store.events_of_type("BatchSampled"):
+            sampled_iteration = event.payload.get("iteration")
+            case_ids = event.payload.get("case_ids")
+            if not isinstance(sampled_iteration, int) or not isinstance(case_ids, list):
+                raise TypeError("BatchSampled events require an iteration and case IDs")
+            if sampled_iteration >= iteration:
+                continue
+            covered.update(str(case_id) for case_id in case_ids)
+            if self.train_case_ids <= covered:
+                return "steering"
+        return "capability"
 
     def _evidence(self, raw_artifact: JsonValue | None) -> str:
         if not isinstance(raw_artifact, Mapping):

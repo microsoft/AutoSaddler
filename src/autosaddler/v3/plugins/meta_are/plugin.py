@@ -77,6 +77,9 @@ def build_meta_are_components(
         store=store,
         writable_paths=resolved.writable_paths,
         capability_phase_iterations=resolved.capability_phase_iterations,
+        capability_transition_mode=resolved.capability_transition_mode or "iterations",
+        capability_phase_max_iterations=resolved.capability_phase_max_iterations,
+        train_case_ids=tuple(case.case_id for case in train_cases),
     )
     return ScenarioComponents(
         name="meta_are",
@@ -157,6 +160,14 @@ def _resolved_entities(settings, train_cases, development_cases):
             "writable_paths": [path.as_posix() for path in settings.writable_paths],
             "forbidden_paths": [path.as_posix() for path in settings.forbidden_paths],
             "capability_phase_iterations": settings.capability_phase_iterations,
+            **(
+                {
+                    "capability_transition_mode": settings.capability_transition_mode,
+                    "capability_phase_max_iterations": settings.capability_phase_max_iterations,
+                }
+                if settings.capability_transition_mode is not None
+                else {}
+            ),
             "verification_timeout_seconds": settings.verification_timeout_seconds,
         },
     }
