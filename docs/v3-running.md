@@ -193,41 +193,99 @@ The five required settings are those of the ActiveSaddler research branch. The m
 `score` objective, the `strict_improvement` gate and the `best_on_development` final selection; other gates or
 final selections are rejected. Session retries and backoff apply to the curriculum sessions as to the others.
 
-Two defaults differ from the research branch. `failure_rule` defaults to `any_unsuccessful`, the rule the
-training gate and the all-pass early exit already use; the two rules disagree only when repetitions of one task
-disagree. The research branch's reflection did not see the curriculum (`reflection_context: false`). Set
-`failure_rule: mean_score_below_half` and `reflection_context: false` to reproduce it.
+### Differences from the research branch
+
+V3's ActiveSaddler behaves as the research branch (`feat/activesaddler`) does, except for these agreed changes:
+
+1. **The working harness is chosen before the batch is sampled, by every method.** ActiveSaddler already did so
+   in the research branch; the change is in the shared prompts that every method uses. The optimizer invariants
+   list parent selection before sampling, the evolution method and the Meta-ARE evolution prompt no longer refer
+   to the current training batch, and the history-analysis skill reads `current_batch.json` only in sessions
+   that have a batch.
+2. **Two defaults.** `failure_rule` defaults to `any_unsuccessful`, the rule the training gate and the all-pass
+   early exit already use; the research branch used `mean_score_below_half`. The two rules disagree only when
+   repetitions of one task disagree. `reflection_context` defaults to `true`: the reflection session gets the
+   curriculum system context, a short curriculum section, the pattern registry, and in
+   `.autosaddler/session_context.json` the arm decision and the pulled arm (its label and cases, as in the
+   batch record). The research branch's reflection did not see the curriculum. Set
+   `failure_rule: mean_score_below_half` and `reflection_context: false` to reproduce the research branch.
+3. **ClawMark and Terminal-Bench 2 get generic curriculum contracts.** The research branch had curriculum
+   prompts for Meta-ARE only. On other benchmarks the curriculum sessions use benchmark-agnostic response
+   contracts and the output schema versions `autosaddler-pattern-extraction/v1`, `autosaddler-arm-decision/v1`
+   and `autosaddler-arm-scoring/v1`. On Meta-ARE they use the research branch's Meta-ARE contracts (below).
+
+`tests/v3/regression/test_v3_activesaddler_matches_research.py` checks that the curriculum makes the research
+branch's decisions. `tests/v3/regression/test_v3_activesaddler_prompt_parity.py` checks that every Meta-ARE
+session gets what the research branch gave it (prompts, skills, output schema and every workspace file),
+allowing only the changes above.
 
 ### Prompts
 
-The curriculum prompts work with every scenario plugin. They wrap the plugin's prompt pack:
+The curriculum prompts wrap the benchmark plugin's prompt pack:
 
 - Evolution, diagnosis and (with `reflection_context: true`) reflection sessions keep the plugin's prompts. The
-  curriculum's system context and a short curriculum section are appended to them. Diagnosis and reflection
-  sessions also see the pattern registry under `.autosaddler/curriculum/` in their workspace.
-- The `decide_arm`, `score_arms` and `extract_patterns` sessions start from the plugin's reflection session,
-  with its system context, history files and skills. The curriculum replaces the task prompt, the output
-  schema and the response contract. `extract_patterns` also gets the training evidence from before and after
-  the patch, as `.autosaddler/training_evidence_before.json` and `.autosaddler/training_evidence_after.json`, in
-  the plugin's own evidence format.
+  curriculum's system context is added after the plugin's system context, and a short curriculum section after
+  its task prompt. Diagnosis and reflection sessions also see the pattern registry under `.autosaddler/curriculum/`
+  in their workspace.
+- The `decide_arm`, `score_arms` and `extract_patterns` sessions start from the plugin's reflection session, with
+  its system context, history files, skills and capabilities. The curriculum replaces the task prompt with its
+  method and a response contract, adds its skills (`symptom-extract` and `symptom-normalize` for pattern
+  extraction, `progress-scoring` for arm scoring), and sets the output schema. `extract_patterns` also gets the
+  training evidence from before and after the patch, as `.autosaddler/training_evidence_before.json` and
+  `.autosaddler/training_evidence_after.json`. The plugin reads it and checks its digest and the plugin's evidence
+  schema (on Meta-ARE, `autosaddler-meta-are-evidence/v1`), as for diagnosis.
 
-Each session's workspace lists the curriculum prompt assets it received in
-`.autosaddler/curriculum/prompt_assets.json`. The run records their sources under
-`resolved/prompts/sources/methods/activesaddler/` and `resolved/prompts/methods/activesaddler.json`. The curriculum's state is recorded in `events.jsonl` and
-projected to `strategy/curriculum.json`.
+On Meta-ARE, the response contracts and output schema versions are the research branch's. The plugin keeps them
+in `plugins/meta_are/curriculum/prompts/` and supplies them through its variant for ActiveSaddler (see below):
+
+| Session | Contract | Output schema version |
+|---|---|---|
+| `extract_patterns` | Each GAIA2 case record holds the agent trace (per-repetition agent interactions) and the evaluation rationale (per-repetition judge rationale and scores) | `autosaddler-meta-are-pattern-extraction/v1` |
+| `decide_arm` | Return the decision using the supplied Meta-ARE arm decision schema | `autosaddler-meta-are-arm-decision/v1` |
+| `score_arms` | Return the scores using the supplied Meta-ARE arm scoring schema | `autosaddler-meta-are-arm-scoring/v1` |
+
+Each session's `.autosaddler/prompt_assets.json` lists every prompt asset the session receives, the plugin's and
+the curriculum's, in composition order, with the research branch's asset IDs and source names
+(`shared/curriculum_methodology/...`, `plugins/meta_are/curriculum/prompts/...`). The run records the curriculum
+prompt sources under `resolved/prompts/curriculum/sources/`, lists them in
+`resolved/prompts/curriculum/assets.json`, and records the extended compositions in
+`resolved/prompts/curriculum/compositions.json`. Runs of other methods do not record the Meta-ARE curriculum
+contracts, so their provenance is unchanged. The curriculum's state is recorded in `events.jsonl` and projected to
+`strategy/curriculum.json`.
+
+A plugin gives a method benchmark-specific behaviour in one way: a **method variant**. Its components may define
+`method_variant(method, support)`, which returns the plugin's own variant of its components for that method, or
+nothing. `support` is what the method offers a variant (`Recipe.method_support`), typed by a method-neutral
+protocol, so the plugin does not import method code. For ActiveSaddler it is a `CurriculumSupport`
+(`autosaddler.v3.prompting.curriculum`): Meta-ARE's variant passes its `CurriculumContract`s and gets back its
+prompt pack with the curriculum prompts and the curriculum provenance to record. A plugin without a variant for the
+method (ClawMark, Terminal-Bench 2) keeps its components; the same curriculum prompts then wrap its prompt pack as the
+method's prompt overlay, with the generic contracts, and record their provenance for it. Either way, a prompt pack
+that implements `ComposablePromptPack` (`autosaddler.v3.prompting.overlays`: it reports the prompt assets it composed
+a session from and reads its own training evidence) is extended composition by composition; the three benchmark
+plugins implement it. With a prompt pack that does not, the curriculum text is appended to the rendered session and
+the evidence digest is checked.
 
 ### Running on GAIA2
 
-`configs/v3/meta_are_activesaddler_smoke.yaml` is the GAIA2 smoke config with ActiveSaddler. Prepare the
-inputs as for [GAIA2 (Meta-ARE)](#gaia2-meta-are) and run it in the same way. It runs up to three iterations
-and 40 rollouts, and incurs provider charges.
+Two GAIA2 configs use ActiveSaddler. Prepare the inputs as for [GAIA2 (Meta-ARE)](#gaia2-meta-are) and run them in
+the same way. Both incur provider charges.
 
-It also sets the optional Meta-ARE `capability_transition_mode: full_coverage`. The patch phase then switches
-from capability to steering once every training task has been sampled in an earlier iteration, instead of
-after `capability_phase_iterations`. A curriculum re-pulls known arms, so an iteration count does not imply that
-every task was seen. With `full_coverage`, `capability_phase_iterations` must be `0`. A nonzero
-`capability_phase_max_iterations` forces the switch after that many iterations. Both keys are optional, and a
-config without them keeps the iteration-count schedule.
+- `configs/v3/meta_are_activesaddler_smoke.yaml` is the GAIA2 smoke config with ActiveSaddler. It runs up to
+  three iterations and 40 rollouts.
+- `configs/v3/meta_are_activesaddler_full.yaml` is the V3 version of the research branch's full run
+  (`configs/v2/meta_are_activesaddler_full.yaml`): the full training and validation manifests, batches of three
+  tasks with seed 42, 3600-second curriculum sessions, up to 2000 iterations and 30000 rollouts, and the same
+  scenario models and optimizer provider. It keeps the V3 defaults for `failure_rule` and `reflection_context`;
+  the commented lines in its `method.settings` give the research branch's values.
+
+Both pin Meta-ARE `dbf3f59`, as `meta_are_smoke.yaml` does, and set the optional Meta-ARE
+`capability_transition_mode: full_coverage`. The patch phase then switches from capability to steering once every
+training task has been sampled in an earlier iteration, instead of after `capability_phase_iterations`. A
+curriculum re-pulls known arms, so an iteration count does not imply that every task was seen. With
+`full_coverage`, `capability_phase_iterations` must be `0`. A nonzero `capability_phase_max_iterations` forces the
+switch after that many iterations. Both keys are optional, and a config without them keeps the iteration-count
+schedule.
 
 ## GAIA2 (Meta-ARE)
 
