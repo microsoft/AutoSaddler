@@ -1,0 +1,99 @@
+"""Task-agent cost of each observation, priced from the model usage the evaluator recorded.
+
+The research branch priced Meta-ARE observations inside the plugin. Here the method prices the usage that any plugin
+records for an evaluation attempt (``ModelUsageObserved`` with role ``task_agent``), so the cost objective works
+for every benchmark that records usage. The cost of an observation is the usage of the attempt that produced it.
+
+As in the research branch, an observation has a price only when its attempt recorded at least one task-agent call
+and every such call is complete (``usage_incomplete`` is false: the plugin reported its prompt, completion and
+cached-input counts). Otherwise it has no price, and the screen or archive update fails the run.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from autosaddler.v3.core.domain import JsonValue
+from autosaddler.v3.core.events import RunEvent
+
+PRICE_KEYS = ("input_usd_per_million", "cached_input_usd_per_million", "output_usd_per_million")
+
+
+@dataclass(frozen=True, slots=True)
+class Pricing:
+    """USD per million task-agent tokens."""
+
+    input_usd_per_million: float
+    cached_input_usd_per_million: float
+    output_usd_per_million: float
+
+    def __post_init__(self) -> None:
+        for name in PRICE_KEYS:
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"Pareto pricing {name} must be a finite nonnegative number")
+
+    @classmethod
+    def from_mapping(cls, value: object) -> "Pricing":
+        if not isinstance(value, Mapping) or set(value) != set(PRICE_KEYS):
+            raise ValueError(f"optimization.objective.settings.pricing requires exactly {list(PRICE_KEYS)}")
+        return cls(**{name: value[name] for name in PRICE_KEYS})
+
+    def price(self, usage: Mapping[str, JsonValue]) -> float:
+        """The price of one complete usage record."""
+        cached = _tokens(usage, "cached_input_tokens")
+        uncached = usage.get("uncached_input_tokens")
+        uncached_tokens = (
+            _tokens(usage, "input_tokens") - cached if uncached is None else _tokens(usage, "uncached_input_tokens")
+        )
+        output_tokens = _tokens(usage, "output_tokens")
+        return (
+            uncached_tokens * self.input_usd_per_million
+            + cached * self.cached_input_usd_per_million
+            + output_tokens * self.output_usd_per_million
+        ) / 1_000_000
+
+
+def observation_costs(
+    events: Sequence[RunEvent],
+    evaluation_operation_id: str,
+    pricing: Pricing,
+) -> dict[tuple[str, int], float]:
+    """Cost per (case_id, repetition) of one evaluation: the priced task-agent usage of the attempt that completed
+    each observation (the last completed attempt for that key). Observations without complete usage are left out."""
+    completing: dict[tuple[str, int], str] = {}
+    for event in events:
+        if event.event_type != "EvaluationAttemptCompleted":
+            continue
+        payload = event.payload
+        if payload.get("evaluation_operation_id") != evaluation_operation_id:
+            continue
+        case_id, repetition = payload.get("case_id"), payload.get("repetition")
+        if isinstance(case_id, str) and isinstance(repetition, int):
+            completing[(case_id, repetition)] = event.operation_id
+    usage_by_attempt: dict[str, list[Mapping[str, JsonValue]]] = {}
+    attempts = set(completing.values())
+    for event in events:
+        if event.event_type != "ModelUsageObserved":
+            continue
+        attempt_id = event.payload.get("attempt_operation_id")
+        usage = event.payload.get("usage")
+        if attempt_id in attempts and isinstance(usage, Mapping) and usage.get("role") == "task_agent":
+            usage_by_attempt.setdefault(str(attempt_id), []).append(usage)
+    return {
+        key: math.fsum(pricing.price(usage) for usage in usage_by_attempt[attempt_id])
+        for key, attempt_id in completing.items()
+        if attempt_id in usage_by_attempt
+        and all(usage.get("usage_incomplete") is not True for usage in usage_by_attempt[attempt_id])
+    }
+
+
+def _tokens(usage: Mapping[str, JsonValue], key: str) -> int:
+    value = usage.get(key, 0)
+    if value is None:
+        return 0
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise TypeError(f"Model usage {key} must be a nonnegative integer")
+    return value
