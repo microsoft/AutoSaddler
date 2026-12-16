@@ -8,6 +8,7 @@ The V3 regression tests only ever pass ``ns="v3"``; only the recorder script pas
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import importlib
 import re
 from collections.abc import Callable, Mapping
@@ -95,12 +96,15 @@ def _store(m: Modules, run_dir: Path, run_id: str, hook=None):
 
 def _policies(m: Modules, *, batch_size=2, max_iterations=1, max_rollouts=100, acceptance=None, task_selection=None):
     p = m.policies
+    # V2 names the training-batch rule and the final ranking "acceptance" and "ranking"; V3 calls them the gate and
+    # the final selection. The policies are the same.
+    names = {field.name for field in dataclasses.fields(p.PolicyBundle)}
+    gate_key, final_key = ("gate", "final_selection") if "gate" in names else ("acceptance", "ranking")
     return p.PolicyBundle(
         task_selection=task_selection or p.FixedTaskSelectionPolicy(batch_size=batch_size),
-        acceptance=acceptance or p.MatchedValidStrictImprovement(),
         development=p.FullOnAcceptDevelopment(),
-        ranking=p.MeanDevelopmentRanking(),
         budget=p.BudgetPolicy(max_rollouts=max_rollouts, max_iterations=max_iterations),
+        **{gate_key: acceptance or p.MatchedValidStrictImprovement(), final_key: p.MeanDevelopmentRanking()},
     )
 
 

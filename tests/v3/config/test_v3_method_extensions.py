@@ -27,10 +27,12 @@ def _registry_with(recipe_change: dict):
     registry = default_registry()
     autosaddler = registry.methods["autosaddler"]
 
-    def toy(policies, settings):
-        return dataclasses.replace(autosaddler(policies, settings), method="toy", **recipe_change)
+    def toy(policies, settings, session_timeouts):
+        return dataclasses.replace(
+            autosaddler.factory(policies, settings, session_timeouts), method="toy", **recipe_change
+        )
 
-    registry.methods["toy"] = toy
+    registry.methods["toy"] = dataclasses.replace(autosaddler, factory=toy)
     return registry
 
 
@@ -70,9 +72,9 @@ def test_the_autosaddler_recipe_uses_no_extension_point() -> None:
     recipe = autosaddler_recipe(
         PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=1),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=1, max_iterations=1),
         )
     )

@@ -27,9 +27,36 @@ Every V3 config starts with `schema_version: autosaddler/v3`. It has the same se
 |---|---|
 | `method` | The optimization recipe (`type: autosaddler`) and its `settings` |
 | `scenario` | Plugin type and its settings: sources, datasets, evaluator and mutable harness surface |
-| `optimization` | Task selection, acceptance, development gate, ranking, budget, session retries and timeouts |
+| `optimization` | Task selection, objective, gate, development evaluation, final selection, budget, session retries and timeouts |
 | `provider` | Optimizer provider (`claude`, `copilot`, `codex` or `fake`), capabilities and settings |
 | `storage` | Durable run root; a relative `run_root` is resolved against the config file |
+
+### Objective, gate and final selection
+
+Three `optimization` entries decide what counts as better and what the run keeps:
+
+| Entry | Question | AutoSaddler default |
+|---|---|---|
+| `objective` (optional) | What "better" means | `{type: score}`: a higher score is better |
+| `gate` | Is an iteration's change kept? It compares the working harness and the change on the training batch | `{type: strict_improvement}`: the mean score over the matched valid observations must be strictly higher |
+| `final_selection` | Which candidate does the run return? It chooses among the development-evaluated candidates | `{type: best_on_development}`: the highest mean development score; `settings.tie_break` is `latest` (default) or `earliest` |
+
+```yaml
+optimization:
+  gate:
+    type: strict_improvement
+  development:
+    type: full_on_accept
+  final_selection:
+    type: best_on_development
+    settings: {tie_break: latest}
+```
+
+Each gate and final selection supports specific objectives, and each method accepts specific gates and final
+selections. A combination that does not fit is rejected before the run starts. V2 configs named the gate
+`acceptance` (`matched_valid_strict_improvement`) and the final selection `ranking` (`mean_development_score`, or
+`mean_development_score_earliest` for the earliest tie break). A V3 config that still uses those keys is rejected
+with the replacement in the error message.
 
 Configuration is strict and fail-closed. Unknown keys are rejected, and so are settings that do not match the
 scenario (for example a missing dataset file or a revision that is not a full commit). A run ID can be resumed
@@ -53,7 +80,7 @@ use V2 behaviour.
 |---|---|---|
 | `method.settings.parent_selection` | `latest_node` | Each iteration samples its training tasks first. A selection session that sees the batch then prepares the working harness by editing the latest candidate that reached the training gate, whether accepted or declined (V1's Session 0). The default, `accepted_pool`, lets an evolution session choose among accepted candidates without seeing the batch. Only scenarios with a `select` session support `latest_node`; currently that is `terminal_bench_2`. Other scenarios are rejected before the run starts. |
 | `optimization.task_selection.type` | `v1_epoch_shuffled` | V1's mini-batch sampler, which gives the same batch sequence for the same seed. The number of training tasks must be a multiple of `batch_size`. |
-| `optimization.ranking.type` | `mean_development_score_earliest` | Breaks ties in mean development score in favour of the earliest candidate, as V1 did. The default breaks them in favour of the latest. |
+| `optimization.final_selection.settings.tie_break` | `earliest` | Breaks ties in mean development score in favour of the earliest candidate, as V1 did. The default, `latest`, breaks them in favour of the latest. |
 | `optimization.budget.rollout_scope` | `development` | Counts only development-set rollouts toward `max_rollouts`, as V1's metric-call budget did. The default, `all`, counts every evaluation attempt. |
 | `provider.settings.tools` (Copilot) | `extended` | The pre-V3 Terminal-Bench 2 tool allowlist, which names the tools of both model families: `rg` and `apply_patch` for GPT models, `grep`, `edit` and `create` for Claude models, plus `read_bash`/`stop_bash`/`list_bash` and `web_fetch`. The default, `base`, is V2's list (`view`, `glob`, `grep`, `edit`, `bash`, `skill`, `web`); with it GPT models have no editing tool and edit files through `bash`. |
 

@@ -41,6 +41,31 @@ class NamedPolicyConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class NamedSettingsConfig:
+    """A registered policy and its settings, validated by the policy's factory."""
+
+    type: str
+    settings: Mapping[str, JsonValue]
+
+
+DEFAULT_OBJECTIVE = NamedSettingsConfig(type="score", settings={})
+
+# Keys renamed in V3; a configuration that still uses them gets this hint.
+RENAMED_OPTIMIZATION_KEYS = {
+    "acceptance": (
+        "optimization.acceptance was replaced by optimization.gate: "
+        "acceptance {type: matched_valid_strict_improvement} -> gate {type: strict_improvement}"
+    ),
+    "ranking": (
+        "optimization.ranking was replaced by optimization.final_selection: "
+        "ranking {type: mean_development_score} -> final_selection {type: best_on_development}; "
+        "ranking {type: mean_development_score_earliest} -> "
+        "final_selection {type: best_on_development, settings: {tie_break: earliest}}"
+    ),
+}
+
+
+@dataclass(frozen=True, slots=True)
 class BudgetConfig:
     max_rollouts: int
     max_iterations: int
@@ -51,9 +76,13 @@ class BudgetConfig:
 @dataclass(frozen=True, slots=True)
 class OptimizationConfig:
     task_selection: TaskSelectionConfig
-    acceptance: NamedPolicyConfig
+    # What "better" means; the gate and the final selection must support it.
+    objective: NamedSettingsConfig
+    # Whether an iteration's change is kept (compared on the training batch).
+    gate: NamedSettingsConfig
     development: NamedPolicyConfig
-    ranking: NamedPolicyConfig
+    # What the run returns, chosen among the development-evaluated candidates.
+    final_selection: NamedSettingsConfig
     budget: BudgetConfig
     diagnosis_patch_timeout_seconds: float
     selection_timeout_seconds: float
@@ -97,15 +126,19 @@ class RunConfig:
         scenario_value = _mapping(root["scenario"], "scenario")
         _exact(scenario_value, {"type", "settings"}, "scenario")
         optimization_value = _mapping(root["optimization"], "optimization")
+        renamed = [hint for key, hint in RENAMED_OPTIMIZATION_KEYS.items() if key in optimization_value]
+        if renamed:
+            raise ValueError("; ".join(renamed))
         required_optimization = {
             "task_selection",
-            "acceptance",
+            "gate",
             "development",
-            "ranking",
+            "final_selection",
             "budget",
             "diagnosis_patch_timeout_seconds",
         }
         optional_optimization = {
+            "objective",
             "selection_timeout_seconds",
             "reflection_timeout_seconds",
             "session_retries",
@@ -139,9 +172,14 @@ class RunConfig:
             {"type", "batch_size", "seed"},
             "optimization.task_selection",
         )
-        acceptance = _named_policy(optimization_value["acceptance"], "optimization.acceptance")
+        objective = (
+            _named_settings(optimization_value["objective"], "optimization.objective")
+            if "objective" in optimization_value
+            else DEFAULT_OBJECTIVE
+        )
+        gate = _named_settings(optimization_value["gate"], "optimization.gate")
         development = _named_policy(optimization_value["development"], "optimization.development")
-        ranking = _named_policy(optimization_value["ranking"], "optimization.ranking")
+        final_selection = _named_settings(optimization_value["final_selection"], "optimization.final_selection")
         budget_value = _mapping(optimization_value["budget"], "optimization.budget")
         _required_and_allowed(
             budget_value,
@@ -191,9 +229,10 @@ class RunConfig:
                     batch_size=_positive_int(task_selection["batch_size"], "optimization.task_selection.batch_size"),
                     seed=_nonnegative_int(task_selection.get("seed", 0), "optimization.task_selection.seed"),
                 ),
-                acceptance=acceptance,
+                objective=objective,
+                gate=gate,
                 development=development,
-                ranking=ranking,
+                final_selection=final_selection,
                 budget=BudgetConfig(
                     max_rollouts=_positive_int(budget_value["max_rollouts"], "optimization.budget.max_rollouts"),
                     max_iterations=_positive_int(budget_value["max_iterations"], "optimization.budget.max_iterations"),
@@ -226,6 +265,15 @@ def _named_policy(value: object, path: str) -> NamedPolicyConfig:
     mapping = _mapping(value, path)
     _exact(mapping, {"type"}, path)
     return NamedPolicyConfig(type=_required_string(mapping, "type", path))
+
+
+def _named_settings(value: object, path: str) -> NamedSettingsConfig:
+    mapping = _mapping(value, path)
+    _required_and_allowed(mapping, {"type"}, {"type", "settings"}, path)
+    return NamedSettingsConfig(
+        type=_required_string(mapping, "type", path),
+        settings=_json_mapping(mapping.get("settings", {}), f"{path}.settings"),
+    )
 
 
 def _mapping(value: object, path: str) -> Mapping[str, Any]:

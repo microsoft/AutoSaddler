@@ -45,9 +45,9 @@ def _run(tmp_path: Path, **components):
     )
     policies = PolicyBundle(
         task_selection=EpochShuffledTaskSelectionPolicy(batch_size=2, seed=0),
-        acceptance=MatchedValidStrictImprovement(),
+        gate=MatchedValidStrictImprovement(),
         development=FullOnAcceptDevelopment(),
-        ranking=MeanDevelopmentRanking(),
+        final_selection=MeanDevelopmentRanking(),
         budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
     )
     recipe = autosaddler_recipe(policies)
