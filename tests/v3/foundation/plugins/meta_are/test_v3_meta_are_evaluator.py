@@ -269,3 +269,67 @@ def _write_results(
             encoding="utf-8",
         )
     return raw_results, hf_dir, lite_dir
+
+
+def _normalize(tmp_path: Path, rows, *, cached: list[int] | None, drop_traces: bool = False, **options):
+    from autosaddler.v3.plugins.meta_are.evaluator import MetaAREResultNormalizer
+
+    tmp_path.mkdir(parents=True)
+    raw_results, hf_dir, lite_dir = _write_results(tmp_path, rows)
+    for path in lite_dir.iterdir():
+        value = json.loads(path.read_text())
+        if cached is not None:
+            value["per_agent_llm_usage_stats"]["default"]["cached_input_tokens"] = cached
+        path.write_text(json.dumps(value) + "\n")
+    if drop_traces:
+        for path in (*hf_dir.iterdir(), *lite_dir.iterdir()):
+            path.unlink()
+    return MetaAREResultNormalizer(evaluator_fingerprint="meta-are-test/v1", **options).normalize(
+        raw_results=raw_results,
+        hf_trace_dir=hf_dir,
+        lite_trace_dir=lite_dir,
+        candidate_id=CANDIDATE_ID,
+        requested_cases=(Case("case-a", "train", {}),),
+        repetitions=1,
+        artifact_dir=tmp_path / "normalized",
+    )
+
+
+def test_usage_records_carry_cached_input_and_are_incomplete_without_it(tmp_path: Path) -> None:
+    row = _row("case-a", run_number=1, status="success", score=1.0)
+    with_cache = _normalize(tmp_path / "cached", [row], cached=[3])[0].metadata["model_usage"][0]
+    assert (with_cache["input_tokens"], with_cache["cached_input_tokens"], with_cache["uncached_input_tokens"]) == (
+        8,
+        3,
+        5,
+    )
+    assert with_cache["usage_incomplete"] is False
+    without = _normalize(tmp_path / "uncached", [row], cached=None)[0].metadata["model_usage"][0]
+    assert without["cached_input_tokens"] is None and without["usage_incomplete"] is True
+
+
+def _timeout_row():
+    row = _row("case-a", run_number=None, status="failed", score=0.0, has_exception=True)
+    row["metadata"]["exception_type"] = "ScenarioTimeoutError"  # type: ignore[index]
+    return row
+
+
+def test_timeout_without_complete_usage_can_be_an_execution_error(tmp_path: Path) -> None:
+    unaccounted = _normalize(
+        tmp_path / "unaccounted",
+        [_timeout_row()],
+        cached=None,
+        drop_traces=True,
+        timeout_without_complete_usage="execution_error",
+    )[0]
+    assert unaccounted.disposition == "execution_error" and unaccounted.score is None
+    incomplete = _normalize(
+        tmp_path / "incomplete", [_timeout_row()], cached=None, timeout_without_complete_usage="execution_error"
+    )[0]
+    assert incomplete.disposition == "execution_error"
+    accounted = _normalize(
+        tmp_path / "accounted", [_timeout_row()], cached=[0], timeout_without_complete_usage="execution_error"
+    )[0]
+    assert accounted.disposition == "task_failure" and accounted.score == 0.0
+    default = _normalize(tmp_path / "default", [_timeout_row()], cached=None, drop_traces=True)[0]
+    assert default.disposition == "task_failure"

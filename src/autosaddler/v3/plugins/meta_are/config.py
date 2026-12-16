@@ -70,6 +70,15 @@ _EXPECTED_KEYS = {
     "import_check",
     "capability_phase_iterations",
 }
+# Optional keys, with the value used when they are left out. A default is not recorded in the resolved settings,
+# so configs without the key keep their execution fingerprint.
+_OPTIONAL_KEYS = {
+    # How a scenario timeout whose task-agent usage is missing or incomplete counts: as the task's failure (its
+    # score is used), or as an execution error that the infrastructure retries rerun. A method that prices every
+    # observation from task-agent usage needs execution_error.
+    "timeout_without_complete_usage": "task_failure",
+}
+_TIMEOUT_WITHOUT_COMPLETE_USAGE = ("task_failure", "execution_error")
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +119,7 @@ class MetaARESettings:
     infrastructure_retries: int
     import_check: str
     capability_phase_iterations: int
+    timeout_without_complete_usage: str
     pyproject_sha256: str
     uv_lock_sha256: str
     responses_runtime_sha256: str | None
@@ -119,7 +129,7 @@ class MetaARESettings:
     @classmethod
     def from_mapping(cls, value: Mapping[str, JsonValue], *, base_dir: Path) -> "MetaARESettings":
         missing = sorted(_EXPECTED_KEYS - value.keys())
-        extra = sorted(value.keys() - _EXPECTED_KEYS)
+        extra = sorted(value.keys() - _EXPECTED_KEYS - _OPTIONAL_KEYS.keys())
         if missing or extra:
             raise ValueError(f"Invalid Meta-ARE settings keys: missing={missing}, unexpected={extra}")
 
@@ -256,6 +266,15 @@ class MetaARESettings:
                 value["capability_phase_iterations"], "capability_phase_iterations"
             ),
         }
+        timeout_without_complete_usage = value.get(
+            "timeout_without_complete_usage", _OPTIONAL_KEYS["timeout_without_complete_usage"]
+        )
+        if timeout_without_complete_usage not in _TIMEOUT_WITHOUT_COMPLETE_USAGE:
+            raise ValueError(
+                f"timeout_without_complete_usage must be one of {list(_TIMEOUT_WITHOUT_COMPLETE_USAGE)}"
+            )
+        if timeout_without_complete_usage != _OPTIONAL_KEYS["timeout_without_complete_usage"]:
+            resolved["timeout_without_complete_usage"] = timeout_without_complete_usage
         fingerprint = sha256_digest(canonical_json(resolved))
         return cls(
             source_repo=source_repo,
@@ -294,6 +313,7 @@ class MetaARESettings:
             infrastructure_retries=int(resolved["infrastructure_retries"]),
             import_check=str(resolved["import_check"]),
             capability_phase_iterations=int(resolved["capability_phase_iterations"]),
+            timeout_without_complete_usage=str(timeout_without_complete_usage),
             pyproject_sha256=str(resolved["pyproject_sha256"]),
             uv_lock_sha256=str(resolved["uv_lock_sha256"]),
             responses_runtime_sha256=_as_optional_string(

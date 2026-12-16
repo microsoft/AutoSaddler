@@ -26,10 +26,13 @@ class IncompleteMetaAREResultsError(ValueError):
 
 
 class MetaAREResultNormalizer:
-    def __init__(self, *, evaluator_fingerprint: str) -> None:
+    def __init__(self, *, evaluator_fingerprint: str, timeout_without_complete_usage: str = "task_failure") -> None:
         if not evaluator_fingerprint:
             raise ValueError("Meta-ARE evaluator fingerprint must be non-empty")
+        if timeout_without_complete_usage not in {"task_failure", "execution_error"}:
+            raise ValueError("timeout_without_complete_usage must be task_failure or execution_error")
         self.evaluator_fingerprint = evaluator_fingerprint
+        self.timeout_without_complete_usage = timeout_without_complete_usage
 
     def normalize(
         self,
@@ -114,6 +117,15 @@ class MetaAREResultNormalizer:
             model_usage = _model_usage_records(hf_value, lite_value)
             task_agent_usage = [item for item in model_usage if item["role"] == "task_agent"]
             judge_usage = [item for item in model_usage if item["role"] == "judge"]
+            if (
+                scenario_timed_out
+                and self.timeout_without_complete_usage == "execution_error"
+                and not _complete_task_agent_usage(task_agent_usage)
+            ):
+                # The timeout cannot count as a valid result whose cost is unaccounted; the bounded infrastructure
+                # retries rerun it.
+                disposition = "execution_error"
+                normalized_score = None
             normalized_trace_path = None
             if hf_path is not None and lite_path is not None:
                 normalized_trace_path = artifact_dir / "traces" / f"{case_id}-{repetition}.json"
@@ -193,6 +205,7 @@ class MetaAREEvaluator:
         evaluator_fingerprint: str,
         artifact_root: Path,
         infrastructure_retries: int,
+        timeout_without_complete_usage: str = "task_failure",
     ) -> None:
         if infrastructure_retries < 0:
             raise ValueError("Meta-ARE infrastructure retries cannot be negative")
@@ -200,7 +213,10 @@ class MetaAREEvaluator:
         self.runner = runner
         self.artifact_root = artifact_root.resolve()
         self.infrastructure_retries = infrastructure_retries
-        self.normalizer = MetaAREResultNormalizer(evaluator_fingerprint=evaluator_fingerprint)
+        self.normalizer = MetaAREResultNormalizer(
+            evaluator_fingerprint=evaluator_fingerprint,
+            timeout_without_complete_usage=timeout_without_complete_usage,
+        )
         self.fingerprint = evaluator_fingerprint
 
     async def evaluate(
@@ -583,6 +599,7 @@ def _usage_records(
         if isinstance(calls, bool) or not isinstance(calls, int) or calls < 0:
             raise TypeError(f"Meta-ARE {role} total_llm_calls must be nonnegative")
         prompt = _usage_series(stats.get("prompt_tokens"), calls, "prompt_tokens")
+        cached = _usage_series(stats.get("cached_input_tokens"), calls, "cached_input_tokens")
         completion = _usage_series(stats.get("completion_tokens"), calls, "completion_tokens")
         total = _usage_series(stats.get("total_tokens"), calls, "total_tokens")
         reasoning = _usage_series(stats.get("reasoning_tokens"), calls, "reasoning_tokens")
@@ -593,7 +610,10 @@ def _usage_records(
             integer=False,
         )
         for index in range(calls):
-            input_tokens = int(prompt[index] or 0)
+            cached_input_tokens = int(cached[index]) if cached[index] is not None else None
+            input_tokens = int(prompt[index]) if prompt[index] is not None else (cached_input_tokens or 0)
+            if prompt[index] is not None and cached_input_tokens is not None and cached_input_tokens > input_tokens:
+                raise ValueError("Meta-ARE cached input tokens exceed total input tokens")
             output_tokens = int(completion[index] or 0)
             reasoning_tokens = int(reasoning[index] or 0)
             if reasoning_tokens > output_tokens:
@@ -601,6 +621,12 @@ def _usage_records(
             records.append(
                 {
                     "input_tokens": input_tokens,
+                    "cached_input_tokens": cached_input_tokens,
+                    "uncached_input_tokens": (
+                        input_tokens - cached_input_tokens
+                        if prompt[index] is not None and cached_input_tokens is not None
+                        else None
+                    ),
                     "output_tokens": output_tokens,
                     "reasoning_tokens": reasoning_tokens,
                     "provider_reported_total_tokens": (int(total[index]) if total[index] is not None else None),
@@ -608,7 +634,8 @@ def _usage_records(
                     "role": role,
                     "duration_seconds": (float(duration[index]) if duration[index] is not None else None),
                     "agent_id": agent_id,
-                    "usage_incomplete": prompt[index] is None or completion[index] is None,
+                    # A call is complete only when it reports prompt, completion and cached-input counts.
+                    "usage_incomplete": prompt[index] is None or completion[index] is None or cached[index] is None,
                 }
             )
     return records
@@ -633,6 +660,15 @@ def _usage_series(
     return values
 
 
+def _complete_task_agent_usage(records: Sequence[Mapping[str, object]]) -> bool:
+    """At least one task-agent call, every call complete, and some tokens to price."""
+    return (
+        bool(records)
+        and all(item["usage_incomplete"] is not True for item in records)
+        and sum(int(item["input_tokens"]) + int(item["output_tokens"]) for item in records) > 0
+    )
+
+
 def _usage_summary(records: Sequence[Mapping[str, object]]) -> dict[str, int]:
     return {
         "calls": len(records),
@@ -648,6 +684,7 @@ def _usage_from_record(value: object) -> Usage:
         raise TypeError("Meta-ARE model usage record must be an object")
     return Usage(
         input_tokens=int(value.get("input_tokens", 0)),
+        cached_input_tokens=int(value.get("cached_input_tokens") or 0),
         output_tokens=int(value.get("output_tokens", 0)),
         reasoning_tokens=int(value.get("reasoning_tokens", 0)),
         provider_reported_total_tokens=(
