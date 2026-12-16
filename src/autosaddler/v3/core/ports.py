@@ -167,6 +167,14 @@ class ScenarioComponents:
     # Whether the evaluator records the task agent's model usage (``ModelUsageObserved`` with role ``task_agent``)
     # for every completed attempt, so a method can price each observation.
     task_agent_usage: bool = False
+    # Optional: the one way a scenario plugin gives a method benchmark-specific behaviour. Called with the method's
+    # name and the method's support object (``Recipe.method_support``: what the method offers a variant, typed by a
+    # protocol the plugin checks, so the plugin never imports method code); returns the benchmark's own variant of
+    # these components for that method (for example other prompts, evidence or provenance), or ``None`` to keep
+    # these. See ``orchestrator.recipe.adapt_scenario``.
+    method_variant: Callable[[str, object], "ScenarioComponents | None"] | None = None
+    # The method these components were adapted to by ``method_variant`` (``None``: not adapted).
+    method: str | None = None
 
     def __post_init__(self) -> None:
         if not self.name or not self.version:

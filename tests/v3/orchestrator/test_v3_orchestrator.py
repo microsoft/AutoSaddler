@@ -11,6 +11,7 @@ import pytest
 from autosaddler.v3.core.domain import canonical_json, sha256_digest
 from autosaddler.v3.core.policies import BudgetPolicy
 from autosaddler.v3.orchestrator import FinalChoice, Iteration, Orchestrator, Outcome, Recipe, RecipeError, Services
+from autosaddler.v3.orchestrator.recipe import adapt_scenario, uses_prompt_overlay
 from autosaddler.v3.plugins.fake import FakeScenarioSettings, build_fake_components
 from autosaddler.v3.providers.fake import FakeAgentProvider, PaidWorkLedger
 from autosaddler.v3.storage.local import LocalRunStore
@@ -694,3 +695,86 @@ def test_recorded_session_kinds_may_omit_unused_base_kinds() -> None:
         _recipe(Log()), session_kinds=("prepare", "diagnose_patch", "reflect"), session_timeouts={"prepare": 5.0}
     )
     recipe.validate()
+
+
+# --- scenario variants: a plugin's own components for a method ----------------------------------------------------
+
+
+@dataclass
+class VariantLog:
+    calls: list = field(default_factory=list)
+
+
+def _with_variant(scenario, log: VariantLog, *, for_method: str = "toy"):
+    """The scenario with a variant for ``for_method`` whose prompt pack and provenance record the method's support."""
+
+    def variant(method, support):
+        log.calls.append((method, support))
+        if method != for_method:
+            return None
+        return dataclasses.replace(
+            scenario,
+            prompt_pack=("variant", support),
+            resolved_entities={**scenario.resolved_entities, "resolved/variant.json": {"support": str(support)}},
+        )
+
+    return dataclasses.replace(scenario, method_variant=variant)
+
+
+def test_a_scenario_variant_replaces_the_components_for_its_method(tmp_path: Path) -> None:
+    store, scenario, provider, _ = _fixture(tmp_path)
+    log = VariantLog()
+    overlay = TaggingOverlay()
+    recipe = dataclasses.replace(_recipe(Log()), method_support="support", prompt_overlay=overlay)
+
+    adapted = adapt_scenario(_with_variant(scenario, log), recipe)
+
+    assert log.calls == [("toy", "support")]
+    assert adapted.method == "toy" and adapted.method_variant is None
+    assert adapted.prompt_pack == ("variant", "support")
+    assert adapted.resolved_entities["resolved/variant.json"] == {"support": "support"}
+    # Idempotent: the registry and the orchestrator both adapt, the variant is built once.
+    assert adapt_scenario(adapted, recipe) is adapted
+    assert not uses_prompt_overlay(adapted, recipe)
+
+    orchestrator = Orchestrator(
+        store=store,
+        scenario=adapted,
+        provider=provider,
+        recipe=recipe,
+        budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
+        session_timeouts=TIMEOUTS,
+    )
+    # The variant renders the method's sessions itself: the method's prompt overlay does not wrap it.
+    assert overlay.wrapped == []
+    assert orchestrator.services.scenario.prompt_pack == ("variant", "support")
+    assert log.calls == [("toy", "support")]
+
+
+def test_without_a_variant_for_the_method_the_components_and_the_prompt_overlay_apply(tmp_path: Path) -> None:
+    store, scenario, provider, _ = _fixture(tmp_path)
+    log = VariantLog()
+    overlay = TaggingOverlay()
+    with_variant = _with_variant(scenario, log, for_method="other")
+
+    # A variant for another method keeps the components.
+    recipe = dataclasses.replace(_recipe(Log()), method_support="support", prompt_overlay=overlay)
+    assert adapt_scenario(with_variant, recipe) is with_variant
+    assert log.calls == [("toy", "support")]
+    assert uses_prompt_overlay(with_variant, recipe)
+
+    # A recipe without method_support never asks for a variant.
+    plain = dataclasses.replace(_recipe(Log()), prompt_overlay=overlay)
+    assert adapt_scenario(with_variant, plain) is with_variant
+    assert log.calls == [("toy", "support")]
+
+    orchestrator = Orchestrator(
+        store=store,
+        scenario=with_variant,
+        provider=provider,
+        recipe=recipe,
+        budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
+        session_timeouts=TIMEOUTS,
+    )
+    assert overlay.wrapped == [(scenario.prompt_pack, store)]
+    assert orchestrator.services.scenario.prompt_pack == ("tagged", scenario.prompt_pack)

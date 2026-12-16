@@ -81,3 +81,41 @@ def test_the_autosaddler_recipe_uses_no_extension_point() -> None:
     assert not recipe.session_timeouts and not recipe.session_kinds and recipe.prompt_overlay is None
     assert not recipe.resolved_entities and not recipe.scenario_features
     assert set(recipe.describe()) == {"schema_version", "method", "start", "iteration", "state", "final", "parameters"}
+
+
+def test_a_scenario_variant_for_the_method_is_used_and_recorded(tmp_path: Path) -> None:
+    """A recipe with method_support gets the scenario's variant; the run records the variant's provenance."""
+    registry = _registry_with({"method_support": "toy-support"})
+    fake = registry.scenarios["fake"]
+    calls = []
+
+    def with_variant(**kwargs):
+        components = fake(**kwargs)
+
+        def variant(method, support):
+            calls.append((method, support))
+            return dataclasses.replace(
+                components, resolved_entities={**components.resolved_entities, "resolved/toy_variant.json": "toy\n"}
+            )
+
+        return dataclasses.replace(components, method_variant=variant)
+
+    registry.scenarios["fake"] = with_variant
+    runtime = build_runtime(_config(tmp_path, "toy"), run_id="toy", registry=registry)
+
+    assert calls == [("toy", "toy-support")]
+    assert runtime.scenario.method == "toy" and runtime.orchestrator.scenario is runtime.scenario
+    assert (runtime.store.run_dir / "resolved/toy_variant.json").read_text() == "toy\n"
+
+    # Without method_support the variant is not asked for, and nothing is recorded for it.
+    registry.methods["toy"] = dataclasses.replace(
+        registry.methods["toy"],
+        factory=lambda policies, settings, timeouts: dataclasses.replace(
+            registry.methods["autosaddler"].factory(policies, settings, timeouts), method="toy"
+        ),
+    )
+    (tmp_path / "plain").mkdir()
+    plain = build_runtime(_config(tmp_path / "plain", "toy"), run_id="toy", registry=registry)
+    assert calls == [("toy", "toy-support")]
+    assert plain.scenario.method is None
+    assert not (plain.store.run_dir / "resolved/toy_variant.json").exists()

@@ -3,21 +3,23 @@
 A recipe is plain data. The orchestrator checks it before any model call: every input a step needs is
 produced by an earlier step, step names are unique, and each deferred-work kind has exactly one handler.
 
-A recipe may also add session kinds of its own (with their timeouts), wrap the benchmark's prompt pack with a prompt
-overlay that adds the method's prompts, record method-specific provenance with the run, and name optional scenario
-features it needs (checked when the run is configured).
+A recipe may also add session kinds of its own (with their timeouts), offer a scenario plugin a support object for
+the plugin's own variant of its components (``method_support``; the variant is the one way a plugin gives a method
+benchmark-specific behaviour, see ``adapt_scenario``), wrap the prompt pack of a benchmark without such a variant
+with a prompt overlay that adds the method's prompts, record method-specific provenance with the run, and name
+optional scenario features it needs (checked when the run is configured).
 """
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from autosaddler.v3.core.domain import Candidate, Evaluation, JsonValue
 
 if TYPE_CHECKING:
-    from autosaddler.v3.core.ports import PromptPack
+    from autosaddler.v3.core.ports import PromptPack, ScenarioComponents
     from autosaddler.v3.orchestrator.context import Iteration, Services
     from autosaddler.v3.storage.local import LocalRunStore
 
@@ -129,6 +131,9 @@ class Recipe:
     session_kinds: tuple[str, ...] = ()
     # Optional ``ScenarioComponents`` features the recipe needs (for example ``task_agent_usage``).
     scenario_features: frozenset[str] = frozenset()
+    # Passed to the benchmark's ``method_variant``: what the method gives a benchmark that adapts itself to the
+    # method (for example the method's records or prompt assets). ``None``: no benchmark variant is used.
+    method_support: object | None = None
 
     def validate(self) -> None:
         if not self.method:
@@ -211,3 +216,23 @@ class Recipe:
         if self.prompt_overlay is not None:
             description["prompt_overlay"] = self.prompt_overlay.name
         return description
+
+
+def adapt_scenario(scenario: "ScenarioComponents", recipe: Recipe) -> "ScenarioComponents":
+    """The benchmark's own variant of its components for the recipe's method, when it has one.
+
+    Idempotent: components already adapted to the method are returned unchanged. A benchmark without a variant (or
+    a recipe without ``method_support``) keeps its components; the recipe's prompt overlay then applies instead
+    (see ``uses_prompt_overlay``).
+    """
+    if scenario.method == recipe.method or recipe.method_support is None or scenario.method_variant is None:
+        return scenario
+    variant = scenario.method_variant(recipe.method, recipe.method_support)
+    if variant is None:
+        return scenario
+    return replace(variant, method=recipe.method, method_variant=None)
+
+
+def uses_prompt_overlay(scenario: "ScenarioComponents", recipe: Recipe) -> bool:
+    """The prompt overlay applies to benchmarks that do not render the method's sessions themselves."""
+    return recipe.prompt_overlay is not None and scenario.method != recipe.method

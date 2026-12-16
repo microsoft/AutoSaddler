@@ -31,7 +31,7 @@ from autosaddler.v3.core.serde import record
 from autosaddler.v3.foundation.evaluations import EvaluationRunner
 from autosaddler.v3.foundation.sessions import SessionRunner
 from autosaddler.v3.orchestrator.context import Iteration, Outcome, Services
-from autosaddler.v3.orchestrator.recipe import OUTCOME_SLOT, Recipe
+from autosaddler.v3.orchestrator.recipe import OUTCOME_SLOT, Recipe, adapt_scenario, uses_prompt_overlay
 from autosaddler.v3.storage.local import LocalRunStore
 
 _RESERVED_COMPLETION_FIELDS = frozenset(
@@ -72,7 +72,8 @@ class Orchestrator:
         overlapping = sorted(recipe.session_timeouts.keys() & session_timeouts.keys())
         if overlapping:
             raise ValueError(f"Recipe session kinds already have configured timeouts: {overlapping}")
-        if recipe.prompt_overlay is not None:
+        scenario = adapt_scenario(scenario, recipe)
+        if recipe.prompt_overlay is not None and uses_prompt_overlay(scenario, recipe):
             scenario = replace(scenario, prompt_pack=recipe.prompt_overlay.wrap(scenario.prompt_pack, store))
         self.store = store
         self.scenario = scenario

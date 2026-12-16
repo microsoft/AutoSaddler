@@ -22,6 +22,7 @@ from autosaddler.v3.core.policies import (
 from autosaddler.v3.core.ports import AgentProvider, ScenarioComponents
 from autosaddler.v3.methods.autosaddler import PARENT_SELECTIONS, autosaddler_recipe
 from autosaddler.v3.orchestrator import Orchestrator, Recipe
+from autosaddler.v3.orchestrator.recipe import adapt_scenario
 from autosaddler.v3.plugins.api import (
     SCENARIO_PLUGIN_API_VERSION,
     SCENARIO_PLUGIN_ENTRY_POINT_GROUP,
@@ -406,6 +407,8 @@ def build_runtime(
             "method.settings.parent_selection latest_node needs a scenario with a select session; "
             f"{scenario.name!r} has none, so use accepted_pool"
         )
+    # A benchmark with its own variant for the method uses it; record the variant's provenance.
+    scenario = adapt_scenario(scenario, recipe)
     resolved_entities = _resolved_entities(
         config,
         scenario,
