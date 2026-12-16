@@ -1,7 +1,9 @@
-"""ParetoSaddler's additions to a benchmark's prompts.
+"""ParetoSaddler's prompt overlay for benchmarks that do not render the method's sessions themselves.
 
-The research branch replaced the shared methodology with Pareto variants. Here the method appends its guidance to
-the benchmark's own prompts instead, so benchmark prompts and non-Pareto runs stay unchanged (I-09, I-10):
+The research branch rendered ParetoSaddler's sessions only in the Meta-ARE plugin, from a Pareto methodology that
+replaced the shared one. V3's Meta-ARE plugin does the same through its variant for the method (see ``records`` and
+``ScenarioComponents.method_variant``); this overlay does not apply to it. Other benchmarks (which the research branch
+did not support) keep their prompts, and the method appends its guidance:
 
 * ``prepare`` is built from the benchmark's ``evolve`` session: the benchmark's workspace, history and output
   contract, with the preparation task and two more output fields (``changed_paths``, ``donor_candidate_ids``).
@@ -56,7 +58,7 @@ class _ParetoPromptPack:
 
     def session(self, kind: SessionKind, context: Mapping[str, JsonValue]) -> SessionSpec:
         if kind == PREPARATION_KIND:
-            spec = _preparation(self.base.session("evolve", context))
+            spec = _preparation(self.base.session("evolve", context), context)
         else:
             spec = self.base.session(kind, context)
             if kind in _ASSETS:
@@ -105,11 +107,17 @@ class _ParetoPromptPack:
         )
 
 
-def _preparation(evolve: SessionSpec) -> SessionSpec:
+def _preparation(evolve: SessionSpec, context: Mapping[str, JsonValue]) -> SessionSpec:
     schema = dict(evolve.output_schema)
     properties = dict(schema.get("properties", {}))  # type: ignore[arg-type]
     properties["changed_paths"] = {"type": "array", "items": {"type": "string"}, "uniqueItems": True}
-    properties["donor_candidate_ids"] = {"type": "array", "items": {"type": "string"}, "uniqueItems": True}
+    # Donors are the eligible archive members, as in the research branch's output schema.
+    donors = [item for item in context.get("donor_candidate_ids") or [] if isinstance(item, str)]  # type: ignore[union-attr]
+    properties["donor_candidate_ids"] = {
+        "type": "array",
+        "uniqueItems": True,
+        **({"items": {"type": "string", "enum": donors}} if donors else {"maxItems": 0}),
+    }
     required = list(schema.get("required", []))  # type: ignore[arg-type]
     required += [key for key in ("changed_paths", "donor_candidate_ids") if key not in required]
     return dataclasses.replace(

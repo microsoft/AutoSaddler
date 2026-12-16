@@ -22,7 +22,7 @@ from autosaddler.v3.core.policies import DevelopmentDecision, FullOnAcceptDevelo
 from autosaddler.v3.core.ports import CompositionPlan, MutationContext
 from autosaddler.v3.core.run_state import RunState
 from autosaddler.v3.core.serde import candidate_from, record
-from autosaddler.v3.foundation.sessions import SessionRetriesExhausted
+from autosaddler.v3.foundation.sessions import ModifiedPreparationFailure, SessionRetriesExhausted
 from autosaddler.v3.methods.paretosaddler.cost import Pricing, observation_costs
 from autosaddler.v3.methods.paretosaddler.screen import (
     PARETO_DECISION_SCHEMA_VERSION,
@@ -276,7 +276,8 @@ class ArchivePreparation:
                 spec=spec,
                 source_workspace=mutation_session.workspace,
                 mutation_session=mutation_session,
-                result_validator=lambda value: preparation_failure_reason(value, base.candidate_id),
+                result_validator=lambda value: preparation_failure_reason(value, base.candidate_id, donors),
+                reject_changed_failure=True,
                 metrics_context={
                     "stage": "proposal.preparation",
                     "iteration": number,
@@ -304,6 +305,9 @@ class ArchivePreparation:
                         "preparation_rationale": rationale,
                     },
                 )
+        except ModifiedPreparationFailure as error:
+            # A failed attempt that changed its workspace is abandoned: the iteration ends (research branch).
+            prepared_id, status, rationale = None, "rejected", str(error)
         except SessionRetriesExhausted as error:
             status, rationale = "failed_unchanged", str(error)
         except (FileNotFoundError, TypeError, ValueError) as error:
@@ -340,8 +344,9 @@ class ArchivePreparation:
         )
 
 
-def preparation_failure_reason(result: SessionResult, current_id: str) -> str | None:
-    """The preparation output names the current candidate as its only parent and lists the donors it used."""
+def preparation_failure_reason(result: SessionResult, current_id: str, donors: Sequence[str]) -> str | None:
+    """The preparation output names the current candidate as its only parent and lists the donors it used, each an
+    eligible archive member (the research branch's output schema enumerated them)."""
     reason = selection_failure_reason(result, (current_id,))
     if reason is not None:
         return reason
@@ -350,6 +355,9 @@ def preparation_failure_reason(result: SessionResult, current_id: str) -> str | 
     used = output.get("donor_candidate_ids")
     if not isinstance(used, list) or any(not isinstance(item, str) for item in used):
         return "Preparation donor_candidate_ids must be a list of strings"
+    ineligible = sorted(set(used) - set(donors))
+    if ineligible:
+        return f"Preparation donor_candidate_ids are not eligible archive members: {ineligible}"
     if not isinstance(output.get("rationale"), str) or not output.get("rationale"):
         return "Preparation rationale must be a non-empty string"
     return None

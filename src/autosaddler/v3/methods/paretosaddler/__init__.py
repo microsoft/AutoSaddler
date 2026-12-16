@@ -9,7 +9,7 @@ Each iteration (in this order):
    is measured, using the batch and the other archive members as donors (it uses the batch, so it comes after it).
 4. ``minibatch_run_without_early_exit``: the batch is run even when every task succeeds, because a cheaper harness
    is an improvement too.
-5. ``failure_driven_patch``: the shared diagnosis and patch session (with Pareto guidance from the prompt overlay).
+5. ``failure_driven_patch``: the shared diagnosis and patch session (rendered from the Pareto methodology).
 6. ``quality_cost_screen``: the Bayesian bootstrap screen promotes the child when it is promising (more accurate or
    cheaper) and safe (bounded accuracy loss) with enough joint support.
 7. ``development_on_promotion``: a promoted child is evaluated on the development set (once per candidate) and the
@@ -55,6 +55,7 @@ from autosaddler.v3.methods.paretosaddler.policies import (
     ScoreAndCostObjective,
 )
 from autosaddler.v3.methods.paretosaddler.prompts import ParetoPromptOverlay
+from autosaddler.v3.methods.paretosaddler.records import ParetoRecords
 from autosaddler.v3.methods.paretosaddler.screen import ParetoScreenParameters
 from autosaddler.v3.orchestrator.recipe import PromptOverlay, Recipe
 
@@ -112,6 +113,9 @@ def paretosaddler_recipe(
             "final_selection": final_selection,
         },
         prompt_overlay=overlay,  # type: ignore[arg-type]
+        # A benchmark with its own ParetoSaddler variant (Meta-ARE) renders the sessions from the method's
+        # methodology and records; the prompt overlay applies to the others.
+        method_support=ParetoRecords(pricing),
         session_timeouts={PREPARATION_KIND: prepare_timeout_seconds},
         session_kinds=(PREPARATION_KIND, "diagnose_patch", "reflect"),
         scenario_features=frozenset({"task_agent_usage"}),

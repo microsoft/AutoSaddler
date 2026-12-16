@@ -309,7 +309,7 @@ def test_overlay_runs_a_prepare_session_with_archive_and_cost_files(tmp_path: Pa
     assert "preparation" not in reflections[0] and reflections[1]["preparation"] == preparation
 
 
-def _preparing(updates_text: str, *, fail_apply: bool = False):
+def _preparing(updates_text: str, *, fail_apply: bool = False, donors: list[str] | None = None):
     def wrap(m, run):
         delegate = run.scenario.prompt_pack
 
@@ -327,7 +327,11 @@ def _preparing(updates_text: str, *, fail_apply: bool = False):
                     workspace_files={
                         **spec.workspace_files,
                         ".autosaddler/fake_response.json": json.dumps(
-                            {**response, "updates": {"instruction": updates_text}}
+                            {
+                                **response,
+                                "updates": {"instruction": updates_text},
+                                **({} if donors is None else {"donor_candidate_ids": donors}),
+                            }
                         ),
                     },
                 )
@@ -390,6 +394,23 @@ def test_rejected_preparation_ends_the_iteration_with_the_current(tmp_path: Path
     assert completed["resulting_candidate_id"] == preparation["base_candidate_id"]
     assert completed["evaluated_candidate_ids"] == [preparation["base_candidate_id"]]
     assert completed["promoted_candidate_id"] is None
+
+
+def test_preparation_naming_an_ineligible_donor_fails(tmp_path: Path) -> None:
+    """Donors must be eligible archive members (the research branch's output schema enumerated them). This fake's
+    edits are applied from the output, so the attempts leave their workspaces unchanged and are retried."""
+    _, store = _run(
+        tmp_path,
+        prompt_overlay=_preparing("prepared", donors=["sha256:" + "0" * 64]),
+        objectives={"baseline": (1.0, 4), "improved": (0.95, 2), "prepared": (0.95, 2), "next": (1.0, 1)},
+        patches=("improved", "next"),
+        train=("train-a", "train-b", "train-c", "train-d"),
+        max_iterations=2,
+    )
+    preparation = _payloads(store, "ExtensionStateChanged", PREPARATION_NAMESPACE)[0]
+    assert preparation["status"] == "failed_unchanged"
+    assert preparation["prepared_candidate_id"] == preparation["base_candidate_id"]
+    assert "donor_candidate_ids" in preparation["rationale"] and "is not one of" in preparation["rationale"]
 
 
 def test_recipe_describes_its_steps_and_settings() -> None:

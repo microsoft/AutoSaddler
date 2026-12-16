@@ -63,6 +63,17 @@ def observation_costs(
 ) -> dict[tuple[str, int], float]:
     """Cost per (case_id, repetition) of one evaluation: the priced task-agent usage of the attempt that completed
     each observation (the last completed attempt for that key). Observations without complete usage are left out."""
+    return {
+        key: math.fsum(pricing.price(usage) for usage in usages)
+        for key, usages in observation_usage(events, evaluation_operation_id).items()
+        if _complete(usages)
+    }
+
+
+def observation_usage(
+    events: Sequence[RunEvent], evaluation_operation_id: str
+) -> dict[tuple[str, int], list[Mapping[str, JsonValue]]]:
+    """The task-agent usage records of the attempt that completed each observation of one evaluation."""
     completing: dict[tuple[str, int], str] = {}
     for event in events:
         if event.event_type != "EvaluationAttemptCompleted":
@@ -82,12 +93,39 @@ def observation_costs(
         usage = event.payload.get("usage")
         if attempt_id in attempts and isinstance(usage, Mapping) and usage.get("role") == "task_agent":
             usage_by_attempt.setdefault(str(attempt_id), []).append(usage)
+    return {key: usage_by_attempt.get(attempt_id, []) for key, attempt_id in completing.items()}
+
+
+def cost_record(usages: Sequence[Mapping[str, JsonValue]], pricing: Pricing) -> dict[str, JsonValue]:
+    """An observation's cost as the research branch recorded it (its ``Cost`` with the input breakdown): one
+    rollout, and with complete usage the task-agent token counts and their price; otherwise no tokens and no price."""
+    if not _complete(usages):
+        return {
+            "rollouts": 1,
+            "sessions": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "wall_seconds": 0.0,
+            "currency_amount": None,
+            "cached_input_tokens": None,
+            "uncached_input_tokens": None,
+        }
+    input_tokens = sum(_tokens(usage, "input_tokens") for usage in usages)
+    cached_input_tokens = sum(_tokens(usage, "cached_input_tokens") for usage in usages)
     return {
-        key: math.fsum(pricing.price(usage) for usage in usage_by_attempt[attempt_id])
-        for key, attempt_id in completing.items()
-        if attempt_id in usage_by_attempt
-        and all(usage.get("usage_incomplete") is not True for usage in usage_by_attempt[attempt_id])
+        "rollouts": 1,
+        "sessions": 0,
+        "input_tokens": input_tokens,
+        "output_tokens": sum(_tokens(usage, "output_tokens") for usage in usages),
+        "wall_seconds": 0.0,
+        "currency_amount": math.fsum(pricing.price(usage) for usage in usages),
+        "cached_input_tokens": cached_input_tokens,
+        "uncached_input_tokens": input_tokens - cached_input_tokens,
     }
+
+
+def _complete(usages: Sequence[Mapping[str, JsonValue]]) -> bool:
+    return bool(usages) and all(usage.get("usage_incomplete") is not True for usage in usages)
 
 
 def _tokens(usage: Mapping[str, JsonValue], key: str) -> int:

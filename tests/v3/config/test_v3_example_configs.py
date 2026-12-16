@@ -137,3 +137,36 @@ def test_example_configs_name_only_public_endpoints_and_relative_paths(path: Pat
     assert "/mnt/" not in text
     for url in (word for word in text.split() if word.startswith(("http://", "https://"))):
         assert url.startswith(("https://api.openai.com/", "https://api.anthropic.com", "https://github.com/")), url
+
+
+def test_meta_are_paretosaddler_examples_use_the_research_scope_and_the_cached_input_revision() -> None:
+    """The ParetoSaddler examples mirror the research branch's configs (its wider ``are/simulation/apps`` scope) on the
+    public Meta-ARE commit that records cached input tokens; the other Meta-ARE examples keep their scope."""
+    from autosaddler.v3.plugins.meta_are.config import APPROVED_WRITABLE_PATHS, RESEARCH_WRITABLE_PATHS
+
+    pareto = sorted(CONFIGS.glob("meta_are_paretosaddler_*.yaml"))
+    assert [path.name for path in pareto] == ["meta_are_paretosaddler_full.yaml", "meta_are_paretosaddler_smoke.yaml"]
+    for path in sorted(CONFIGS.glob("meta_are*.yaml")):
+        settings = yaml.safe_load(path.read_text())["scenario"]["settings"]
+        expected = RESEARCH_WRITABLE_PATHS if path in pareto else APPROVED_WRITABLE_PATHS
+        assert settings["writable_paths"] == [item.as_posix() for item in expected], path.name
+        assert settings["base_revision"] == "dbf3f59cab650a4cc076923bc580b6851e9fb299", path.name
+
+
+def test_meta_are_paretosaddler_full_example_mirrors_the_research_full_config() -> None:
+    config = RunConfig.load(CONFIGS / "meta_are_paretosaddler_full.yaml")
+    settings = config.scenario.settings
+    assert config.method.type == "paretosaddler"
+    assert settings["train_manifest"].endswith("GAIA2/train.json")
+    assert settings["development_manifest"].endswith("GAIA2/val.json")
+    assert (settings["repetitions"], settings["max_concurrent"], settings["capability_phase_iterations"]) == (3, 3, 25)
+    assert settings["timeout_without_complete_usage"] == "execution_error"
+    assert config.optimization.budget.max_rollouts == 30000
+    assert config.optimization.budget.max_iterations == 2000
+    assert config.optimization.final_selection.settings == {"mode": "pareto"}
+    assert config.optimization.objective.settings["pricing"] == {
+        "input_usd_per_million": 5.0,
+        "cached_input_usd_per_million": 0.5,
+        "output_usd_per_million": 30.0,
+    }
+    assert config.provider.settings["provider"]["base_url"] == "https://api.openai.com/v1"
