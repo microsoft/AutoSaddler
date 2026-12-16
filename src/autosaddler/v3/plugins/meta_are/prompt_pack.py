@@ -12,6 +12,7 @@ from autosaddler.v3.prompting.assets import (
     prompt_composition_record,
     resolve_prompt_composition,
 )
+from autosaddler.v3.prompting.curriculum import CurriculumContract
 from autosaddler.v3.prompting.history import build_history_bundle
 from autosaddler.v3.prompting.models import SessionSpec
 from autosaddler.v3.storage.local import LocalRunStore
@@ -21,6 +22,13 @@ _PROMPTING_ROOT = Path(__file__).parents[2] / "prompting"
 _SESSION_CONTEXT_PATH = ".autosaddler/session_context.json"
 _TRAINING_EVIDENCE_PATH = ".autosaddler/training_evidence.json"
 _PROMPT_ASSETS_PATH = ".autosaddler/prompt_assets.json"
+# Meta-ARE's own response contracts for ActiveSaddler's curriculum sessions (as in the research branch): the
+# contract prompt under curriculum/prompts/ and the output schema version.
+_CURRICULUM_SCHEMA_VERSIONS = {
+    "extract_patterns": "autosaddler-meta-are-pattern-extraction/v1",
+    "decide_arm": "autosaddler-meta-are-arm-decision/v1",
+    "score_arms": "autosaddler-meta-are-arm-scoring/v1",
+}
 
 
 class MetaAREPromptPack:
@@ -279,6 +287,17 @@ def _composition(kind: str, skill_paths: Mapping[str, str | None]) -> PromptComp
             for name, relative_path in skill_paths.items()
         },
     )
+
+
+def curriculum_contracts() -> dict[str, CurriculumContract]:
+    """Meta-ARE's contracts for ActiveSaddler's curriculum sessions, by session kind (used by its variant)."""
+    return {
+        kind: CurriculumContract(
+            asset=_plugin_asset(f"curriculum/prompts/{kind}.md", f"meta_are.prompt.{kind}"),
+            schema_version=schema_version,
+        )
+        for kind, schema_version in _CURRICULUM_SCHEMA_VERSIONS.items()
+    }
 
 
 def meta_are_prompt_compositions() -> dict[str, PromptComposition]:

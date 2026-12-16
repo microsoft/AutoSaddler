@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 import yaml
 
-from autosaddler.v3.core.domain import JsonValue, sha256_digest
+from autosaddler.v3.core.domain import JsonValue, canonical_json, sha256_digest
 
 _REPLACEMENT = re.compile(r"\{\{([A-Z][A-Z0-9_]*)\}\}")
 _SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -113,7 +113,9 @@ def prompt_source_entities(
     *,
     plugin_root: Path,
     plugin_name: str,
+    exclude: tuple[str, ...] = (),
 ) -> dict[str, str | Mapping[str, JsonValue]]:
+    """Record the shared and plugin prompt sources; ``exclude`` names top-level plugin folders to leave out."""
     if not plugin_name or PurePosixPath(plugin_name).name != plugin_name:
         raise ValueError(f"Unsafe prompt plugin name: {plugin_name}")
     methodology_root = Path(__file__).parent / "methodology"
@@ -125,6 +127,7 @@ def prompt_source_entities(
         **{
             f"plugins/{plugin_name}/{path.relative_to(plugin_root).as_posix()}": path
             for path in sorted(plugin_root.rglob("*.md"))
+            if path.relative_to(plugin_root).parts[0] not in exclude
         },
     }
     if not sources:
@@ -184,6 +187,33 @@ def prompt_composition_record(
             for name, resolved in sorted(compositions.items())
         },
     }
+
+
+def prompt_assets_manifest(resolved: ResolvedPromptAssets) -> str:
+    """The ``.autosaddler/prompt_assets.json`` workspace file: the assets a session was composed from."""
+    return (
+        canonical_json(
+            {
+                "schema_version": "autosaddler-prompt-assets/v1",
+                "assets": [
+                    {
+                        "asset_id": asset.asset_id,
+                        "version": asset.version,
+                        "source": asset.source,
+                        "sha256": asset.sha256,
+                        "bytes": asset.bytes,
+                    }
+                    for asset in resolved.provenance
+                ],
+                "resolved": {
+                    "system_context_sha256": sha256_digest(resolved.system_context),
+                    "task_prompt_sha256": sha256_digest(resolved.task_prompt),
+                    "skill_sha256": {name: sha256_digest(content) for name, content in resolved.skills.items()},
+                },
+            }
+        )
+        + "\n"
+    )
 
 
 def _content_record(content: str) -> Mapping[str, JsonValue]:

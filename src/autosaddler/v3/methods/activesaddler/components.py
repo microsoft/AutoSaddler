@@ -273,12 +273,13 @@ class ActiveSaddlerHooks:
                 key: decision.get(key) for key in ("requested_action", "action", "rationale", "fallback_reason")
             }
         pulled = context.get("pulled_arm_id")
-        if isinstance(pulled, str) and pulled in state.patterns:
-            pattern = state.patterns[pulled]
+        arm = _sampled_arm(events, number, pulled) if isinstance(pulled, str) else None
+        if arm is not None:
+            # The pulled arm as the BatchSampled record shows it: its cases in training order.
             context["pulled_arm"] = {
                 "pattern_id": pulled,
-                "label": pattern.label,
-                "case_ids": list(pattern.case_ids),
+                "label": arm.get("label"),
+                "case_ids": arm.get("case_ids"),
             }
         return {TASK_SELECTION_CONTEXT_KEY: overlaid(context)}
 
@@ -364,6 +365,19 @@ def _namespaced(state: StatePayload) -> dict[str, Any]:
     if "namespace" in state:
         raise ValueError("Curriculum state payloads must not set their own namespace")
     return {"namespace": CURRICULUM_NAMESPACE, **state}
+
+
+def _sampled_arm(events: Sequence[RunEvent], iteration: int, pattern_id: str) -> Mapping[str, JsonValue] | None:
+    """The arm record of the iteration's BatchSampled provenance."""
+    for event in events:
+        if event.event_type != "BatchSampled" or event.payload.get("iteration") != iteration:
+            continue
+        provenance = event.payload.get("provenance")
+        arms = provenance.get("arms") if isinstance(provenance, Mapping) else None
+        for arm in arms if isinstance(arms, list) else ():
+            if isinstance(arm, Mapping) and arm.get("pattern_id") == pattern_id:
+                return arm
+    return None
 
 
 def _case_ids(value: object) -> tuple[str, ...]:

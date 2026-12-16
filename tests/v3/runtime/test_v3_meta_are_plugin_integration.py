@@ -313,6 +313,9 @@ def test_configured_meta_are_runs_full_engine_and_resumes_without_paid_work(
         "reflect",
     }
     assert any(asset["source"] == "shared/system/optimizer-invariants.md" for asset in prompt_assets["assets"])
+    # The curriculum contracts are recorded only by ActiveSaddler runs, under resolved/prompts/curriculum/.
+    assert not any("curriculum" in asset["source"] for asset in prompt_assets["assets"])
+    assert not (runtime.store.run_dir / "resolved/prompts/curriculum").exists()
     assert dataset_source["source_revision"] == "b" * 40
     assert dataset_source["source_descriptor"].endswith(".autosaddler-gaia2-source.json")
     assert dataset_source["content_digest"].startswith("sha256:")
@@ -644,6 +647,52 @@ def test_meta_are_fails_when_incomplete_result_coverage_exhausts_retries(
     assert len(runner.calls) == 2
     assert provider.calls == []
     assert len(runtime.store.events_of_type("EvaluationAttemptStarted")) == 2
+
+
+def _activesaddler_config(config_path: Path) -> Path:
+    """The integration fixture with ActiveSaddler."""
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config["method"] = {
+        "type": "activesaddler",
+        "settings": {
+            "softmax_temperature": 0.15,
+            "min_prob": 0.0,
+            "ema_eta": 0.9,
+            "pattern_extraction_timeout_seconds": 30,
+            "arm_scoring_timeout_seconds": 30,
+        },
+    }
+    config["optimization"]["task_selection"] = {"type": "epoch_shuffled", "batch_size": 1, "seed": 0}
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return config_path
+
+
+def test_meta_are_uses_its_activesaddler_variant_only_for_activesaddler(tmp_path: Path) -> None:
+    """ActiveSaddler's Meta-ARE runs get the research curriculum contracts through the plugin's variant."""
+    registry = default_registry()
+    registry.providers["scripted_meta_are"] = lambda **_kwargs: ScriptedMetaAREProvider()
+
+    (tmp_path / "default").mkdir()
+    (tmp_path / "active").mkdir()
+    default = build_runtime(_write_integration_fixture(tmp_path / "default"), run_id="default", registry=registry)
+    assert default.scenario.method is None and default.scenario.method_variant is not None
+    assert not (default.store.run_dir / "resolved/prompts/curriculum").exists()
+
+    config_path = _activesaddler_config(_write_integration_fixture(tmp_path / "active"))
+    active = build_runtime(config_path, run_id="active", registry=registry)
+    assert active.scenario.method == "activesaddler"
+    # The variant renders the curriculum sessions; the method's prompt overlay does not wrap it again.
+    assert active.orchestrator.scenario.prompt_pack is active.scenario.prompt_pack
+    assert active.scenario.prompt_pack.contracts["decide_arm"].schema_version == "autosaddler-meta-are-arm-decision/v1"
+    curriculum = json.loads((active.store.run_dir / "resolved/prompts/curriculum/assets.json").read_text())
+    assert {
+        f"plugins/meta_are/curriculum/prompts/{kind}.md" for kind in ("decide_arm", "extract_patterns", "score_arms")
+    } <= {item["source"] for item in curriculum["assets"]}
+    compositions = json.loads((active.store.run_dir / "resolved/prompts/curriculum/compositions.json").read_text())
+    assert {"decide_arm", "extract_patterns", "score_arms", "reflect.curriculum"} <= set(compositions["compositions"])
+    # The plugin's own prompt provenance is that of every other method.
+    for name in ("resolved/prompts/assets.json", "resolved/prompts/compositions.json"):
+        assert (active.store.run_dir / name).read_text() == (default.store.run_dir / name).read_text()
 
 
 def _write_integration_fixture(

@@ -37,7 +37,7 @@ from autosaddler.v3.methods.activesaddler.curriculum import (  # noqa: E402
     ActiveSaddlerCurriculum,
     failed_cases,
 )
-from autosaddler.v3.methods.activesaddler.prompts import CURRICULUM_ROOT, PROMPT_ASSETS_PATH  # noqa: E402
+from autosaddler.v3.methods.activesaddler.prompts import CURRICULUM_ROOT  # noqa: E402
 from autosaddler.v3.methods.activesaddler.steps import IterationFeedback, NoSelection  # noqa: E402
 from autosaddler.v3.orchestrator import Orchestrator  # noqa: E402
 from autosaddler.v3.prompting.models import SessionResult, Usage  # noqa: E402
@@ -243,7 +243,11 @@ def test_default_recipe_runs_the_curriculum_through_the_prompt_overlay(tmp_path:
     assert set(extract["skills"]) >= {"symptom-extract", "symptom-normalize"}
     assert ".autosaddler/training_evidence_before.json" in extract["workspace_files"]
     assert ".autosaddler/training_evidence_after.json" in extract["workspace_files"]
-    assert json.loads(extract["workspace_files"][PROMPT_ASSETS_PATH])["session_kind"] == "extract_patterns"
+    # The fake benchmark supplies no contracts of its own: the generic contract and schema version.
+    assert extract["task_prompt"].endswith(
+        (V3_ROOT / "methods/activesaddler/assets/prompts/extract-patterns-contract.md").read_text()
+    )
+    assert extract["output_schema"]["properties"]["schema_version"]["const"] == "autosaddler-pattern-extraction/v1"
 
     # Arm selection and diagnosis see the pattern registry.
     decide = _spec(store, ":iteration:1:decide-arm")
@@ -261,10 +265,10 @@ def test_default_recipe_runs_the_curriculum_through_the_prompt_overlay(tmp_path:
         "extract_patterns",
         "score_arms",
     ]
-    assert (
-        "resolved/prompts/methods/activesaddler.json"
-        in json.loads((store.run_dir / "manifest.json").read_text())["resolved_entities"]
-    )
+    # The curriculum's prompt sources, as the research branch recorded them.
+    assets = store.read_json("resolved/prompts/curriculum/assets.json")
+    assert assets["plugin"] == "fake"
+    assert "shared/curriculum_methodology/system/curriculum-system.md" in {item["source"] for item in assets["assets"]}
 
 
 def test_reflection_sees_how_the_batch_was_chosen(tmp_path: Path) -> None:
@@ -277,6 +281,29 @@ def test_reflection_sees_how_the_batch_was_chosen(tmp_path: Path) -> None:
     assert context["task_selection"]["arm_decision"]["action"] == "unseen_draw"
     assert "Reflection Under ActiveSaddler" in reflect["task_prompt"]
     assert f"{CURRICULUM_ROOT}/manifest.json" in reflect["workspace_files"]
+
+
+def test_reflection_sees_the_pulled_arm_as_the_batch_record_shows_it(tmp_path: Path) -> None:
+    runtime, _ = _run(tmp_path)
+    store = runtime.store
+    reflections = [
+        json.loads(store.read_json(event.payload["request"]["uri"])["spec"]["workspace_files"]["session_context.json"])
+        for event in store.events_of_type("SessionStarted")
+        if str(event.payload["logical_operation_id"]).endswith(":reflect")
+    ]
+    pull = next(item for item in reflections if item["task_selection"]["sampling_action"] == "arm_pull")
+    batch = next(
+        event.payload
+        for event in store.events_of_type("BatchSampled")
+        if event.payload["iteration"] == pull["iteration"]
+    )
+    arm = next(item for item in batch["provenance"]["arms"] if item["selected"])
+
+    assert pull["task_selection"]["pulled_arm"] == {
+        "pattern_id": arm["pattern_id"],
+        "label": arm["label"],
+        "case_ids": arm["case_ids"],
+    }
 
 
 def test_reflection_context_can_be_turned_off(tmp_path: Path) -> None:
@@ -479,15 +506,28 @@ def test_activesaddler_requires_epoch_shuffled_task_selection(tmp_path: Path) ->
 # --- boundaries -----------------------------------------------------------------------------------------------------
 
 
-def test_plugins_and_the_core_do_not_refer_to_activesaddler() -> None:
+def test_plugins_and_the_core_do_not_depend_on_activesaddler() -> None:
+    """Nothing outside the methods imports method code, and the core does not name the method.
+
+    A plugin names the method only to offer its variant for it (``ScenarioComponents.method_variant``), which uses
+    the method-neutral support protocol in ``prompting.curriculum``.
+    """
     method_free = ("core", "orchestrator", "components", "foundation", "plugins", "prompting", "storage", "providers")
-    offenders = [
+    importers = [
         str(path.relative_to(V3_ROOT))
         for directory in method_free
         for path in (V3_ROOT / directory).rglob("*.py")
-        if "activesaddler" in path.read_text().lower() or "autosaddler.v3.methods" in path.read_text()
+        if "autosaddler.v3.methods" in path.read_text()
     ]
-    assert offenders == []
+    assert importers == []
+    core = ("core", "orchestrator", "components", "foundation", "storage", "providers")
+    naming = [
+        str(path.relative_to(V3_ROOT))
+        for directory in core
+        for path in (V3_ROOT / directory).rglob("*.py")
+        if "activesaddler" in path.read_text().lower()
+    ]
+    assert naming == []
 
 
 def test_activesaddler_accepts_only_the_strict_improvement_gate_and_best_on_development() -> None:

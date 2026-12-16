@@ -24,7 +24,7 @@ from autosaddler.v3.methods.activesaddler import FAILURE_RULES, activesaddler_re
 from autosaddler.v3.methods.activesaddler.curriculum import CURRICULUM_SETTINGS
 from autosaddler.v3.methods.autosaddler import PARENT_SELECTIONS, autosaddler_recipe
 from autosaddler.v3.orchestrator import Orchestrator, Recipe
-from autosaddler.v3.orchestrator.recipe import adapt_scenario
+from autosaddler.v3.orchestrator.recipe import RecordedPromptOverlay, adapt_scenario, uses_prompt_overlay
 from autosaddler.v3.plugins.api import (
     SCENARIO_PLUGIN_API_VERSION,
     SCENARIO_PLUGIN_ENTRY_POINT_GROUP,
@@ -594,6 +594,13 @@ def _resolved_entities(
     if overlap:
         raise ValueError(f"Recipe resolved entities collide with common entities: {overlap}")
     common.update(recipe.resolved_entities)
+    # A prompt overlay records its provenance for a benchmark it wraps (one without a variant for the method).
+    if isinstance(recipe.prompt_overlay, RecordedPromptOverlay) and uses_prompt_overlay(scenario, recipe):
+        overlay_entities = recipe.prompt_overlay.resolved_entities(scenario)
+        overlap = sorted(common.keys() & overlay_entities.keys())
+        if overlap:
+            raise ValueError(f"Prompt overlay resolved entities collide with common entities: {overlap}")
+        common.update(overlay_entities)
     overlap = sorted(common.keys() & scenario.resolved_entities.keys())
     if overlap:
         raise ValueError(f"Scenario resolved entities collide with common entities: {overlap}")

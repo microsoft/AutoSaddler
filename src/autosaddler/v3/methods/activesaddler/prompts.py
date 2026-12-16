@@ -1,18 +1,25 @@
-"""ActiveSaddler's prompt overlay: the curriculum prompts on top of any benchmark's prompt pack.
+"""ActiveSaddler's curriculum prompts on top of any benchmark's prompt pack.
 
-Ported from the research branch's Meta-ARE prompt pack, made benchmark-agnostic. A session whose context carries
+Ported from the research branch's Meta-ARE prompt pack. A session whose context carries
 ``task_selection.prompt_overlay == "failure_pattern_curriculum"`` is rendered by the benchmark first, then extended:
 
-* ``evolve``, ``diagnose_patch`` and ``reflect``: the curriculum system context is appended to the system context and
-  the session's curriculum context to the task prompt. Except for ``evolve`` (as in the research branch, the working
-  harness is chosen without the failure-pattern registry), the registry is added to the workspace under
+* ``evolve``, ``diagnose_patch`` and ``reflect``: the curriculum system context is added to the session's system
+  assets and the session's curriculum context to its task assets. Except for ``evolve`` (as in the research branch,
+  the working harness is chosen without the failure-pattern registry), the registry is added to the workspace under
   ``.autosaddler/curriculum/``.
 * ``decide_arm``, ``score_arms`` and ``extract_patterns``: the benchmark has no such session, so the overlay derives
-  one from the benchmark's ``reflect`` session (its system context, history bundle, skills and capabilities) and
-  replaces the task prompt, output schema and response contract with the curriculum's. Pattern extraction also gets
-  the training evidence before and after the patch, in the benchmark's own evidence format.
+  one from the benchmark's ``reflect`` session (its system assets, history bundle, skills and capabilities) and
+  replaces the task prompt and output schema with the curriculum's method and response contract. Pattern
+  extraction also gets the training evidence before and after the patch, read and checked by the benchmark.
 
-The prompt assets the overlay adds are listed in ``.autosaddler/curriculum/prompt_assets.json``.
+``CurriculumPromptOverlay`` applies the curriculum prompts in two ways. On a benchmark without a variant for the
+method it is the recipe's prompt overlay, with the generic response contracts and output schema versions. It is also
+the recipe's ``method_support`` (a ``prompting.curriculum.CurriculumSupport``): a benchmark with its own contracts
+supplies them through its variant for the method (``ScenarioComponents.method_variant``), which builds its prompt
+pack and provenance from them; Meta-ARE does, with the research branch's contracts. For a benchmark whose prompt pack
+reports its compositions (``prompting.overlays.ComposablePromptPack``), every extended session is composed from
+prompt assets as in the research branch, and its ``.autosaddler/prompt_assets.json`` lists every asset the session
+receives. The asset IDs and source names are those of the research branch (``shared/curriculum_methodology/...``).
 """
 
 from __future__ import annotations
@@ -20,7 +27,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from autosaddler.v3.core.domain import Evaluation, JsonValue, canonical_json, sha256_digest, to_json_value
 from autosaddler.v3.core.events import RunEvent
@@ -37,33 +44,53 @@ from autosaddler.v3.methods.activesaddler.curriculum import (
     status_of,
 )
 from autosaddler.v3.methods.activesaddler.steps import PROMPT_OVERLAY_KEY, TASK_SELECTION_CONTEXT_KEY
-from autosaddler.v3.prompting.assets import PromptAsset, load_prompt_asset
+from autosaddler.v3.prompting.assets import (
+    PromptAsset,
+    PromptComposition,
+    load_prompt_asset,
+    prompt_assets_manifest,
+    prompt_composition_record,
+    resolve_prompt_composition,
+)
+from autosaddler.v3.prompting.curriculum import CurriculumContract
 from autosaddler.v3.prompting.history import HISTORY_ROOT
 from autosaddler.v3.prompting.models import SessionSpec
+from autosaddler.v3.prompting.overlays import PROMPT_ASSETS_PATH, ComposablePromptPack
 from autosaddler.v3.storage.local import LocalRunStore
 
+if TYPE_CHECKING:
+    from autosaddler.v3.core.ports import ScenarioComponents
+
 ASSET_ROOT = Path(__file__).parent / "assets"
+# The research branch's name for the curriculum prompt sources; asset sources are recorded under it.
+SOURCE_ROOT = "shared/curriculum_methodology"
+RESOLVED_ROOT = "resolved/prompts/curriculum"
 CURRICULUM_ROOT = ".autosaddler/curriculum"
 EVIDENCE_BEFORE_PATH = ".autosaddler/training_evidence_before.json"
 EVIDENCE_AFTER_PATH = ".autosaddler/training_evidence_after.json"
-PROMPT_ASSETS_PATH = f"{CURRICULUM_ROOT}/prompt_assets.json"
-_SYSTEM_ASSET = "system/curriculum-system.md"
+_SYSTEM_ASSET = ("system/curriculum-system.md", "methodology.system.curriculum")
 # Sessions the benchmark renders, and the curriculum context each gets.
 _CONTEXT_ASSETS = {
     "evolve": "prompts/evolve-context.md",
     "diagnose_patch": "prompts/diagnose-context.md",
     "reflect": "prompts/reflect-context.md",
 }
-# Sessions the curriculum adds: their method and response contract, and their skills.
-_SESSION_ASSETS = {
-    "extract_patterns": ("prompts/extract-patterns-method.md", "prompts/extract-patterns-contract.md"),
-    "decide_arm": ("prompts/decide-arm-method.md", "prompts/decide-arm-contract.md"),
-    "score_arms": ("prompts/score-arms-method.md", "prompts/score-arms-contract.md"),
+_METHOD_NAMES = {
+    "extract_patterns": "extract-patterns",
+    "decide_arm": "decide-arm",
+    "score_arms": "score-arms",
 }
+# Sessions the curriculum adds, and their skills (after the benchmark's reflection skills, as in the research branch).
 _SESSION_SKILLS = {
     "extract_patterns": ("symptom-extract", "symptom-normalize"),
     "decide_arm": (),
     "score_arms": ("progress-scoring",),
+}
+# The output schema versions of benchmarks without their own contracts.
+_GENERIC_SCHEMA_VERSIONS = {
+    "extract_patterns": "autosaddler-pattern-extraction/v1",
+    "decide_arm": "autosaddler-arm-decision/v1",
+    "score_arms": "autosaddler-arm-scoring/v1",
 }
 _PULL_KINDS = {
     "accepted": "patched",
@@ -74,22 +101,52 @@ _PULL_KINDS = {
 
 
 class CurriculumPromptOverlay:
-    """Adds the curriculum prompts to a benchmark's prompt pack (see the module docstring)."""
+    """Adds the curriculum prompts to a benchmark's prompt pack (see the module docstring).
+
+    The recipe's prompt overlay for a benchmark without a variant for the method (generic contracts), and its
+    ``method_support`` (``prompting.curriculum.CurriculumSupport``) for a benchmark's variant with its own contracts.
+    """
 
     name = CURRICULUM_PROMPT_OVERLAY
 
-    def __init__(self, *, failure_rule: str) -> None:
+    def __init__(self, *, failure_rule: str, reflection_context: bool = True) -> None:
         self.failure_rule = failure_rule
+        self.reflection_context = reflection_context
 
     def wrap(self, prompt_pack: PromptPack, store: LocalRunStore) -> PromptPack:
-        return CurriculumPromptPack(prompt_pack, store, failure_rule=self.failure_rule)
+        return self.prompt_pack(prompt_pack, store, {})
+
+    def resolved_entities(self, scenario: "ScenarioComponents") -> dict[str, str | Mapping[str, JsonValue]]:
+        """The curriculum prompt sources and compositions on a benchmark the overlay wraps."""
+        return self.provenance(scenario.prompt_pack, plugin_name=scenario.name, contracts={})
+
+    def prompt_pack(
+        self, base: PromptPack, store: LocalRunStore, contracts: Mapping[str, CurriculumContract]
+    ) -> PromptPack:
+        return CurriculumPromptPack(base, store, failure_rule=self.failure_rule, contracts=contracts)
+
+    def provenance(
+        self, base: PromptPack, *, plugin_name: str, contracts: Mapping[str, CurriculumContract]
+    ) -> dict[str, str | Mapping[str, JsonValue]]:
+        """The curriculum prompt sources and compositions, recorded under ``resolved/prompts/curriculum/``."""
+        return curriculum_resolved_entities(
+            base, plugin_name=plugin_name, reflection_context=self.reflection_context, contracts=contracts
+        )
 
 
 class CurriculumPromptPack:
-    def __init__(self, base: PromptPack, store: LocalRunStore, *, failure_rule: str) -> None:
+    def __init__(
+        self,
+        base: PromptPack,
+        store: LocalRunStore,
+        *,
+        failure_rule: str,
+        contracts: Mapping[str, CurriculumContract] | None = None,
+    ) -> None:
         self.base = base
         self.store = store
         self.failure_rule = failure_rule
+        self.contracts = session_contracts(contracts or {})
 
     def session(self, kind: str, context: Mapping[str, JsonValue]) -> SessionSpec:
         curriculum = is_curriculum_context(context)
@@ -97,27 +154,32 @@ class CurriculumPromptPack:
             if not curriculum:
                 raise ValueError(f"The {kind} session requires the {CURRICULUM_PROMPT_OVERLAY} prompt overlay")
             return self._curriculum_session(kind, context)
-        spec = self.base.session(kind, context)
         if not curriculum or kind not in _CONTEXT_ASSETS:
-            return spec
-        system = _asset(_SYSTEM_ASSET)
-        task = _asset(_CONTEXT_ASSETS[kind])
+            return self.base.session(kind, context)
+        system = _asset(*_SYSTEM_ASSET)
+        task = _context_asset(kind)
+        if isinstance(self.base, ComposablePromptPack):
+            spec, composition = self.base.composed_session(kind, context)
+            extension = _extended(composition, system_assets=(system,), task_assets=(task,))
+        else:
+            spec, extension = self.base.session(kind, context), None
         files = dict(spec.workspace_files)
         if kind != "evolve":
             files.update(self._bundle(context))
-        files[PROMPT_ASSETS_PATH] = _manifest(kind, (system,), (task,), {})
-        return replace(
-            spec,
-            system_context=_joined(spec.system_context, system),
-            task_prompt=_joined(spec.task_prompt, task),
-            workspace_files=files,
-        )
+        return _rendered(spec, extension, files, system=system, tasks=(task,), append_task=True)
 
     def _curriculum_session(self, kind: str, context: Mapping[str, JsonValue]) -> SessionSpec:
-        base = self.base.session("reflect", context)
-        system = _asset(_SYSTEM_ASSET)
-        tasks = tuple(_asset(path) for path in _SESSION_ASSETS[kind])
-        skills = {name: _asset(f"skills/{name}/SKILL.md") for name in _SESSION_SKILLS[kind]}
+        system = _asset(*_SYSTEM_ASSET)
+        contract = self.contracts[kind]
+        tasks = (_method_asset(kind), contract.asset)
+        skills = {name: (_skill_asset(name),) for name in _SESSION_SKILLS[kind]}
+        if isinstance(self.base, ComposablePromptPack):
+            base, composition = self.base.composed_session("reflect", context)
+            extension = _extended(
+                composition, system_assets=(system,), task_assets=tasks, skill_assets=skills, replace_tasks=True
+            )
+        else:
+            base, extension = self.base.session("reflect", context), None
         overlapping = sorted(skills.keys() & base.skills.keys())
         if overlapping:
             raise ValueError(f"The benchmark's reflect session already has curriculum skills: {overlapping}")
@@ -132,27 +194,21 @@ class CurriculumPromptPack:
                 for key in ("pre_patch_failures", "post_patch_failures")
                 for item in _case_records(context.get(key), key)
             ]
-            schema = pattern_extraction_schema("autosaddler-pattern-extraction/v1", failing)
+            schema = pattern_extraction_schema(contract.schema_version, failing)
         elif kind == "decide_arm":
-            schema = arm_decision_schema("autosaddler-arm-decision/v1")
+            schema = arm_decision_schema(contract.schema_version)
         else:
-            schema = arm_scoring_schema("autosaddler-arm-scoring/v1", _strings(task_selection.get("arm_ids")))
-        files[PROMPT_ASSETS_PATH] = _manifest(kind, (system,), tasks, skills)
-        return replace(
-            base,
-            kind=kind,
-            system_context=_joined(base.system_context, system),
-            task_prompt="\n\n".join(asset.content.rstrip("\n") for asset in tasks) + "\n",
-            skills={**base.skills, **{name: asset.content for name, asset in skills.items()}},
-            output_schema=schema,
-            workspace_files=files,
-            mutation_label=None,
-        )
+            schema = arm_scoring_schema(contract.schema_version, _strings(task_selection.get("arm_ids")))
+        spec = _rendered(base, extension, files, system=system, tasks=tasks, skills=skills, append_task=False)
+        return replace(spec, kind=kind, output_schema=schema, mutation_label=None)
 
     def _bundle(self, context: Mapping[str, JsonValue]) -> dict[str, str]:
         return build_curriculum_bundle(self.store.events(), context, failure_rule=self.failure_rule)
 
     def _evidence(self, raw_artifact: JsonValue | None) -> str:
+        if isinstance(self.base, ComposablePromptPack):
+            # The benchmark checks the digest and its own evidence schema.
+            return self.base.read_evidence(raw_artifact)
         if not isinstance(raw_artifact, Mapping):
             raise TypeError("Pattern extraction requires the training evidence artifacts")
         uri = raw_artifact.get("uri")
@@ -165,6 +221,19 @@ class CurriculumPromptPack:
         return payload.decode("utf-8")
 
 
+def session_contracts(own: Mapping[str, CurriculumContract]) -> dict[str, CurriculumContract]:
+    """The response contract of each curriculum session: the benchmark's own (from its variant), or the generic one."""
+    unknown = sorted(own.keys() - CURRICULUM_SESSION_KINDS)
+    if unknown:
+        raise ValueError(f"The benchmark supplies contracts for unknown curriculum sessions: {unknown}")
+    return {
+        kind: own[kind]
+        if kind in own
+        else CurriculumContract(asset=_contract_asset(kind), schema_version=_GENERIC_SCHEMA_VERSIONS[kind])
+        for kind in sorted(CURRICULUM_SESSION_KINDS)
+    }
+
+
 def is_curriculum_context(context: Mapping[str, JsonValue]) -> bool:
     value = context.get(TASK_SELECTION_CONTEXT_KEY)
     overlay = value.get(PROMPT_OVERLAY_KEY) if isinstance(value, Mapping) else None
@@ -173,23 +242,74 @@ def is_curriculum_context(context: Mapping[str, JsonValue]) -> bool:
     return overlay == CURRICULUM_PROMPT_OVERLAY
 
 
-def prompt_source_entities() -> dict[str, str | Mapping[str, JsonValue]]:
-    """The overlay's prompt sources, recorded with the run next to the benchmark's."""
+def curriculum_resolved_entities(
+    prompt_pack: PromptPack,
+    *,
+    plugin_name: str,
+    reflection_context: bool,
+    contracts: Mapping[str, CurriculumContract] | None = None,
+) -> dict[str, str | Mapping[str, JsonValue]]:
+    """The curriculum's prompt provenance, laid out as in the research branch.
+
+    ``sources/`` holds every curriculum prompt source (the method's under ``shared/curriculum_methodology/``, the
+    benchmark's own contracts under ``plugins/<plugin>/``), ``assets.json`` lists them, and, for a benchmark that
+    reports its compositions, ``compositions.json`` records the extended compositions. ``contracts`` are the
+    benchmark's own (from its variant for the method); the others are generic.
+    """
+    sources: dict[str, str] = {
+        f"{SOURCE_ROOT}/{path.relative_to(ASSET_ROOT).as_posix()}": path.read_text(encoding="utf-8")
+        for path in sorted(ASSET_ROOT.rglob("*.md"))
+    }
+    contracts = session_contracts(contracts or {})
+    for contract in contracts.values():
+        if not contract.asset.source.startswith(SOURCE_ROOT + "/"):
+            sources[contract.asset.source] = contract.asset.content
     entities: dict[str, str | Mapping[str, JsonValue]] = {}
     inventory: list[dict[str, JsonValue]] = []
-    for path in sorted(ASSET_ROOT.rglob("*.md")):
-        source = f"methods/activesaddler/{path.relative_to(ASSET_ROOT).as_posix()}"
-        text = path.read_text(encoding="utf-8")
-        resolved_path = f"resolved/prompts/sources/{source}"
+    for source, text in sorted(sources.items()):
+        resolved_path = f"{RESOLVED_ROOT}/sources/{source}"
         entities[resolved_path] = text
         inventory.append(
-            {"source": source, "resolved_path": resolved_path, "sha256": sha256_digest(text), "bytes": len(text)}
+            {
+                "source": source,
+                "resolved_path": resolved_path,
+                "sha256": sha256_digest(text),
+                "bytes": len(text.encode("utf-8")),
+            }
         )
-    entities["resolved/prompts/methods/activesaddler.json"] = {
-        "schema_version": "autosaddler-prompt-overlay-assets/v1",
-        "overlay": CURRICULUM_PROMPT_OVERLAY,
+    entities[f"{RESOLVED_ROOT}/assets.json"] = {
+        "schema_version": "autosaddler-prompt-source-assets/v1",
+        "plugin": plugin_name,
         "assets": cast(JsonValue, inventory),
     }
+    if isinstance(prompt_pack, ComposablePromptPack):
+        compositions: dict[str, PromptComposition] = {}
+        system = _asset(*_SYSTEM_ASSET)
+        base_compositions = prompt_pack.prompt_compositions()
+        extended_kinds = {"evolve", "diagnose_patch", *(("reflect",) if reflection_context else ())}
+        for name, composition in base_compositions.items():
+            kind = name.split(".")[0]
+            if kind in extended_kinds:
+                compositions[f"{name}.curriculum"] = _extended(
+                    composition, system_assets=(system,), task_assets=(_context_asset(kind),)
+                )
+        reflect = base_compositions.get("reflect")
+        if reflect is not None:
+            for kind, contract in contracts.items():
+                compositions[kind] = _extended(
+                    reflect,
+                    system_assets=(system,),
+                    task_assets=(_method_asset(kind), contract.asset),
+                    skill_assets={name: (_skill_asset(name),) for name in _SESSION_SKILLS[kind]},
+                    replace_tasks=True,
+                )
+        if compositions:
+            entities[f"{RESOLVED_ROOT}/compositions.json"] = prompt_composition_record(
+                plugin_name=plugin_name,
+                compositions={
+                    name: resolve_prompt_composition(composition) for name, composition in compositions.items()
+                },
+            )
     return entities
 
 
@@ -560,47 +680,91 @@ def _case_outcomes(
 # --- helpers --------------------------------------------------------------------------------------------------------
 
 
-def _asset(relative_path: str) -> PromptAsset:
-    asset_id = "activesaddler." + relative_path.removesuffix(".md").replace("/", ".")
+def _asset(relative_path: str, asset_id: str) -> PromptAsset:
     return load_prompt_asset(
         root=ASSET_ROOT,
         relative_path=relative_path,
         asset_id=asset_id,
-        source=f"methods/activesaddler/{relative_path}",
+        source=f"{SOURCE_ROOT}/{relative_path}",
     )
 
 
-def _joined(text: str, asset: PromptAsset) -> str:
-    return text.rstrip("\n") + "\n\n" + asset.content.rstrip("\n") + "\n"
+def _context_asset(kind: str) -> PromptAsset:
+    return _asset(_CONTEXT_ASSETS[kind], f"methodology.prompt.{kind}.curriculum_context")
 
 
-def _manifest(
-    kind: str,
-    system: Sequence[PromptAsset],
-    task: Sequence[PromptAsset],
-    skills: Mapping[str, PromptAsset],
-) -> str:
-    def entry(asset: PromptAsset) -> dict[str, JsonValue]:
-        return {
-            "asset_id": asset.asset_id,
-            "source": asset.source,
-            "sha256": sha256_digest(asset.content),
-            "bytes": len(asset.content.encode("utf-8")),
-        }
+def _method_asset(kind: str) -> PromptAsset:
+    return _asset(f"prompts/{_METHOD_NAMES[kind]}-method.md", f"methodology.prompt.{kind}")
 
-    return (
-        canonical_json(
-            {
-                "schema_version": "autosaddler-prompt-overlay/v1",
-                "overlay": CURRICULUM_PROMPT_OVERLAY,
-                "session_kind": kind,
-                "appended_system_assets": [entry(asset) for asset in system],
-                "task_assets": [entry(asset) for asset in task],
-                "skills": {name: entry(asset) for name, asset in skills.items()},
-            }
+
+def _contract_asset(kind: str) -> PromptAsset:
+    return _asset(f"prompts/{_METHOD_NAMES[kind]}-contract.md", f"methodology.prompt.{kind}.contract")
+
+
+def _skill_asset(name: str) -> PromptAsset:
+    return _asset(f"skills/{name}/SKILL.md", f"methodology.skill.{name}")
+
+
+def _extended(
+    composition: PromptComposition,
+    *,
+    system_assets: tuple[PromptAsset, ...],
+    task_assets: tuple[PromptAsset, ...],
+    skill_assets: Mapping[str, tuple[PromptAsset, ...]] | None = None,
+    replace_tasks: bool = False,
+) -> PromptComposition:
+    """The benchmark's composition with the curriculum's assets after its own system, task and skill assets."""
+    system = (*composition.system_assets, *system_assets)
+    tasks = task_assets if replace_tasks else (*composition.task_assets, *task_assets)
+    skills = {**composition.skill_assets, **(skill_assets or {})}
+    assets = (*system, *tasks, *(asset for group in skills.values() for asset in group))
+    # Replacements used only by task assets that a derived session drops do not apply to it.
+    replacements = {
+        name: value
+        for name, value in composition.replacements.items()
+        if any("{{" + name + "}}" in asset.content for asset in assets)
+    }
+    return PromptComposition(
+        system_assets=system, task_assets=tasks, skill_assets=skills, replacements=replacements
+    )
+
+
+def _rendered(
+    spec: SessionSpec,
+    composition: PromptComposition | None,
+    files: dict[str, str],
+    *,
+    system: PromptAsset,
+    tasks: tuple[PromptAsset, ...],
+    skills: Mapping[str, tuple[PromptAsset, ...]] | None = None,
+    append_task: bool,
+) -> SessionSpec:
+    """The benchmark's session with the curriculum's prompts, skills and workspace files."""
+    if composition is not None:
+        resolved = resolve_prompt_composition(composition)
+        files[PROMPT_ASSETS_PATH] = prompt_assets_manifest(resolved)
+        return replace(
+            spec,
+            system_context=resolved.system_context,
+            task_prompt=resolved.task_prompt,
+            skills=resolved.skills,
+            workspace_files=files,
         )
-        + "\n"
+    # A prompt pack that does not report its compositions: append the curriculum's text to the rendered session.
+    own = resolve_prompt_composition(
+        PromptComposition(system_assets=(system,), task_assets=tasks, skill_assets=skills or {})
     )
+    return replace(
+        spec,
+        system_context=_joined(spec.system_context, own.system_context),
+        task_prompt=_joined(spec.task_prompt, own.task_prompt) if append_task else own.task_prompt,
+        skills={**spec.skills, **own.skills},
+        workspace_files=files,
+    )
+
+
+def _joined(text: str, addition: str) -> str:
+    return text.rstrip("\n") + "\n\n" + addition.rstrip("\n") + "\n"
 
 
 def _task_selection(context: Mapping[str, JsonValue]) -> Mapping[str, JsonValue]:
