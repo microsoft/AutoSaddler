@@ -9,10 +9,10 @@ from completed training evaluations.
 ``ActiveSaddlerCurriculum`` describes the work it needs as steps (``steps.py``): an arm decision and arm scores
 before sampling a batch, and a pattern-extraction session after reflection. Nothing here performs I/O.
 
-One intentional change from the research branch: which cases count as failures (``failure_rule``). The research
-branch counted a case as failed when its mean score was below 0.5. V3 counts a case as failed when any of its
-repetitions did not succeed, the rule the gate and the early exit use. The two differ only when repetitions of one
-case disagree. The regression tests use the research rule.
+Which cases count as failures is a setting (``failure_rule``). By default, as in the research branch, a case failed
+when its mean score was below 0.5 (``mean_score_below_half``). With ``any_unsuccessful`` a case failed when any of
+its repetitions did not succeed, the rule the gate and the early exit use. The two differ only when repetitions of
+one case disagree.
 """
 
 from __future__ import annotations
@@ -46,8 +46,8 @@ CURRICULUM_SESSION_KINDS = frozenset({"extract_patterns", "decide_arm", "score_a
 # Prompt overlay for failure-pattern curricula: the curriculum bundle, sessions, and context prompt.
 CURRICULUM_PROMPT_OVERLAY = "failure_pattern_curriculum"
 FAILURE_SCORE_THRESHOLD = 0.5
-# "any_unsuccessful": a case failed if any repetition did not succeed (V3). "mean_score_below_half": a case failed if
-# its mean valid score is below FAILURE_SCORE_THRESHOLD (the research branch).
+# "mean_score_below_half" (default, the research branch): a case failed if its mean valid score is below
+# FAILURE_SCORE_THRESHOLD. "any_unsuccessful" (optional): a case failed if any repetition did not succeed.
 FAILURE_RULES = ("any_unsuccessful", "mean_score_below_half")
 SCORE_FORMULA = (
     "phi(p) = mean(severity, fixability, breadth, 1 - side_effect); P(pull p) = softmax(phi / tau) floored at min_prob"
@@ -466,7 +466,7 @@ class ActiveSaddlerCurriculum:
         ema_eta: float,
         pattern_extraction_timeout_seconds: float,
         arm_scoring_timeout_seconds: float,
-        failure_rule: str = "any_unsuccessful",
+        failure_rule: str = "mean_score_below_half",
     ) -> None:
         if failure_rule not in FAILURE_RULES:
             raise ValueError(f"ActiveSaddler failure_rule must be one of {list(FAILURE_RULES)}")
@@ -907,7 +907,7 @@ def curriculum_from_settings(
     seed: int,
     settings: Mapping[str, JsonValue],
     path: str = "method.settings",
-    failure_rule: str = "any_unsuccessful",
+    failure_rule: str = "mean_score_below_half",
 ) -> ActiveSaddlerCurriculum:
     """Build the curriculum from the method's settings (the research branch's task-selection settings)."""
     missing = sorted(set(CURRICULUM_SETTINGS) - settings.keys())

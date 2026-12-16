@@ -258,7 +258,7 @@ def _activesaddler_method(
     extra = sorted(settings.keys() - {*CURRICULUM_SETTINGS, *_ACTIVESADDLER_OPTIONS})
     if extra:
         raise ValueError(f"Invalid keys at method.settings for activesaddler: extra={extra}")
-    failure_rule = settings.get("failure_rule", "any_unsuccessful")
+    failure_rule = settings.get("failure_rule", "mean_score_below_half")
     if failure_rule not in FAILURE_RULES:
         raise ValueError(f"method.settings.failure_rule must be one of {list(FAILURE_RULES)}")
     reflection_context = settings.get("reflection_context", True)

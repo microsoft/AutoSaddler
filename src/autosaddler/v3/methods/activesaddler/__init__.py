@@ -7,12 +7,14 @@ iteration's failures into patterns (``CurriculumUpdates``). The curriculum promp
 added to the benchmark's prompt pack by the recipe's prompt overlay, or, on a benchmark with its own variant for the
 method (Meta-ARE), by that variant with the benchmark's own response contracts.
 
-Intentional changes from the research branch (``feat/activesaddler``), each switchable for the regression tests:
+One intentional change from the research branch (``feat/activesaddler``), switchable for the regression tests:
 
-* ``failure_rule``: a case failed if any of its repetitions did not succeed (``any_unsuccessful``), not if its mean
-  score is below 0.5 (``mean_score_below_half``, the research branch);
 * ``reflection_context``: the reflection session also gets the curriculum overlay and a compact view of how the
   batch was chosen (the arm decision and the pulled pattern). The research branch's reflection did not.
+
+``failure_rule`` keeps the research branch's rule by default: a case failed if its mean score is below 0.5
+(``mean_score_below_half``). ``any_unsuccessful`` (a case failed if any of its repetitions did not succeed, the rule
+the gate and the early exit use) is an option.
 
 Two further agreed changes are not switches: the shared prompts every method uses say that the working harness is
 chosen before the batch is sampled, and benchmarks without curriculum prompts of their own (all but Meta-ARE, the
@@ -50,7 +52,7 @@ def activesaddler_recipe(
     policies: PolicyBundle,
     *,
     settings: Mapping[str, JsonValue],
-    failure_rule: str = "any_unsuccessful",
+    failure_rule: str = "mean_score_below_half",
     reflection_context: bool = True,
     prompt_overlay: PromptOverlay | None = None,
 ) -> Recipe:

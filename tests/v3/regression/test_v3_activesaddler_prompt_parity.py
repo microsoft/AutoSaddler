@@ -11,10 +11,9 @@ With the research settings (``failure_rule: mean_score_below_half``, ``reflectio
 be identical, except for the agreed change that every method chooses the working harness before the batch is
 sampled: four shared prompt texts say so (``WORKING_HARNESS_FIRST``), so the research renders are edited by exactly
 those replacements before the comparison. With V3's defaults, the only further differences allowed are those of
-the agreed ``reflection_context`` change, listed in ``REFLECTION_CONTEXT_DIFFERENCES``. The ``failure_rule``
-default cannot show here: these runs evaluate each case once, so a failed repetition and a mean score below 0.5 are
-the same thing (the recipe tests cover the rule). The sequence of sessions must match too. This test never imports
-V2.
+the agreed ``reflection_context`` change, listed in ``REFLECTION_CONTEXT_DIFFERENCES`` (``failure_rule`` defaults to
+the research branch's rule; the recipe tests cover the optional ``any_unsuccessful``). The sequence of sessions must
+match too. This test never imports V2.
 """
 
 from __future__ import annotations
@@ -50,7 +49,7 @@ from autosaddler.v3.plugins.meta_are.plugin import with_method_variants  # noqa:
 from autosaddler.v3.plugins.meta_are.prompt_pack import MetaAREPromptPack  # noqa: E402
 
 RESEARCH = {"failure_rule": "mean_score_below_half", "reflection_context": False}
-DEFAULTS = {"failure_rule": "any_unsuccessful", "reflection_context": True}
+DEFAULTS = {"failure_rule": "mean_score_below_half", "reflection_context": True}
 # What V3's reflection_context (default true; agreed difference) changes in a reflect session: the curriculum's
 # system context and reflection section, the pattern registry, how the batch was chosen, and the asset manifest
 # listing those assets. Nothing else in any session may differ.

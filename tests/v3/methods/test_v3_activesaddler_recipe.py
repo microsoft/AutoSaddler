@@ -191,7 +191,7 @@ def test_recipe_chooses_the_harness_then_the_curriculum_batch() -> None:
     assert description["state"] == ["accepted_pool", "reflection", "curriculum_updates"]
     assert description["session_kinds"] == ["decide_arm", "extract_patterns", "score_arms"]
     assert description["prompt_overlay"] == "failure_pattern_curriculum"
-    assert description["parameters"]["failure_rule"] == "any_unsuccessful"
+    assert description["parameters"]["failure_rule"] == "mean_score_below_half"
     assert description["parameters"]["reflection_context"] is True
 
 

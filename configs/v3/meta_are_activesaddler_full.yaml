@@ -14,8 +14,8 @@ method:
     ema_eta: 0.9                # EMA of failure activity shown to the agent; not used for selection
     pattern_extraction_timeout_seconds: 3600   # extract_patterns session timeout
     arm_scoring_timeout_seconds: 3600          # decide_arm and score_arms session timeout
-    # V3 defaults; uncomment both to reproduce the research branch:
-    # failure_rule: mean_score_below_half
+    # failure_rule defaults to the research branch's mean_score_below_half (any_unsuccessful is optional).
+    # V3 default (reflection_context: true); uncomment to reproduce the research branch:
     # reflection_context: false
 
 scenario:

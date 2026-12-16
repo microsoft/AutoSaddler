@@ -185,7 +185,7 @@ optimization:
 | `ema_eta` | Decay of the pattern-activity average shown to the agent; selection does not use it |
 | `pattern_extraction_timeout_seconds` | Timeout of `extract_patterns` sessions |
 | `arm_scoring_timeout_seconds` | Timeout of `decide_arm` and `score_arms` sessions |
-| `failure_rule` | Optional. `any_unsuccessful` (default): a task failed if any repetition did not succeed. `mean_score_below_half`: a task failed if its mean score is below 0.5 |
+| `failure_rule` | Optional. `mean_score_below_half` (default, as in the research branch): a task failed if its mean score is below 0.5. `any_unsuccessful`: a task failed if any repetition did not succeed |
 | `reflection_context` | Optional, default `true`. Gives the reflection session the curriculum prompts and a summary of how the batch was chosen (the arm decision and the pulled pattern) |
 
 The five required settings are those of the ActiveSaddler research branch. The method requires
@@ -202,13 +202,12 @@ V3's ActiveSaddler behaves as the research branch (`feat/activesaddler`) does, e
    list parent selection before sampling, the evolution method and the Meta-ARE evolution prompt no longer refer
    to the current training batch, and the history-analysis skill reads `current_batch.json` only in sessions
    that have a batch.
-2. **Two defaults.** `failure_rule` defaults to `any_unsuccessful`, the rule the training gate and the all-pass
-   early exit already use; the research branch used `mean_score_below_half`. The two rules disagree only when
-   repetitions of one task disagree. `reflection_context` defaults to `true`: the reflection session gets the
-   curriculum system context, a short curriculum section, the pattern registry, and in
-   `.autosaddler/session_context.json` the arm decision and the pulled arm (its label and cases, as in the
-   batch record). The research branch's reflection did not see the curriculum. Set
-   `failure_rule: mean_score_below_half` and `reflection_context: false` to reproduce the research branch.
+2. **One default.** `reflection_context` defaults to `true`: the reflection session gets the curriculum system
+   context, a short curriculum section, the pattern registry, and in `.autosaddler/session_context.json` the arm
+   decision and the pulled arm (its label and cases, as in the batch record). The research branch's reflection
+   did not see the curriculum. Set `reflection_context: false` to reproduce the research branch. `failure_rule`
+   defaults to the research branch's `mean_score_below_half`; `any_unsuccessful`, the rule the training gate and
+   the all-pass early exit use, is optional. The two rules disagree only when repetitions of one task disagree.
 3. **ClawMark and Terminal-Bench 2 get generic curriculum contracts.** The research branch had curriculum
    prompts for Meta-ARE only. On other benchmarks the curriculum sessions use benchmark-agnostic response
    contracts and the output schema versions `autosaddler-pattern-extraction/v1`, `autosaddler-arm-decision/v1`
@@ -276,8 +275,9 @@ the same way. Both incur provider charges.
 - `configs/v3/meta_are_activesaddler_full.yaml` is the V3 version of the research branch's full run
   (`configs/v2/meta_are_activesaddler_full.yaml`): the full training and validation manifests, batches of three
   tasks with seed 42, 3600-second curriculum sessions, up to 2000 iterations and 30000 rollouts, and the same
-  scenario models and optimizer provider. It keeps the V3 defaults for `failure_rule` and `reflection_context`;
-  the commented lines in its `method.settings` give the research branch's values.
+  scenario models and optimizer provider. It keeps the defaults for `failure_rule` (the research branch's) and
+  `reflection_context` (V3's); a commented line in its `method.settings` gives the research branch's
+  `reflection_context`.
 
 Both pin Meta-ARE `dbf3f59`, as `meta_are_smoke.yaml` does, and set the optional Meta-ARE
 `capability_transition_mode: full_coverage`. The patch phase then switches from capability to steering once every

@@ -99,8 +99,8 @@ def test_activesaddler_full_config_mirrors_the_research_branch() -> None:
             "arm_scoring_timeout_seconds": 3600,
         },
     }
-    # The V3 defaults apply; the commented lines show the research branch's values.
-    assert "# failure_rule: mean_score_below_half" in text
+    # The defaults apply: failure_rule is the research branch's; the commented line shows its reflection_context.
+    assert "failure_rule:" not in text.replace("# failure_rule defaults to", "")
     assert "# reflection_context: false" in text
     optimization = value["optimization"]
     assert optimization["task_selection"] == {"type": "epoch_shuffled", "batch_size": 3, "seed": 42}
