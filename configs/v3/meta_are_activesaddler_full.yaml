@@ -1,0 +1,115 @@
+# Full V3 Meta-ARE/GAIA2 run with the ActiveSaddler method; see docs/v3-running.md.
+# The V3 version of the research branch's configs/v2/meta_are_activesaddler_full.yaml: the same scenario, provider,
+# budget, batch, seed and curriculum settings. Paths are relative to this file.
+# Expected sibling layout: AutoSaddler/, Meta-ARE/, meta_are_data/, working_dir/.
+schema_version: autosaddler/v3
+
+method:
+  # Agent-driven failure-pattern curriculum: decide_arm chooses pull or draw, score_arms rates every arm, and one
+  # arm is pulled by softmax over the agent's scores. extract_patterns groups each iteration's failures into arms.
+  type: activesaddler
+  settings:
+    softmax_temperature: 0.15   # tau for stochastic arm sampling (> 0)
+    min_prob: 0.0               # per-arm probability floor epsilon in [0, 1)
+    ema_eta: 0.9                # EMA of failure activity shown to the agent; not used for selection
+    pattern_extraction_timeout_seconds: 3600   # extract_patterns session timeout
+    arm_scoring_timeout_seconds: 3600          # decide_arm and score_arms session timeout
+    # V3 defaults; uncomment both to reproduce the research branch:
+    # failure_rule: mean_score_below_half
+    # reflection_context: false
+
+scenario:
+  type: meta_are
+  settings:
+    # Local clone of the adapted https://github.com/pshlego/Meta-ARE repository.
+    source_repo: ../../../Meta-ARE
+    base_revision: dbf3f59cab650a4cc076923bc580b6851e9fb299
+    data_mode: local_only
+    dataset_root: ../../../Meta-ARE/datasets_local/gaia2
+    dataset_source_revision: 78ea3bdbdeec2bdcd6afa5420915d8a22f23ed99
+    dataset_source_descriptor: ../../../Meta-ARE/datasets_local/gaia2/.autosaddler-gaia2-source.json
+    train_manifest: ../datasets/GAIA2/train.json
+    development_manifest: ../datasets/GAIA2/val.json
+    test_manifest: ../datasets/GAIA2/test_universe_22.json
+    writable_paths:
+      - are/simulation/agents/default_agent
+      - are/simulation/agents/are_simulation_agent_config.py
+      - are/simulation/agents/agent_config_builder.py
+      - are/simulation/apps/agent_user_interface.py
+      - hook.json
+    forbidden_paths:
+      - are/simulation/validation
+      - are/simulation/scenarios
+      - are/simulation/benchmark
+      - are/simulation/benchmark.py
+      - are/simulation/tests
+      - are/simulation/data
+      - are/simulation/data_handler
+      - are/simulation/checkpoint
+      - are/simulation/tutorials
+      - are/simulation/gui
+    demo_filesystem_root: ../../../meta_are_data/gaia2_filesystem/132e26376f5e963bb59f64bcccdd02188cb08dee/demo_filesystem
+    demo_filesystem_source_revision: 132e26376f5e963bb59f64bcccdd02188cb08dee
+    demo_filesystem_source_descriptor: ../../../meta_are_data/gaia2_filesystem/132e26376f5e963bb59f64bcccdd02188cb08dee/source.json
+    demo_filesystem_manifest: ../../../meta_are_data/gaia2_filesystem/132e26376f5e963bb59f64bcccdd02188cb08dee/manifest.json
+    benchmark_config: autosaddler_selected
+    benchmark_split: validation
+    agent: default
+    model: gpt-5.5
+    model_provider: openai
+    model_wire_api: chat_completions
+    model_endpoint: https://api.openai.com/v1
+    reasoning_effort: xhigh
+    judge_model: gpt-5.5
+    judge_provider: openai
+    judge_endpoint: https://api.openai.com/v1
+    scenario_timeout_seconds: 1800
+    process_completion_grace_seconds: 60
+    verification_timeout_seconds: 300
+    repetitions: 1
+    max_concurrent: 3
+    infrastructure_retries: 1
+    import_check: from are.simulation.agents.default_agent import base_agent
+    # Switch to steering only after every training case has been sampled once; the curriculum re-pulls known
+    # arms, so an iteration count does not imply coverage.
+    capability_phase_iterations: 0
+    capability_transition_mode: full_coverage
+    capability_phase_max_iterations: 0
+
+optimization:
+  task_selection:
+    # ActiveSaddler takes the batch size and the seed from here.
+    type: epoch_shuffled
+    batch_size: 3
+    seed: 42
+  gate:
+    type: strict_improvement
+  development:
+    type: full_on_accept
+  final_selection:
+    type: best_on_development
+  budget:
+    max_rollouts: 30000
+    max_iterations: 2000
+  diagnosis_patch_timeout_seconds: 18000
+  selection_timeout_seconds: 1800
+  reflection_timeout_seconds: 3600
+  session_retries: 2
+  session_retry_backoff_seconds: 15
+
+provider:
+  type: copilot
+  capabilities: [read_workspace, edit_workspace, run_commands, load_skills]
+  settings:
+    model: gpt-5.5
+    reasoning_effort: xhigh
+    provider:
+      type: openai
+      base_url: https://api.openai.com/v1
+      wire_api: responses
+      model_id: gpt-5.5
+      wire_model: gpt-5.5
+
+storage:
+  type: local
+  run_root: ../../../working_dir/outputs/v3_meta_are_activesaddler_full/runs
