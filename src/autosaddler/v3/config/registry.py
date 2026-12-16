@@ -402,7 +402,7 @@ def _claude_provider(settings: Mapping[str, JsonValue]) -> ClaudeAgentProvider:
 def _copilot_provider(settings: Mapping[str, JsonValue]) -> CopilotAgentProvider:
     required = {"model", "reasoning_effort"}
     missing = sorted(required - settings.keys())
-    extra = sorted(settings.keys() - required - {"provider"})
+    extra = sorted(settings.keys() - required - {"provider", "tools"})
     if missing or extra:
         raise ValueError(f"Invalid keys at provider.settings for copilot: missing={missing}, extra={extra}")
     return CopilotAgentProvider(
@@ -410,8 +410,15 @@ def _copilot_provider(settings: Mapping[str, JsonValue]) -> CopilotAgentProvider
             model=_string(settings["model"], "provider.settings.model"),
             reasoning_effort=_optional_string(settings["reasoning_effort"], "provider.settings.reasoning_effort"),
             provider=_copilot_custom_provider(settings.get("provider")),
+            tools=_copilot_tools(settings.get("tools", "base")),
         )
     )
+
+
+def _copilot_tools(value: JsonValue) -> str:
+    if value not in ("base", "extended"):
+        raise ValueError("provider.settings.tools for copilot must be 'base' or 'extended'")
+    return str(value)
 
 
 def _copilot_custom_provider(value: JsonValue | None) -> CopilotCustomProviderConfig | None:

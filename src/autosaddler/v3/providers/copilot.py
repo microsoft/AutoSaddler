@@ -49,6 +49,8 @@ class CopilotProviderConfig:
     model: str = "gpt-5.4"
     reasoning_effort: str | None = "high"
     provider: CopilotCustomProviderConfig | None = None
+    # Tool allowlist: "base" (V2's names, the default) or "extended" (both model families' names).
+    tools: str = "base"
 
 
 class CopilotAgentProvider(BaseAgentProvider):
@@ -59,7 +61,7 @@ class CopilotAgentProvider(BaseAgentProvider):
         transport: AgentTransport | None = None,
     ) -> None:
         resolved_config = config or CopilotProviderConfig()
-        super().__init__(copilot_renderer(), transport or CopilotSdkTransport(resolved_config))
+        super().__init__(copilot_renderer(resolved_config.tools), transport or CopilotSdkTransport(resolved_config))
 
 
 class CopilotSdkTransport:

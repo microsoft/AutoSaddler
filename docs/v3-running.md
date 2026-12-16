@@ -46,7 +46,7 @@ Scenario plugins available in V3:
 
 ### Options that reproduce the pre-V3 (V1) engine
 
-Four opt-in settings make a V3 run behave like the engine used for the paper's experiments. Leave them out to
+Five opt-in settings make a V3 run behave like the engine used for the paper's experiments. Leave them out to
 use V2 behaviour.
 
 | Setting | Value | Effect |
@@ -55,6 +55,7 @@ use V2 behaviour.
 | `optimization.task_selection.type` | `v1_epoch_shuffled` | V1's mini-batch sampler, which gives the same batch sequence for the same seed. The number of training tasks must be a multiple of `batch_size`. |
 | `optimization.ranking.type` | `mean_development_score_earliest` | Breaks ties in mean development score in favour of the earliest candidate, as V1 did. The default breaks them in favour of the latest. |
 | `optimization.budget.rollout_scope` | `development` | Counts only development-set rollouts toward `max_rollouts`, as V1's metric-call budget did. The default, `all`, counts every evaluation attempt. |
+| `provider.settings.tools` (Copilot) | `extended` | The pre-V3 Terminal-Bench 2 tool allowlist, which names the tools of both model families: `rg` and `apply_patch` for GPT models, `grep`, `edit` and `create` for Claude models, plus `read_bash`/`stop_bash`/`list_bash` and `web_fetch`. The default, `base`, is V2's list (`view`, `glob`, `grep`, `edit`, `bash`, `skill`, `web`); with it GPT models have no editing tool and edit files through `bash`. |
 
 ## Running a benchmark
 
@@ -189,8 +190,9 @@ Runs are written under `working_dir/outputs/v3_meta_are/runs/<run-id>/`.
 To use other models, change `model`, `model_provider`, `model_wire_api` and `model_endpoint` (task agent)
 and `judge_model`, `judge_provider` and `judge_endpoint` (judge) under `scenario.settings`. The `responses`
 wire API is accepted only with `model_provider: copilot`. Change the optimizer under `provider`. For example,
-a Copilot provider takes `model`, `reasoning_effort` and an optional custom `provider` block with `type`,
-`base_url`, `wire_api`, `model_id` and `wire_model`.
+a Copilot provider takes `model`, `reasoning_effort`, an optional `tools` (`base`, V2's tool allowlist and the
+default, or `extended`; see [the pre-V3 options](#options-that-reproduce-the-pre-v3-v1-engine)) and an optional
+custom `provider` block with `type`, `base_url`, `wire_api`, `model_id` and `wire_model`.
 
 ## ClawMark (OpenClaw)
 

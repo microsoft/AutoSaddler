@@ -16,7 +16,11 @@ import yaml
 from autosaddler.v3.prompting.models import SessionRequest, SessionSpec, ToolCall, Usage
 from autosaddler.v3.providers.base import TransportOutcome
 from autosaddler.v3.providers.codex import CodexAgentProvider
-from autosaddler.v3.providers.workspace_renderer import COPILOT_CAPABILITY_TO_TOOLS
+from autosaddler.v3.providers.workspace_renderer import (
+    COPILOT_CAPABILITY_TO_TOOLS,
+    COPILOT_EXTENDED_CAPABILITY_TO_TOOLS,
+    copilot_renderer,
+)
 from autosaddler.v3.providers.claude import (
     ClaudeAgentProvider,
     ClaudeProviderConfig,
@@ -526,15 +530,29 @@ def test_provider_parity_preserves_semantic_session_assets(
     assert rendered.allowed_tools
 
 
-def test_copilot_capabilities_name_the_tools_of_both_model_families() -> None:
+def test_copilot_base_tools_are_v2s() -> None:
+    from autosaddler.v2.providers.workspace_renderer import COPILOT_CAPABILITY_TO_TOOLS as V2_TOOLS
+
+    assert dict(COPILOT_CAPABILITY_TO_TOOLS) == dict(V2_TOOLS)
+    assert copilot_renderer().capability_tools == copilot_renderer("base").capability_tools
+    assert dict(copilot_renderer().capability_tools) == dict(V2_TOOLS)
+
+
+def test_copilot_extended_tools_name_the_tools_of_both_model_families() -> None:
     # Copilot CLI 1.0.64 ``tools.list``: GPT models offer rg/apply_patch, Claude models grep/edit/create.
     gpt = {"apply_patch", "bash", "glob", "list_bash", "read_bash", "rg", "skill", "stop_bash", "view", "web_fetch"}
     claude = {"bash", "create", "edit", "glob", "grep", "list_bash", "read_bash", "skill", "stop_bash", "view", "web_fetch"}
-    tools = {tool for names in COPILOT_CAPABILITY_TO_TOOLS.values() for tool in names}
+    tools = {tool for names in COPILOT_EXTENDED_CAPABILITY_TO_TOOLS.values() for tool in names}
 
     assert gpt <= tools and claude <= tools
     assert tools <= gpt | claude
-    assert {"apply_patch", "edit", "create"} <= set(COPILOT_CAPABILITY_TO_TOOLS["edit_workspace"])
+    assert {"apply_patch", "edit", "create"} <= set(COPILOT_EXTENDED_CAPABILITY_TO_TOOLS["edit_workspace"])
+    assert dict(copilot_renderer("extended").capability_tools) == dict(COPILOT_EXTENDED_CAPABILITY_TO_TOOLS)
+
+
+def test_copilot_rejects_unknown_tool_set() -> None:
+    with pytest.raises(ValueError, match="Copilot tools"):
+        copilot_renderer("all")
 
 
 @pytest.mark.parametrize("provider_type", [ClaudeAgentProvider, CopilotAgentProvider, CodexAgentProvider])

@@ -136,11 +136,23 @@ CLAUDE_CAPABILITY_TO_TOOLS: Mapping[Capability, tuple[str, ...]] = MappingProxyT
     }
 )
 
-# Copilot CLI exposes different tool names per model family (from ``tools.list`` with Copilot CLI 1.0.64): Claude
-# models search with ``grep`` and edit with ``edit``/``create``; GPT models search with ``rg`` and edit with
-# ``apply_patch``. Each capability lists both families' names; the CLI ignores names the session's model lacks.
-# ``read_bash``/``stop_bash``/``list_bash`` manage long-running shell commands started by ``bash``.
+# V2's Copilot tool names, the default (``provider.settings.tools: base``). The CLI ignores names the session's
+# model lacks, so GPT models get no editing tool here (they have no ``edit``) and edit files through ``bash``.
 COPILOT_CAPABILITY_TO_TOOLS: Mapping[Capability, tuple[str, ...]] = MappingProxyType(
+    {
+        "read_workspace": ("view", "glob", "grep"),
+        "edit_workspace": ("edit",),
+        "run_commands": ("bash",),
+        "load_skills": ("skill",),
+        "network": ("web",),
+    }
+)
+
+# ``provider.settings.tools: extended``, the pre-V3 Terminal-Bench 2 allowlist. Copilot CLI exposes different tool
+# names per model family (from ``tools.list`` with Copilot CLI 1.0.64): Claude models search with ``grep`` and edit
+# with ``edit``/``create``; GPT models search with ``rg`` and edit with ``apply_patch``. Each capability lists both
+# families' names. ``read_bash``/``stop_bash``/``list_bash`` manage long-running shell commands started by ``bash``.
+COPILOT_EXTENDED_CAPABILITY_TO_TOOLS: Mapping[Capability, tuple[str, ...]] = MappingProxyType(
     {
         "read_workspace": ("view", "glob", "grep", "rg"),
         "edit_workspace": ("edit", "create", "apply_patch"),
@@ -160,12 +172,19 @@ def claude_renderer() -> WorkspaceRenderer:
     )
 
 
-def copilot_renderer() -> WorkspaceRenderer:
+COPILOT_TOOL_SETS: Mapping[str, Mapping[Capability, tuple[str, ...]]] = MappingProxyType(
+    {"base": COPILOT_CAPABILITY_TO_TOOLS, "extended": COPILOT_EXTENDED_CAPABILITY_TO_TOOLS}
+)
+
+
+def copilot_renderer(tools: str = "base") -> WorkspaceRenderer:
+    if tools not in COPILOT_TOOL_SETS:
+        raise ValueError(f"Copilot tools must be one of {sorted(COPILOT_TOOL_SETS)}, got {tools!r}")
     return WorkspaceRenderer(
         provider="copilot",
         instruction_file="AGENTS.md",
         skill_directory=".copilot/skills",
-        capability_tools=COPILOT_CAPABILITY_TO_TOOLS,
+        capability_tools=COPILOT_TOOL_SETS[tools],
     )
 
 
