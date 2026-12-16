@@ -38,6 +38,10 @@ class SessionRetriesExhausted(RuntimeError):
     pass
 
 
+class ModifiedPreparationFailure(SessionRetriesExhausted):
+    """A failed preparation changed its isolated attempt and must be abandoned (``reject_changed_failure``)."""
+
+
 class SessionRunner:
     def __init__(
         self,
@@ -76,8 +80,14 @@ class SessionRunner:
         metrics_context: Mapping[str, JsonValue] | None = None,
         mutation_session: MutationSession | None = None,
         result_validator: ResultValidator | None = None,
+        reject_changed_failure: bool = False,
     ) -> SessionResult:
-        """Return the session's result, running it only if no valid completed attempt is recorded."""
+        """Return the session's result, running it only if no valid completed attempt is recorded.
+
+        With ``reject_changed_failure`` (ParetoSaddler's preparation, as in the research branch), a failed or
+        interrupted attempt records its workspace delta, and one that changed its workspace raises
+        ``ModifiedPreparationFailure`` instead of being retried.
+        """
         failed_events = [
             event
             for event in self.store.events_of_type("SessionFailed")
@@ -86,6 +96,13 @@ class SessionRunner:
         ]
         for failed in failed_events:
             self._record_budget(failed.operation_id, session_result_from(failed.payload["result"]))
+
+        if reject_changed_failure:
+            for failed in self.store.events_of_type("SessionFailed"):
+                if failed.payload.get("logical_operation_id") == logical_operation_id:
+                    delta = failed.payload.get("workspace_delta")
+                    if isinstance(delta, Mapping) and delta.get("changed_paths"):
+                        raise ModifiedPreparationFailure("Preparation failed after modifying its attempt")
 
         completed_failure: str | None = None
         completed_events = [
@@ -119,6 +136,7 @@ class SessionRunner:
                     spec=spec,
                     mutation_session=mutation_session,
                     result_validator=result_validator,
+                    reject_changed_failure=reject_changed_failure,
                 )
                 if recovered is not None:
                     return recovered
@@ -178,9 +196,14 @@ class SessionRunner:
                 },
             )
             attempt_started = time.monotonic()
+            mutation_delta: WorkspaceDelta | None = None
             try:
                 result = await self.provider.run(request)
             except Exception as error:
+                if reject_changed_failure:
+                    if self.store.transition_hook_error is error:
+                        raise
+                    mutation_delta = self._capture_mutation_delta(mutation_session, attempt_workspace, attempt_operation)
                 last_error = f"{type(error).__name__}: {error}"
                 if not any(
                     event.payload.get("attempt_operation_id") == attempt_operation
@@ -204,6 +227,7 @@ class SessionRunner:
                         "wall_seconds": time.monotonic() - attempt_started,
                         "usage_incomplete": True,
                         **dict(metrics_context or {}),
+                        **({"workspace_delta": record(mutation_delta)} if mutation_delta is not None else {}),
                     },
                 )
             else:
@@ -237,13 +261,14 @@ class SessionRunner:
                         stage=(metrics_context or {}).get("stage", "unknown"),
                         errors=usage_sink.write_errors,
                     )
-                if last_error is None:
+                if last_error is None or reject_changed_failure:
                     mutation_delta = self._capture_mutation_delta(
                         mutation_session,
                         attempt_workspace,
                         attempt_operation,
                     )
-                    last_error = workspace_delta_failure_reason(result, mutation_delta)
+                    if last_error is None:
+                        last_error = workspace_delta_failure_reason(result, mutation_delta)
                 if last_error is None:
                     terminal_payload: dict[str, JsonValue] = {
                         "logical_operation_id": logical_operation_id,
@@ -275,6 +300,11 @@ class SessionRunner:
                         "result_artifact": record(result_ref),
                         "wall_seconds": time.monotonic() - attempt_started,
                         "usage_incomplete": usage_sink.observed_count > 0,
+                        **(
+                            {"workspace_delta": record(mutation_delta)}
+                            if reject_changed_failure and mutation_delta is not None
+                            else {}
+                        ),
                         **dict(metrics_context or {}),
                     },
                 )
@@ -284,6 +314,8 @@ class SessionRunner:
                     stage=(metrics_context or {}).get("stage", "unknown"),
                     errors=usage_sink.write_errors,
                 )
+            if reject_changed_failure and mutation_delta is not None and mutation_delta.changed_paths:
+                raise ModifiedPreparationFailure("Preparation failed after modifying its attempt")
             if attempt < max_attempts and self.retry_backoff_seconds:
                 await asyncio.sleep(self.retry_backoff_seconds * (2 ** (attempt - 1)))
             attempt += 1
@@ -329,10 +361,19 @@ class SessionRunner:
         spec: SessionSpec,
         mutation_session: MutationSession | None,
         result_validator: ResultValidator | None,
+        reject_changed_failure: bool = False,
     ) -> SessionResult | None:
         session_id = str(started.payload.get("session_id") or "")
         result_path = self.store.run_dir / "sessions" / session_id.removeprefix("sha256:") / "result.json"
         if not result_path.is_file():
+            interrupted_delta: WorkspaceDelta | None = None
+            if reject_changed_failure:
+                request_value = self.store.read_json(str(started.payload["request"]["uri"]))
+                attempt_root = self.store.run_dir / str(request_value["workspace"])
+                if attempt_root.is_dir():
+                    interrupted_delta = self._capture_mutation_delta(
+                        mutation_session, attempt_root, started.operation_id
+                    )
             self.store.append(
                 "SessionFailed",
                 started.operation_id,
@@ -343,8 +384,11 @@ class SessionRunner:
                     "error": "Session start had no terminal event during replay",
                     "wall_seconds": 0.0,
                     "usage_incomplete": True,
+                    **({"workspace_delta": record(interrupted_delta)} if interrupted_delta is not None else {}),
                 },
             )
+            if interrupted_delta is not None and interrupted_delta.changed_paths:
+                raise ModifiedPreparationFailure("Interrupted preparation modified its attempt")
             return None
         result = session_result_from(self.store.read_json(result_path.relative_to(self.store.run_dir).as_posix()))
         result_ref = self.store.write_json(
@@ -403,7 +447,7 @@ class SessionRunner:
             "recovered_from_result_artifact": True,
         }
         mutation_delta: WorkspaceDelta | None = None
-        if recovery_error is None:
+        if recovery_error is None or reject_changed_failure:
             request_artifact = started.payload.get("request")
             if not isinstance(request_artifact, Mapping):
                 raise TypeError("Session request artifact must be an object")
@@ -415,10 +459,11 @@ class SessionRunner:
                 self.store.run_dir / str(request_value.get("workspace", "")),
                 started.operation_id,
             )
-            recovery_error = workspace_delta_failure_reason(result, mutation_delta)
+            if recovery_error is None:
+                recovery_error = workspace_delta_failure_reason(result, mutation_delta)
+        if mutation_delta is not None and (recovery_error is None or reject_changed_failure):
+            terminal_payload["workspace_delta"] = record(mutation_delta)
         if recovery_error is None:
-            if mutation_delta is not None:
-                terminal_payload["workspace_delta"] = record(mutation_delta)
             self.store.append("SessionCompleted", started.operation_id, terminal_payload)
             self._record_budget(logical_operation_id, result)
             return result
@@ -433,6 +478,8 @@ class SessionRunner:
                 "usage_incomplete": False,
             },
         )
+        if reject_changed_failure and mutation_delta is not None and mutation_delta.changed_paths:
+            raise ModifiedPreparationFailure("Recovered preparation failed after modifying its attempt")
         return None
 
     def _capture_mutation_delta(
