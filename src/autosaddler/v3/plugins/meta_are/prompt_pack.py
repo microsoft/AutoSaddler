@@ -52,6 +52,9 @@ class MetaAREPromptPack:
         self.train_case_ids = frozenset(train_case_ids)
 
     def session(self, kind: str, context: Mapping[str, JsonValue]) -> SessionSpec:
+        return self.composed_session(kind, context)[0]
+
+    def composed_session(self, kind: str, context: Mapping[str, JsonValue]) -> tuple[SessionSpec, PromptComposition]:
         iteration = context.get("iteration")
         if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 0:
             raise ValueError("Meta-ARE prompt context requires a nonnegative iteration")
@@ -92,10 +95,11 @@ class MetaAREPromptPack:
         else:
             raise ValueError(f"Unknown Meta-ARE session kind: {kind}")
 
-        resolved = _resolved_assets(kind, skill_paths)
+        composition = _composition(kind, skill_paths)
+        resolved = resolve_prompt_composition(composition)
         workspace_files[_PROMPT_ASSETS_PATH] = _provenance_manifest(resolved)
 
-        return SessionSpec(
+        spec = SessionSpec(
             kind=kind,
             system_context=resolved.system_context,
             task_prompt=resolved.task_prompt,
@@ -105,6 +109,13 @@ class MetaAREPromptPack:
             capabilities=frozenset({"read_workspace", "edit_workspace", "run_commands", "load_skills"}),
             mutation_label=mutation_label,
         )
+        return spec, composition
+
+    def prompt_compositions(self) -> Mapping[str, PromptComposition]:
+        return meta_are_prompt_compositions()
+
+    def read_evidence(self, artifact: JsonValue | None) -> str:
+        return self._evidence(artifact)
 
     def patch_phase(self, iteration: int) -> str:
         """Return the patch phase; full_coverage switches after every training case was sampled once."""
@@ -241,71 +252,60 @@ def _reflection_schema() -> Mapping[str, JsonValue]:
     }
 
 
-def _resolved_assets(kind: str, skill_paths: Mapping[str, str | None]) -> ResolvedPromptAssets:
+def _composition(kind: str, skill_paths: Mapping[str, str | None]) -> PromptComposition:
     shared_skills = {
         "history-analysis": "methodology/skills/history-analysis/SKILL.md",
         "diagnose": "methodology/skills/causal-diagnosis/SKILL.md",
         "patch-verification": "methodology/skills/verification-baseline/SKILL.md",
     }
-    return resolve_prompt_composition(
-        PromptComposition(
-            system_assets=(
-                _shared_asset("methodology/system/optimizer-invariants.md", "methodology.system.invariants"),
-                _plugin_asset("SYSTEM.md", "meta_are.system"),
-            ),
-            task_assets=(
-                _shared_asset(f"methodology/prompts/{_method_name(kind)}-method.md", f"methodology.prompt.{kind}"),
-                _plugin_asset(f"prompts/{kind}.md", f"meta_are.prompt.{kind}"),
-            ),
-            skill_assets={
-                name: (
-                    *(
-                        (_shared_asset(shared_skills[name], f"methodology.skill.{name}"),)
-                        if name in shared_skills
-                        else ()
-                    ),
-                    *(
-                        (_plugin_asset(relative_path, f"meta_are.skill.{name}"),)
-                        if relative_path is not None
-                        else ()
-                    ),
-                )
-                for name, relative_path in skill_paths.items()
-            },
-        )
+    return PromptComposition(
+        system_assets=(
+            _shared_asset("methodology/system/optimizer-invariants.md", "methodology.system.invariants"),
+            _plugin_asset("SYSTEM.md", "meta_are.system"),
+        ),
+        task_assets=(
+            _shared_asset(f"methodology/prompts/{_method_name(kind)}-method.md", f"methodology.prompt.{kind}"),
+            _plugin_asset(f"prompts/{kind}.md", f"meta_are.prompt.{kind}"),
+        ),
+        skill_assets={
+            name: (
+                *((_shared_asset(shared_skills[name], f"methodology.skill.{name}"),) if name in shared_skills else ()),
+                *(
+                    (_plugin_asset(relative_path, f"meta_are.skill.{name}"),)
+                    if relative_path is not None
+                    else ()
+                ),
+            )
+            for name, relative_path in skill_paths.items()
+        },
     )
+
+
+def meta_are_prompt_compositions() -> dict[str, PromptComposition]:
+    return {
+        "evolve": _composition("evolve", {"history-analysis": None}),
+        **{
+            f"diagnose_patch.{phase}": _composition(
+                "diagnose_patch",
+                {
+                    "history-analysis": None,
+                    "diagnose": None,
+                    f"{phase}-patch": f"skills/{phase}-patch/SKILL.md",
+                    "patch-verification": "skills/patch-verification/SKILL.md",
+                },
+            )
+            for phase in ("capability", "steering")
+        },
+        "reflect": _composition("reflect", {"history-analysis": None}),
+    }
 
 
 def meta_are_prompt_composition_entity() -> Mapping[str, JsonValue]:
     return prompt_composition_record(
         plugin_name="meta_are",
         compositions={
-            "evolve": _resolved_assets(
-                "evolve",
-                {"history-analysis": None},
-            ),
-            "diagnose_patch.capability": _resolved_assets(
-                "diagnose_patch",
-                {
-                    "history-analysis": None,
-                    "diagnose": None,
-                    "capability-patch": "skills/capability-patch/SKILL.md",
-                    "patch-verification": "skills/patch-verification/SKILL.md",
-                },
-            ),
-            "diagnose_patch.steering": _resolved_assets(
-                "diagnose_patch",
-                {
-                    "history-analysis": None,
-                    "diagnose": None,
-                    "steering-patch": "skills/steering-patch/SKILL.md",
-                    "patch-verification": "skills/patch-verification/SKILL.md",
-                },
-            ),
-            "reflect": _resolved_assets(
-                "reflect",
-                {"history-analysis": None},
-            ),
+            name: resolve_prompt_composition(composition)
+            for name, composition in meta_are_prompt_compositions().items()
         },
     )
 
