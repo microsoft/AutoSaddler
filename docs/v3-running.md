@@ -172,7 +172,18 @@ defaults to `task_failure`, the behaviour of other methods.
 **Results.** `result.json` and the `RunCompleted` event record `current_candidate_id`, `archive_candidate_ids`
 and `archive` (each member's development score, cost and evaluation ID) in addition to the selected candidate.
 The archive is recorded after every development evaluation as an `ExtensionStateChanged` event with namespace
-`autosaddler.pareto.archive`; each preparation is recorded with namespace `autosaddler.preparation`.
+`autosaddler.pareto.archive`; each preparation is recorded with namespace `autosaddler.preparation`. As in the
+research branch, each `IterationStarted` records the iteration's `working_candidate_id` (the archive's current
+member), `snapshot.json` has a `pareto` entry (`archive_candidate_ids`, `current_candidate_id`), and
+`evolution_dag.json` gives screened children the status `promoted` or `declined`, development-evaluated
+candidates their `development_aggregate`, `development_cost` and `development_evaluation_id` and the status
+`archived` or `dominated`, the current member the status `current` (the selected candidate `selected`), and lists
+`archive_candidate_ids`, `current_candidate_id` and `selected_candidate_id`. Runs of other methods record none of
+these.
+
+**Resuming.** An iteration that started before an interruption is finished when the run resumes, even if the
+budget is spent by then (its own rollouts count toward the budget), as in the research branch. Other methods
+check the budget again before a resumed iteration.
 
 **Prompts and Meta-ARE behaviour.** A scenario plugin can supply a ParetoSaddler variant of its components
 through the method variant, the one way a plugin gives a method benchmark-specific behaviour (see
@@ -196,8 +207,9 @@ variant restores the research branch's behaviour:
   case's whole batch, and the task agent's usage summary includes cached input tokens.
 
 `tests/v3/regression/test_v3_paretosaddler_sessions_match_research.py` checks that V3 renders every
-ParetoSaddler session on Meta-ARE (system context, prompt, skills, schema and workspace files) and sends the
-same benchmark requests as the research branch, from fixtures recorded by running the research branch
+ParetoSaddler session on Meta-ARE (system context, prompt, skills, schema and workspace files), sends the same
+benchmark requests, and records the same iteration starts, projections and resumption after an interruption as
+the research branch, from fixtures recorded by running the research branch
 (`record_paretosaddler_sessions.py`); the test lists the only allowed differences.
 
 Benchmarks without a variant (`terminal_bench_2`, `clawmark`) get a generic V3 fallback, the method's prompt
@@ -219,11 +231,9 @@ It differs by design in these ways:
 | Preparation ran as an `evolve` session | Preparation is its own `prepare` session kind, with the selection timeout |
 | Meta-ARE's Pareto methodology was shared (`prompting/methodology/pareto`) | It belongs to the method (`methods/paretosaddler/methodology`); its texts are the same except that the system invariants put "use the fixed current" before "sample training cases" |
 | A `ParetoArchiveUpdated` event | An `ExtensionStateChanged` event (namespace `autosaddler.pareto.archive`) |
-| `final_selection: pareto` selected no single candidate | `final_selection` mode `pareto` selects the current member; the archive is recorded either way |
-| An interrupted iteration always resumed, even when the budget was spent | The orchestrator's budget rule applies to every method: before each iteration, including one resumed after an interruption, it checks the rollouts spent so far |
-| Pareto mode was detected from the acceptance policy, and some changes (single-key retries, the evidence cost fields, cached input in the usage summary, rejecting a failed preparation that changed its workspace) applied to every run | The method is chosen by `method.type`, and its objective, gate and final selection are named in `optimization`; those changes apply only to ParetoSaddler runs, through the plugin's variant |
-| `IterationStarted` recorded the working candidate | The history bundle derives it from the archive events |
-| `snapshot.json` and `evolution_dag.json` carried Pareto statuses and the archive | Not restored: the archive is in `result.json`, the `RunCompleted` event, the archive events and the history bundle |
+| `final_selection: pareto` selected no single candidate | `final_selection` mode `pareto` selects the current member (so `evolution_dag.json` marks it `selected` rather than `current`); the archive is recorded either way |
+| Pareto mode was detected from the acceptance policy or from Pareto events, and some changes (single-key retries, the evidence cost fields, cached input in the usage summary, rejecting a failed preparation that changed its workspace) applied to every run | The method is chosen by `method.type`, and its objective, gate and final selection are named in `optimization`; all of the research branch's Pareto behaviour applies only to ParetoSaddler runs, through the recipe and the plugin's variant |
+| `Cost` records gained `cached_input_tokens` and `uncached_input_tokens` (for every method; set only on Meta-ARE observations the plugin priced) | `Cost` is unchanged; the split is kept in the task agent's usage records and in ParetoSaddler's training evidence |
 
 ## Running a benchmark
 

@@ -19,10 +19,14 @@ The run (``capability_phase_iterations: 2``, two repetitions, four training and 
   ``concise`` dominates the archive.
 * iteration 2 (steering): preparation edits ``hook.json`` with no donors left; diagnosis tightens the hook, and the
   child fails every case: declined.
+
+The resume run is the same run with a rollout budget of ``RESUME_MAX_ROLLOUTS``, interrupted during iteration 1's
+diagnosis, when iteration 1's training run has already spent the budget; it is then resumed with a new optimizer.
 """
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import json
 import os
@@ -33,6 +37,11 @@ from types import ModuleType
 from typing import Any
 
 RUN_ID = "pareto-meta-are-sessions"
+RESUME_RUN_ID = "pareto-meta-are-resume"
+# Seed development (4 rollouts) and iteration 0 (train before, train after, development: 12) leave 16 < 18, so
+# iteration 1 starts; its training run (4) spends the budget before its diagnosis is interrupted.
+RESUME_MAX_ROLLOUTS = 18
+INTERRUPTED_SESSION = ("diagnose_patch", 1)
 FIXTURE = Path(__file__).parent / "golden_paretosaddler_sessions" / "meta_are.json"
 FIXTURE_SCHEMA_VERSION = "autosaddler-v3-pareto-session-parity/v1"
 
@@ -349,6 +358,16 @@ class RecordingAgent:
         )
 
 
+class InterruptingAgent(RecordingAgent):
+    """Interrupts the run (as a cancelled optimizer would be) when it receives ``INTERRUPTED_SESSION``."""
+
+    async def run(self, request):
+        context = json.loads(request.spec.workspace_files[".autosaddler/session_context.json"])
+        if (request.spec.kind, context["iteration"]) == INTERRUPTED_SESSION:
+            raise asyncio.CancelledError
+        return await super().run(request)
+
+
 def _plain(value: Any) -> Any:
     if isinstance(value, dict) or hasattr(value, "items"):
         return {str(key): _plain(item) for key, item in value.items()}
@@ -395,10 +414,10 @@ def _source_repo(root: Path) -> Path:
     return repo
 
 
-def build(m: Modules, root: Path) -> SessionRun:
+def build(m: Modules, root: Path, run_id: str = RUN_ID) -> SessionRun:
     """The run's store and Meta-ARE components for namespace ``m``: everything except the optimizer itself."""
     run_dir = root / "run"
-    store = m.storage.LocalRunStore(run_dir=run_dir, run_id=RUN_ID)
+    store = m.storage.LocalRunStore(run_dir=run_dir, run_id=run_id)
     store.initialize(
         resolved_config={"schema_version": "autosaddler/regression"},
         resolved_entities={"resolved/component_graph.json": {"scenario": "meta_are", "provider": "recording"}},
@@ -453,4 +472,17 @@ def record(run: SessionRun) -> dict[str, Any]:
         "run_id": RUN_ID,
         "sessions": run.provider.sessions,
         "runner_calls": run.runner.calls,
+    }
+
+
+def run_records(store: Any) -> dict[str, Any]:
+    """What the run recorded besides the sessions: iteration starts and ends, and the Pareto projections."""
+    snapshot = json.loads((store.run_dir / "snapshot.json").read_text(encoding="utf-8"))
+    return {
+        "iteration_started": [dict(event.payload) for event in store.events_of_type("IterationStarted")],
+        "completed_iterations": [event.payload["iteration"] for event in store.events_of_type("IterationCompleted")],
+        "run_interrupted": len(store.events_of_type("RunInterrupted")),
+        "snapshot_status": snapshot["status"],
+        "snapshot_pareto": snapshot.get("pareto"),
+        "evolution_dag": json.loads((store.run_dir / "evolution_dag.json").read_text(encoding="utf-8")),
     }

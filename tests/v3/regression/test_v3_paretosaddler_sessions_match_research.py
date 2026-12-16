@@ -20,10 +20,19 @@ Only these documented differences are allowed (see "Differences from the researc
 4. The history manifest's ``event_snapshot_sha256`` digests the run's event log, whose format differs by design
    (V3 records the archive as an ``ExtensionStateChanged`` event, prices usage from ``ModelUsageObserved`` events,
    and so on). Every history file it lists, and the event count, must still match.
+5. ``final_selection: pareto`` selects the archive's current member, where the research branch selected none: the
+   evolution DAG's ``selected_candidate_id`` is the current member, whose node status is ``selected`` rather than
+   ``current``.
+
+The run's records are compared too: each ``IterationStarted`` (with its working candidate), the completed
+iterations, ``snapshot.json``'s status and ``pareto`` state, and ``evolution_dag.json``. So is a run interrupted
+after its budget was spent and then resumed: like the research branch, ParetoSaddler finishes the interrupted
+iteration and starts no other.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from dataclasses import replace
@@ -89,6 +98,11 @@ def _run_v3(root: Path, provider=None) -> tuple[dict, object, object]:
     run = sessions.build(m, root)
     if provider is not None:
         run.provider = provider(m)
+    result = _orchestrator(run, run.provider, max_rollouts=1_000).run()
+    return sessions.record(run), result, run.store
+
+
+def _orchestrator(run, provider, *, max_rollouts: int, recipe=paretosaddler_recipe) -> Orchestrator:
     writable = tuple(PurePosixPath(path) for path in sessions.WRITABLE_PATHS)
     scenario = replace(
         run.scenario,
@@ -124,22 +138,17 @@ def _run_v3(root: Path, provider=None) -> tuple[dict, object, object]:
         development=FullOnAcceptDevelopment(),
         final_selection=ParetoFinalSelection("pareto", objective),
         objective=objective,
-        budget=BudgetPolicy(max_rollouts=1_000, max_iterations=sessions.MAX_ITERATIONS),
+        budget=BudgetPolicy(max_rollouts=max_rollouts, max_iterations=sessions.MAX_ITERATIONS),
     )
     # The research engine's defaults: every session times out after the diagnosis timeout.
-    recipe = paretosaddler_recipe(policies, prepare_timeout_seconds=30.0)
-    orchestrator = Orchestrator(
+    return Orchestrator(
         store=run.store,
         scenario=scenario,
-        provider=run.provider,
-        recipe=recipe,
+        provider=provider,
+        recipe=recipe(policies, prepare_timeout_seconds=30.0),
         budget=policies.budget,
         session_timeouts={"evolve": 30.0, "select": 30.0, "diagnose_patch": 30.0, "reflect": 30.0},
     )
-    result = orchestrator.run()
-    record = sessions.record(run)
-    result_record = json.loads(run.store.run_dir.joinpath("result.json").read_text(encoding="utf-8"))
-    return record, result, run.store
 
 
 def research_as_v3(research: dict) -> list[dict]:
@@ -257,3 +266,63 @@ def test_a_failed_preparation_that_edited_its_workspace_is_rejected_without_retr
     assert [(session["kind"], session["iteration"]) for session in record["sessions"]].count(("prepare", 1)) == 1
     completed = store.events_of_type("IterationCompleted")[1].payload
     assert completed["resulting_candidate_id"] == preparation["base_candidate_id"]
+
+
+def research_records_as_v3(records: dict) -> dict:
+    """The research branch's run records with difference 5 applied."""
+    records = json.loads(json.dumps(records))
+    dag = records["evolution_dag"]
+    assert dag["selected_candidate_id"] is None
+    dag["selected_candidate_id"] = dag["current_candidate_id"]
+    for node in dag["nodes"]:
+        if node["candidate_id"] == dag["current_candidate_id"]:
+            assert node["status"] == "current"
+            node["status"] = "selected"
+    return records
+
+
+def test_v3_records_the_research_branch_iterations_and_projections(research, v3) -> None:
+    _, _, store = v3
+    expected = research_records_as_v3(research["records"])
+    got = sessions.run_records(store)
+    assert {key: value for key, value in got.items() if key != "evolution_dag"} == {
+        key: value for key, value in expected.items() if key != "evolution_dag"
+    }
+    assert got["iteration_started"][0]["working_candidate_id"]
+    assert got["evolution_dag"] == expected["evolution_dag"]
+    statuses = {node["status"] for node in got["evolution_dag"]["nodes"]}
+    assert {"dominated", "declined", "selected"} <= statuses
+
+
+def _interrupted_and_resumed(root: Path, recipe=paretosaddler_recipe) -> tuple[dict, dict, object, list]:
+    m = sessions.Modules.load("v3")
+    run = sessions.build(m, root, sessions.RESUME_RUN_ID)
+    with pytest.raises(asyncio.CancelledError):
+        _orchestrator(run, sessions.InterruptingAgent(m), max_rollouts=sessions.RESUME_MAX_ROLLOUTS, recipe=recipe).run()
+    interrupted = sessions.run_records(run.store)
+    result = _orchestrator(run, run.provider, max_rollouts=sessions.RESUME_MAX_ROLLOUTS, recipe=recipe).run()
+    return interrupted, sessions.run_records(run.store), result, run.runner.calls
+
+
+def test_v3_resumes_an_interrupted_iteration_after_the_budget_is_spent_as_the_research_branch(
+    research, tmp_path: Path
+) -> None:
+    interrupted, resumed, result, runner_calls = _interrupted_and_resumed(tmp_path)
+    expected = research["resume"]
+    assert interrupted["completed_iterations"] == [0] and interrupted["run_interrupted"] == 1
+    assert resumed["completed_iterations"] == [0, 1]
+    for key in ("iteration_started", "completed_iterations", "run_interrupted", "snapshot_status", "snapshot_pareto"):
+        assert interrupted[key] == expected["interrupted"][key], key
+        assert resumed[key] == expected["resumed"][key], key
+    assert result.iterations == expected["result_iterations"]
+    assert runner_calls == expected["runner_calls"]
+
+
+def test_without_resuming_started_iterations_the_spent_budget_stops_the_interrupted_iteration(tmp_path: Path) -> None:
+    """The orchestrator's default (every other method): the budget check also applies to a resumed iteration."""
+
+    def recipe(policies, **options):
+        return replace(paretosaddler_recipe(policies, **options), resume_started_iterations=False)
+
+    _, resumed, _, _ = _interrupted_and_resumed(tmp_path, recipe)
+    assert resumed["completed_iterations"] == [0]

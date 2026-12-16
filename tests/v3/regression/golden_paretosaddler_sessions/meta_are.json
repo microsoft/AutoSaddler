@@ -1,4 +1,198 @@
 {
+ "records": {
+  "completed_iterations": [
+   0,
+   1,
+   2
+  ],
+  "evolution_dag": {
+   "archive_candidate_ids": [
+    "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06"
+   ],
+   "current_candidate_id": "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06",
+   "edges": [
+    {
+     "child_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3",
+     "parent_id": "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea"
+    },
+    {
+     "child_id": "sha256:30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7",
+     "parent_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+    },
+    {
+     "child_id": "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06",
+     "parent_id": "sha256:30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7"
+    },
+    {
+     "child_id": "sha256:1bf69b899a832262235717621a17d6d06e20fbd8ade6c643c82633c920963c55",
+     "parent_id": "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06"
+    },
+    {
+     "child_id": "sha256:0d7e1dc9ea0b5f22f002632ef7e2ac221f0b90b365c6b4bbe83c1b37c1831f6b",
+     "parent_id": "sha256:1bf69b899a832262235717621a17d6d06e20fbd8ade6c643c82633c920963c55"
+    }
+   ],
+   "nodes": [
+    {
+     "candidate_id": "sha256:0d7e1dc9ea0b5f22f002632ef7e2ac221f0b90b365c6b4bbe83c1b37c1831f6b",
+     "change": {
+      "added": 1,
+      "changed_units": [
+       "hook.json"
+      ],
+      "diff": {
+       "bytes": 333,
+       "kind": "git-diff",
+       "sha256": "sha256:b7a92750242299419063e52b3cebb1ec3a02161ad52f3714933a18321e39cf33",
+       "uri": "candidates/0d7e1dc9ea0b5f22f002632ef7e2ac221f0b90b365c6b4bbe83c1b37c1831f6b/change.patch"
+      },
+      "labels": [
+       "steering"
+      ],
+      "removed": 1
+     },
+     "development_aggregate": null,
+     "iteration": 2,
+     "parent_ids": [
+      "sha256:1bf69b899a832262235717621a17d6d06e20fbd8ade6c643c82633c920963c55"
+     ],
+     "status": "declined"
+    },
+    {
+     "candidate_id": "sha256:1bf69b899a832262235717621a17d6d06e20fbd8ade6c643c82633c920963c55",
+     "change": {
+      "added": 12,
+      "changed_units": [
+       "hook.json"
+      ],
+      "diff": {
+       "bytes": 450,
+       "kind": "git-diff",
+       "sha256": "sha256:c1a38acc4cb2bbab19325a05efd56e0fb73e95d200b8d5b5823f9d7df9ffcfb8",
+       "uri": "candidates/1bf69b899a832262235717621a17d6d06e20fbd8ade6c643c82633c920963c55/change.patch"
+      },
+      "labels": [
+       "steering"
+      ],
+      "removed": 1
+     },
+     "parent_ids": [
+      "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06"
+     ],
+     "status": "proposed"
+    },
+    {
+     "candidate_id": "sha256:30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7",
+     "change": {
+      "added": 3,
+      "changed_units": [
+       "are/simulation/apps/calendar_app.py"
+      ],
+      "diff": {
+       "bytes": 280,
+       "kind": "git-diff",
+       "sha256": "sha256:c50c23ffe9743ba6d3a8179f1246a7be42db50c1c51c3cceb4f86d0457e3198a",
+       "uri": "candidates/30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7/change.patch"
+      },
+      "labels": [
+       "capability"
+      ],
+      "removed": 0
+     },
+     "parent_ids": [
+      "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+     ],
+     "status": "proposed"
+    },
+    {
+     "candidate_id": "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea",
+     "development_aggregate": 0.5,
+     "development_cost": 0.0071,
+     "development_evaluation_id": "sha256:a53171e54f6195be9a71835c7c8bd1d07e9963257ded4eb6f11f5471f7521b36",
+     "parent_ids": [],
+     "status": "dominated"
+    },
+    {
+     "candidate_id": "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06",
+     "change": {
+      "added": 1,
+      "changed_units": [
+       "are/simulation/agents/default_agent/policy.py"
+      ],
+      "diff": {
+       "bytes": 303,
+       "kind": "git-diff",
+       "sha256": "sha256:df4a275ef3df172007cdd0913de756bcc1b3de6f66f3e8e71e18427803ebbf05",
+       "uri": "candidates/a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06/change.patch"
+      },
+      "labels": [
+       "capability"
+      ],
+      "removed": 1
+     },
+     "development_aggregate": 1.0,
+     "development_cost": 0.00275,
+     "development_evaluation_id": "sha256:fca8f19b933e6b1172320103bbfe4fe866c144561caa7a415ab60f5fa9ded5dd",
+     "iteration": 1,
+     "parent_ids": [
+      "sha256:30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7"
+     ],
+     "status": "current"
+    },
+    {
+     "candidate_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3",
+     "change": {
+      "added": 1,
+      "changed_units": [
+       "are/simulation/agents/default_agent/policy.py"
+      ],
+      "diff": {
+       "bytes": 304,
+       "kind": "git-diff",
+       "sha256": "sha256:6b7bc021daf78f17692c362bcb7c2d2724f962fc74d391b40ba53e3abaed2548",
+       "uri": "candidates/c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3/change.patch"
+      },
+      "labels": [
+       "capability"
+      ],
+      "removed": 1
+     },
+     "development_aggregate": 1.0,
+     "development_cost": 0.01065,
+     "development_evaluation_id": "sha256:e6fd4437665387d01834903f5e4a2dcd52cfbebf070015ff4b0a4a6abd8088f6",
+     "iteration": 0,
+     "parent_ids": [
+      "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea"
+     ],
+     "status": "dominated"
+    }
+   ],
+   "schema_version": "autosaddler-evolution-dag/v1",
+   "selected_candidate_id": null
+  },
+  "iteration_started": [
+   {
+    "iteration": 0,
+    "working_candidate_id": "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea"
+   },
+   {
+    "iteration": 1,
+    "working_candidate_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+   },
+   {
+    "iteration": 2,
+    "working_candidate_id": "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06"
+   }
+  ],
+  "run_interrupted": 0,
+  "snapshot_pareto": {
+   "archive_candidate_ids": [
+    "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06"
+   ],
+   "current_candidate_id": "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06"
+  },
+  "snapshot_status": "completed"
+ },
  "research_optimizer_invariants": "# Harness Optimization (Core)\n\nA **harness** is the system around an agent model that determines how the\nmodel perceives a task and turns decisions into actions. Depending on the\nactive plugin, the candidate representation may include prompts, tool\ndescriptions and schemas, tool implementations, agent-loop logic,\nconfiguration, hooks, or a constrained subset of those surfaces. A\n**candidate** is one immutable, content-addressed version of that\nrepresentation.\n\nAutoSaddler improves a harness through repeated evidence-driven changes. It\ndoes not train model weights. Instead, it evaluates candidates on sampled\ntraining cases, diagnoses failures or avoidable cost from staged evidence, proposes a small change, measures the result on the same cases, and records reusable lessons. Development-evaluated candidates form a Pareto archive whose newest nondominated member is the working base for later iterations.\n\nThe objective is not to memorize the sampled cases. It is to grow a useful\naccuracy-cost Pareto frontier across the full task distribution, not just the\ncurrent training batch, through general harness changes.\n\nThis run uses a non-scalarized accuracy-cost objective: maximize accuracy and\nminimize mean task-agent USD cost. Joint improvements, accuracy improvements,\ncost improvements, and either direction of accuracy-cost trade-off are valid\ndirections. Do not create cheap failure by removing required work or validation.\n\n## Optimization Pipeline (Core)\n\nA run begins with a seed candidate and a development evaluation used for\ninitializing the archive/current, later comparison, and final selection. Each optimization iteration then follows\nthis lifecycle:\n\n1. **Sample training cases.** The engine selects a recorded training batch\n\t according to the configured task-selection policy.\n2. **Use the fixed current.** The engine supplies the newest nondominated\n\t archive member as the working base. From the second iteration, evolve may\n\t prepare this fixed fork locally using eligible archive mechanisms.\n3. **Measure the parent.** The prepared candidate (or unchanged current) is \tevaluated on\n\t the current training batch to establish matched before-change evidence.\n4. **Diagnose and change.** Even if all cases pass, the diagnosis session reads the\n\tstaged evidence, current candidate, and complete optimization history. It\n\tidentifies a causal failure boundary or cost mechanism and changes only the plugin-declared\n\tmutation scope.\n5. **Verify and finalize.** The plugin validates the proposed mutation and\n\t rejects invalid, protected, inconsistent, or out-of-scope changes before\n\t they become a candidate.\n6. **Measure the child.** A valid child is evaluated on the same training\n\t batch so before/after outcomes are comparable.\n7. **Apply policy gates.** The configured Bayesian bootstrap screen permits\n\t bounded accuracy loss and decides promotion to development evaluation,\n\t not archive membership. The engine updates the nondominated archive using\n\t development score and mean task-agent cost.\n8. **Reflect.** Deferred reflection compares the recorded change, matched\n\t training outcomes, promotion decision, and any aggregate development score/cost\n\t result. It stores only evidence-supported, reusable lessons.\n9. **Continue or finish.** Later iterations use the newest nondominated\n\t archive member as current. At completion, final selection independently\n\t chooses minimum cost for `cost`, returns the full archive for `pareto`,\n\t or chooses maximum score for other preferences.\n\nThe engine owns sampling, evaluation, policy decisions, event persistence,\nretries, resumption, and final selection. The optimizer agent owns the\nreasoning requested by the current session; it must not simulate or override\nengine decisions in prose.\n\n## Terminology (Core)\n\n- **Evolution graph**: The candidate lineage and parent\n\trelationships accumulated by the run. Preparation descends from fixed current;\n\tdiagnosis descends from prepared content. Donors are provenance, not extra parents.\n- **Accepted candidate**: A candidate admitted by the configured training\n\tacceptance policy for development evaluation (promoted). Promotion does not\n\tguarantee archive membership or becoming current.\n- **Archive member**: Nondominated under recorded development score/cost.\n\tA candidate dominates another when it is no worse in either objective and\n\tstrictly better in at least one.\n- **Current candidate**: The engine-supplied working base for this iteration.\n- **Selected candidate**: The final candidate chosen independently of search current,\n\tabsent when the final preference returns the full archive.\n- **Declined or rejected attempt**: Useful negative evidence, but never a\n\treplacement for the fixed current. Declined means measured but not promoted; rejected means\n\tthe mutation did not satisfy the candidate contract or verification.\n- **Changed unit**: A plugin-defined component or repository path attributed\n\tto a candidate change.\n- **Training evidence**: Case-level observations supplied for diagnosis.\n\tThis is the only case-level evidence that may drive a mutation.\n- **Development evidence**: Aggregate measurements used for generalization\n\tassessment and archive membership, limited to supplied score/cost aggregates.\n- **Optimization history**: The canonical, event-derived record under\n\t`.autosaddler/history/`, including candidates, iterations, diffs, lessons,\n\tstatuses, entry points, and explicit omission metadata.\n- **Lesson**: A reusable good or bad pattern extracted from measured outcomes\n\tto build on or avoid in later iterations.\n- **Prompt pack**: The plugin contract that combines this core methodology\n\twith benchmark, representation, mutation, verification, and output details.\n\n## Fixed Current (Core)\n\nThe engine fixes current to the newest nondominated archive member. Do not\nselect or compose another parent, replace the base, or copy another candidate's\nwhole workspace. Historical candidates and diffs are evidence for localized\nchanges, not permission to transplant a donor workspace.\n\nPreserve changes with durable benefits and avoid changes associated with\nreproducible regressions. Compare measured outcomes, promotion, archive membership,\nlineage, changed units, relevant case history, and causal confidence without\nchanging the engine's current selection.\n\n## Evidence And Generalization (Core)\n\nMatched training improvement is evidence that a change helped the sampled\nbatch; it is not proof of broad generalization. Aggregate development movement\ncan support or weaken a generalization hypothesis, but it cannot reveal a\nhidden development case, trace, answer, or mechanism. Test and held-out data\nremain unavailable unless explicitly staged by the engine.\n\nCompare repetitions when available to distinguish consistent behavior from\nsampling variation. Preserve uncertainty when observations conflict. Never\nturn an evaluator summary alone or one-run correlation into a confident causal\nclaim.\n\n## History And Durable Learning (Core)\n\nThe history bundle is complete within the limits and omissions declared by\nits manifest. Start from that manifest rather than scanning arbitrary run\nfiles. Use history to distinguish durable improvements, fragile gains,\nregressions, ineffective attempts, repeated failure patterns, complementary\ncandidate strengths, and mutation units that need extra caution.\n\nThe run is event-sourced and resumable. Recorded candidates, evaluations,\ndecisions, and lessons are durable facts. Do not rewrite history or repeat\ncompleted work merely because the current workspace is new.\n\nFor deferred reflection, use the owning iteration's recorded working and\ncarried-forward current, not a later history summary's current.\n\n## Session Responsibilities (Core)\n\n- **Diagnosis and change** explains the first divergence or cost mechanism, chooses a robust and\n\tgeneralizable intervention, performs only allowed mutations, verifies the\n\tcomplete result, and reports exactly what changed.\n- **Reflection** interprets measured outcomes after the engine has decided\n\tpromotion and any archive update. It records new lessons; it does not retroactively alter the\n\tcandidate or policy decision.\n\nFollow the core skills supplied for the session in their stated order. Plugin\ninstructions then specialize those procedures for the active candidate and\nbenchmark. If instructions conflict, obey the narrower plugin mutation and\nverification contract while preserving core evidence and privacy invariants.\n\n## Optimization Invariants (Core)\n\nWork only inside the current attempt workspace and finish with exactly one\nresult matching the supplied output schema. Use only staged training evidence,\ncandidate records, and optimization history. Respect the declared candidate\nrepresentation, mutation boundary, protected inputs, and plugin verifier.\n\nPrefer a small, focused change supported by a causal diagnosis. Never encode\ntask-specific names, IDs, answers, or lookup tables. Do not modify evaluation,\nbenchmark, test, or protected data to manufacture improvement. Ensure the\nfinal structured result, actual mutation, and verification evidence agree\nexactly.",
  "result": {
   "archive_candidate_ids": [
@@ -6,6 +200,326 @@
   ],
   "current_candidate_id": "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06",
   "iterations": 3
+ },
+ "resume": {
+  "interrupted": {
+   "completed_iterations": [
+    0
+   ],
+   "evolution_dag": {
+    "archive_candidate_ids": [
+     "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea",
+     "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+    ],
+    "current_candidate_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3",
+    "edges": [
+     {
+      "child_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3",
+      "parent_id": "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea"
+     },
+     {
+      "child_id": "sha256:30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7",
+      "parent_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+     }
+    ],
+    "nodes": [
+     {
+      "candidate_id": "sha256:30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7",
+      "change": {
+       "added": 3,
+       "changed_units": [
+        "are/simulation/apps/calendar_app.py"
+       ],
+       "diff": {
+        "bytes": 280,
+        "kind": "git-diff",
+        "sha256": "sha256:c50c23ffe9743ba6d3a8179f1246a7be42db50c1c51c3cceb4f86d0457e3198a",
+        "uri": "candidates/30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7/change.patch"
+       },
+       "labels": [
+        "capability"
+       ],
+       "removed": 0
+      },
+      "parent_ids": [
+       "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+      ],
+      "status": "proposed"
+     },
+     {
+      "candidate_id": "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea",
+      "development_aggregate": 0.5,
+      "development_cost": 0.0071,
+      "development_evaluation_id": "sha256:3a9f0e4fa1f25182eadd3631342e65382b06fd2035ea00c50252583e337bb771",
+      "parent_ids": [],
+      "status": "archived"
+     },
+     {
+      "candidate_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3",
+      "change": {
+       "added": 1,
+       "changed_units": [
+        "are/simulation/agents/default_agent/policy.py"
+       ],
+       "diff": {
+        "bytes": 304,
+        "kind": "git-diff",
+        "sha256": "sha256:6b7bc021daf78f17692c362bcb7c2d2724f962fc74d391b40ba53e3abaed2548",
+        "uri": "candidates/c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3/change.patch"
+       },
+       "labels": [
+        "capability"
+       ],
+       "removed": 1
+      },
+      "development_aggregate": 1.0,
+      "development_cost": 0.01065,
+      "development_evaluation_id": "sha256:d2c51005261c1a030428b8db986717b78e44e48060ed84b2ba007e0a39909a58",
+      "iteration": 0,
+      "parent_ids": [
+       "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea"
+      ],
+      "status": "current"
+     }
+    ],
+    "schema_version": "autosaddler-evolution-dag/v1",
+    "selected_candidate_id": null
+   },
+   "iteration_started": [
+    {
+     "iteration": 0,
+     "working_candidate_id": "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea"
+    },
+    {
+     "iteration": 1,
+     "working_candidate_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+    }
+   ],
+   "run_interrupted": 1,
+   "snapshot_pareto": {
+    "archive_candidate_ids": [
+     "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea",
+     "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+    ],
+    "current_candidate_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+   },
+   "snapshot_status": "optimization_interrupted"
+  },
+  "result_iterations": 2,
+  "resumed": {
+   "completed_iterations": [
+    0,
+    1
+   ],
+   "evolution_dag": {
+    "archive_candidate_ids": [
+     "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06"
+    ],
+    "current_candidate_id": "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06",
+    "edges": [
+     {
+      "child_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3",
+      "parent_id": "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea"
+     },
+     {
+      "child_id": "sha256:30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7",
+      "parent_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+     },
+     {
+      "child_id": "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06",
+      "parent_id": "sha256:30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7"
+     }
+    ],
+    "nodes": [
+     {
+      "candidate_id": "sha256:30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7",
+      "change": {
+       "added": 3,
+       "changed_units": [
+        "are/simulation/apps/calendar_app.py"
+       ],
+       "diff": {
+        "bytes": 280,
+        "kind": "git-diff",
+        "sha256": "sha256:c50c23ffe9743ba6d3a8179f1246a7be42db50c1c51c3cceb4f86d0457e3198a",
+        "uri": "candidates/30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7/change.patch"
+       },
+       "labels": [
+        "capability"
+       ],
+       "removed": 0
+      },
+      "parent_ids": [
+       "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+      ],
+      "status": "proposed"
+     },
+     {
+      "candidate_id": "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea",
+      "development_aggregate": 0.5,
+      "development_cost": 0.0071,
+      "development_evaluation_id": "sha256:3a9f0e4fa1f25182eadd3631342e65382b06fd2035ea00c50252583e337bb771",
+      "parent_ids": [],
+      "status": "dominated"
+     },
+     {
+      "candidate_id": "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06",
+      "change": {
+       "added": 1,
+       "changed_units": [
+        "are/simulation/agents/default_agent/policy.py"
+       ],
+       "diff": {
+        "bytes": 303,
+        "kind": "git-diff",
+        "sha256": "sha256:df4a275ef3df172007cdd0913de756bcc1b3de6f66f3e8e71e18427803ebbf05",
+        "uri": "candidates/a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06/change.patch"
+       },
+       "labels": [
+        "capability"
+       ],
+       "removed": 1
+      },
+      "development_aggregate": 1.0,
+      "development_cost": 0.00275,
+      "development_evaluation_id": "sha256:191805eeade749dfc2422d9ab18b478b6ce8f2b40676753ef65383a43ba7f5d6",
+      "iteration": 1,
+      "parent_ids": [
+       "sha256:30f27ea5f07eb5a70b37df073e53ee603ee26539eca9efac4fe981507a8460a7"
+      ],
+      "status": "current"
+     },
+     {
+      "candidate_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3",
+      "change": {
+       "added": 1,
+       "changed_units": [
+        "are/simulation/agents/default_agent/policy.py"
+       ],
+       "diff": {
+        "bytes": 304,
+        "kind": "git-diff",
+        "sha256": "sha256:6b7bc021daf78f17692c362bcb7c2d2724f962fc74d391b40ba53e3abaed2548",
+        "uri": "candidates/c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3/change.patch"
+       },
+       "labels": [
+        "capability"
+       ],
+       "removed": 1
+      },
+      "development_aggregate": 1.0,
+      "development_cost": 0.01065,
+      "development_evaluation_id": "sha256:d2c51005261c1a030428b8db986717b78e44e48060ed84b2ba007e0a39909a58",
+      "iteration": 0,
+      "parent_ids": [
+       "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea"
+      ],
+      "status": "dominated"
+     }
+    ],
+    "schema_version": "autosaddler-evolution-dag/v1",
+    "selected_candidate_id": null
+   },
+   "iteration_started": [
+    {
+     "iteration": 0,
+     "working_candidate_id": "sha256:4842faa83e0ec375cf08389438d5f5bcd52f8959d66bfae5361293945c30b6ea"
+    },
+    {
+     "iteration": 1,
+     "working_candidate_id": "sha256:c2a32dff5dc0db7a23398518ca747f09a710dd95d5ea648f62d81c546770efd3"
+    }
+   ],
+   "run_interrupted": 1,
+   "snapshot_pareto": {
+    "archive_candidate_ids": [
+     "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06"
+    ],
+    "current_candidate_id": "sha256:a7a6ff68f34d686f44f32b3c9bcc253b96cd9d7099ef5119de8fd33235d03c06"
+   },
+   "snapshot_status": "completed"
+  },
+  "runner_calls": [
+   {
+    "attempt_dir": "quarantine/dev/3a9f0e4fa1f25182eadd3631342e65382b06fd2035ea00c50252583e337bb771/runner-attempt-001",
+    "case_ids": [
+     "dev-a",
+     "dev-b"
+    ],
+    "label": "baseline",
+    "max_concurrent": null,
+    "repetitions": 2
+   },
+   {
+    "attempt_dir": "evaluations/d96e700bf50d52518f36bc2365216a45eb6fc9baa5e59492691b4d1597565054/runner-attempt-001",
+    "case_ids": [
+     "train-a",
+     "train-b"
+    ],
+    "label": "baseline",
+    "max_concurrent": null,
+    "repetitions": 2
+   },
+   {
+    "attempt_dir": "evaluations/1c702431dd2699d799e873772a5ddd84ced099736532a7ee1c007d8fde97f6f5/runner-attempt-001",
+    "case_ids": [
+     "train-a",
+     "train-b"
+    ],
+    "label": "careful",
+    "max_concurrent": null,
+    "repetitions": 2
+   },
+   {
+    "attempt_dir": "quarantine/dev/d2c51005261c1a030428b8db986717b78e44e48060ed84b2ba007e0a39909a58/runner-attempt-001",
+    "case_ids": [
+     "dev-a",
+     "dev-b"
+    ],
+    "label": "careful",
+    "max_concurrent": null,
+    "repetitions": 2
+   },
+   {
+    "attempt_dir": "evaluations/9859402a942c3a6b7883772ee0396279afb04c6d2da1843182f80ee52ee9b23f/runner-attempt-001",
+    "case_ids": [
+     "train-c",
+     "train-d"
+    ],
+    "label": "careful",
+    "max_concurrent": null,
+    "repetitions": 2
+   },
+   {
+    "attempt_dir": "evaluations/b756330c62f4b293d2b2442ad861659815bdc5834b39250111401c61ebdd6349/runner-attempt-001",
+    "case_ids": [
+     "train-c",
+     "train-d"
+    ],
+    "label": "concise",
+    "max_concurrent": null,
+    "repetitions": 2
+   },
+   {
+    "attempt_dir": "quarantine/dev/191805eeade749dfc2422d9ab18b478b6ce8f2b40676753ef65383a43ba7f5d6/runner-attempt-001",
+    "case_ids": [
+     "dev-a",
+     "dev-b"
+    ],
+    "label": "concise",
+    "max_concurrent": null,
+    "repetitions": 2
+   },
+   {
+    "attempt_dir": "quarantine/dev/191805eeade749dfc2422d9ab18b478b6ce8f2b40676753ef65383a43ba7f5d6/single-retries/389f7d488f8476f5d21885ed1a14f81e115b40f08cccdce9d3f449c00c4e58e9/runner-attempt-002",
+    "case_ids": [
+     "dev-b"
+    ],
+    "label": "concise",
+    "max_concurrent": 1,
+    "repetitions": 1
+   }
+  ]
  },
  "run_id": "pareto-meta-are-sessions",
  "runner_calls": [

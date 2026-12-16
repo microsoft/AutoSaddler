@@ -12,6 +12,7 @@ research branch's behaviour is intentionally the new reference.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 import tempfile
@@ -38,15 +39,16 @@ def main() -> None:
     if not Path(m.prompt_pack.__file__).resolve().is_relative_to(research_src):
         raise SystemExit("The imported Meta-ARE plugin is not the research branch's")
     p = m.policies
-    with tempfile.TemporaryDirectory() as directory:
-        run = sessions.build(m, Path(directory))
+    writable = tuple(PurePosixPath(path) for path in sessions.WRITABLE_PATHS)
+
+    def engine(run, provider, max_rollouts):
         scenario = replace(
             run.scenario,
             evaluator=m.evaluator.MetaAREEvaluator(**run.evaluator_options, task_agent_pricing=sessions.PRICING),
             evidence_builder=m.evidence.MetaAREEvidenceBuilder(store=run.store, repetitions=sessions.REPETITIONS),
             prompt_pack=m.prompt_pack.MetaAREPromptPack(
                 store=run.store,
-                writable_paths=tuple(PurePosixPath(path) for path in sessions.WRITABLE_PATHS),
+                writable_paths=writable,
                 capability_phase_iterations=sessions.CAPABILITY_PHASE_ITERATIONS,
             ),
         )
@@ -55,12 +57,15 @@ def main() -> None:
             acceptance=p.ParetoAcceptance(m.domain.ParetoScreenParameters(repetitions=sessions.REPETITIONS)),
             development=p.FullOnAcceptDevelopment(),
             ranking=p.ParetoDevelopmentRanking(sessions.REPETITIONS),
-            budget=p.BudgetPolicy(max_rollouts=1_000, max_iterations=sessions.MAX_ITERATIONS),
+            budget=p.BudgetPolicy(max_rollouts=max_rollouts, max_iterations=sessions.MAX_ITERATIONS),
         )
-        engine = AutoSaddlerEngine(
-            store=run.store, scenario=scenario, provider=run.provider, policies=policies, final_selection="pareto"
+        return AutoSaddlerEngine(
+            store=run.store, scenario=scenario, provider=provider, policies=policies, final_selection="pareto"
         )
-        result = engine.run()
+
+    with tempfile.TemporaryDirectory() as directory:
+        run = sessions.build(m, Path(directory) / "full")
+        result = engine(run, run.provider, 1_000).run()
         fixture = {
             **sessions.record(run),
             "result": {
@@ -68,10 +73,26 @@ def main() -> None:
                 "archive_candidate_ids": list(result.archive_candidate_ids),
                 "iterations": result.iterations,
             },
+            "records": sessions.run_records(run.store),
             # The research branch's Pareto system invariants, to check V3's single documented edit of them.
             "research_optimizer_invariants": (
                 research_src / "autosaddler/v2/prompting/methodology/pareto/system/optimizer-invariants.md"
             ).read_text(encoding="utf-8"),
+        }
+        resumed = sessions.build(m, Path(directory) / "resume", sessions.RESUME_RUN_ID)
+        try:
+            engine(resumed, sessions.InterruptingAgent(m), sessions.RESUME_MAX_ROLLOUTS).run()
+        except asyncio.CancelledError:
+            pass
+        else:
+            raise SystemExit("The resume run was not interrupted")
+        interrupted = sessions.run_records(resumed.store)
+        result = engine(resumed, resumed.provider, sessions.RESUME_MAX_ROLLOUTS).run()
+        fixture["resume"] = {
+            "interrupted": interrupted,
+            "resumed": sessions.run_records(resumed.store),
+            "result_iterations": result.iterations,
+            "runner_calls": resumed.runner.calls,
         }
     # The event log carries timestamps, so its digest changes on every run; the parity test ignores it.
     for session in fixture["sessions"]:
