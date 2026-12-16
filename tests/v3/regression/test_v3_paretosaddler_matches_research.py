@@ -12,12 +12,13 @@ The recipe runs with its intentional changes undone:
 
 and the golden logs are mapped onto V3's record formats, each mapping a documented difference:
 
-* ``IterationStarted`` has no ``working_candidate_id`` (V3 records the working harness in the iteration's steps).
 * ``ParetoArchiveUpdated`` is an ``ExtensionStateChanged`` with namespace ``autosaddler.pareto.archive``
   (no new core event type).
-* ``Cost`` has no ``cached_input_tokens``/``uncached_input_tokens`` in V3 (usage records keep them). Artifacts
-  that serialize costs therefore differ in bytes; their digests are not compared (their content is, through the
-  events that carry it).
+* ``Cost`` has no ``cached_input_tokens``/``uncached_input_tokens`` in V3. The research branch added them to every
+  cost record of every method; they were set only on Meta-ARE observations that the plugin priced, which V3 prices
+  from the task agent's usage records instead (the usage records and ParetoSaddler's evidence keep the split).
+  Artifacts that serialize costs therefore differ in bytes; their digests are not compared (their content is,
+  through the events that carry it).
 * With ``final_selection: pareto`` the research branch selects no single candidate; V3 always records a
   ``BestCandidateSelected``, here the archive's current member, and reports it as the selected candidate.
 """
@@ -100,9 +101,7 @@ def v3_expectation(golden: dict) -> dict:
     events = []
     for event in golden["events"]:
         event_type, payload = event["event_type"], _drop_cost_breakdown(event["payload"])
-        if event_type == "IterationStarted":
-            payload = {key: value for key, value in payload.items() if key != "working_candidate_id"}
-        elif event_type == "ParetoArchiveUpdated":
+        if event_type == "ParetoArchiveUpdated":
             event_type, payload = "ExtensionStateChanged", {"namespace": _ARCHIVE_NAMESPACE, **payload}
         events.append({**event, "event_type": event_type, "payload": payload})
     return {**golden, "events": events}

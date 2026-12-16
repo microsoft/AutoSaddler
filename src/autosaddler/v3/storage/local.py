@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 import os
 import shutil
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Protocol
 
 import yaml
 
@@ -14,6 +14,22 @@ from autosaddler.v3.core.events import RunEvent, operation_id
 from autosaddler.v3.core.metrics import metrics_records, summarize_metrics
 
 TransitionHook = Callable[[RunEvent], None]
+
+
+class ProjectionExtension(Protocol):
+    """A method's additions to the run's projections (``snapshot.json`` and ``evolution_dag.json``). Set as
+    ``LocalRunStore.projection_extension`` by the orchestrator for a recipe that has one; without it the
+    projections are unchanged."""
+
+    def completed_operations(self, events: tuple[RunEvent, ...]) -> Iterable[str]: ...
+
+    def snapshot(self, events: tuple[RunEvent, ...]) -> Mapping[str, JsonValue]: ...
+
+    def evolution_dag(
+        self, events: tuple[RunEvent, ...], nodes: dict[str, dict[str, JsonValue]], selected: str | None
+    ) -> Mapping[str, JsonValue]:
+        """Update ``nodes`` in place (before the selected candidate is marked) and return top-level fields."""
+        ...
 
 
 class LocalRunStore:
@@ -26,6 +42,7 @@ class LocalRunStore:
         self.run_id = run_id
         self.transition_hook = transition_hook
         self.transition_hook_error: BaseException | None = None
+        self.projection_extension: ProjectionExtension | None = None
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self.events_path = self.run_dir / "events.jsonl"
 
@@ -182,6 +199,7 @@ class LocalRunStore:
 
     def refresh_projections(self) -> None:
         events = self.events()
+        extension = self.projection_extension
         status = _run_status(events)
         snapshot = {
             "schema_version": "autosaddler-run-snapshot/v1",
@@ -201,10 +219,15 @@ class LocalRunStore:
                         "IterationCompleted",
                     }
                 }
+                | set(extension.completed_operations(events) if extension is not None else ())
             ),
         }
+        if extension is not None:
+            snapshot.update(extension.snapshot(events))
         _atomic_write(self.run_dir / "snapshot.json", canonical_json(snapshot) + "\n")
-        _atomic_write(self.run_dir / "evolution_dag.json", canonical_json(_evolution_dag(events)) + "\n")
+        _atomic_write(
+            self.run_dir / "evolution_dag.json", canonical_json(_evolution_dag(events, extension)) + "\n"
+        )
         _atomic_write(
             self.run_dir / "strategy" / "lessons.json",
             canonical_json(_extension_projection(events, "autosaddler.lessons")) + "\n",
@@ -407,7 +430,9 @@ def _rebase_run_value(value: object, source_run_id: str, target_run_id: str) -> 
     raise TypeError(f"Unsupported fork payload value: {type(value).__name__}")
 
 
-def _evolution_dag(events: tuple[RunEvent, ...]) -> dict[str, JsonValue]:
+def _evolution_dag(
+    events: tuple[RunEvent, ...], extension: ProjectionExtension | None = None
+) -> dict[str, JsonValue]:
     nodes: dict[str, dict[str, JsonValue]] = {}
     selected: str | None = None
     for event in events:
@@ -438,6 +463,7 @@ def _evolution_dag(events: tuple[RunEvent, ...]) -> dict[str, JsonValue]:
             value = event.payload.get("candidate_id")
             if isinstance(value, str):
                 selected = value
+    extra = extension.evolution_dag(events, nodes, selected) if extension is not None else {}
     if selected in nodes:
         nodes[selected]["status"] = "selected"
     edges: list[JsonValue] = []
@@ -448,6 +474,7 @@ def _evolution_dag(events: tuple[RunEvent, ...]) -> dict[str, JsonValue]:
         "schema_version": "autosaddler-evolution-dag/v1",
         "nodes": [nodes[key] for key in sorted(nodes)],
         "edges": edges,
+        **extra,
     }
 
 

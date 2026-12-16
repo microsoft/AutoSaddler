@@ -22,7 +22,7 @@ from autosaddler.v3.core.domain import Candidate, Evaluation, JsonValue
 if TYPE_CHECKING:
     from autosaddler.v3.core.ports import PromptPack, ScenarioComponents
     from autosaddler.v3.orchestrator.context import Iteration, Services
-    from autosaddler.v3.storage.local import LocalRunStore
+    from autosaddler.v3.storage.local import LocalRunStore, ProjectionExtension
 
 # The roles a component can fill inside one iteration, in the order of the general process.
 # A recipe may reorder or omit them; the orchestrator only checks that inputs are produced before use.
@@ -147,6 +147,13 @@ class Recipe:
     # Passed to the benchmark's ``method_variant``: what the method gives a benchmark that adapts itself to the
     # method (for example the method's records or prompt assets). ``None``: no benchmark variant is used.
     method_support: object | None = None
+    # The method's additions to ``snapshot.json`` and ``evolution_dag.json`` (a storage ``ProjectionExtension``).
+    store_projection: ProjectionExtension | None = None
+    # Extra ``IterationStarted`` fields, recorded once when the iteration starts (for example its working harness).
+    iteration_started_details: Callable[[Services], Mapping[str, JsonValue]] | None = None
+    # Resume an iteration that started before an interruption even if the budget is now spent (the iteration's own
+    # spending counts toward the budget). By default every iteration, resumed or not, passes the budget check.
+    resume_started_iterations: bool = False
 
     def validate(self) -> None:
         if not self.method:

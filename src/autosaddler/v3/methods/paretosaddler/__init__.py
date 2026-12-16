@@ -45,6 +45,7 @@ from autosaddler.v3.methods.paretosaddler.components import (
     DevelopmentOnPromotion,
     QualityCostScreen,
     SeedArchive,
+    latest_archive,
     reflection_preparation,
     reflection_session_preparation,
 )
@@ -57,6 +58,7 @@ from autosaddler.v3.methods.paretosaddler.policies import (
 from autosaddler.v3.methods.paretosaddler.prompts import ParetoPromptOverlay
 from autosaddler.v3.methods.paretosaddler.records import ParetoRecords
 from autosaddler.v3.methods.paretosaddler.screen import ParetoScreenParameters
+from autosaddler.v3.orchestrator.context import Services
 from autosaddler.v3.orchestrator.recipe import PromptOverlay, Recipe
 
 METHOD = "paretosaddler"
@@ -85,6 +87,7 @@ def paretosaddler_recipe(
     screen_parameters = dict(gate.parameters)
     final_selection = final.mode
     overlay = ParetoPromptOverlay(pricing) if prompt_overlay is _DEFAULT_OVERLAY else prompt_overlay
+    records = ParetoRecords(pricing)
     return Recipe(
         method=METHOD,
         start=(SeedDevelopmentEvaluation(), SeedArchive(pricing)),
@@ -115,11 +118,22 @@ def paretosaddler_recipe(
         prompt_overlay=overlay,  # type: ignore[arg-type]
         # A benchmark with its own ParetoSaddler variant (Meta-ARE) renders the sessions from the method's
         # methodology and records; the prompt overlay applies to the others.
-        method_support=ParetoRecords(pricing),
+        method_support=records,
+        # The research branch's records: Pareto statuses and the archive in snapshot.json and evolution_dag.json,
+        # the working (current) candidate in IterationStarted, and an interrupted iteration resumed even when the
+        # budget is spent.
+        store_projection=records,
+        iteration_started_details=_working_candidate,
+        resume_started_iterations=True,
         session_timeouts={PREPARATION_KIND: prepare_timeout_seconds},
         session_kinds=(PREPARATION_KIND, "diagnose_patch", "reflect"),
         scenario_features=frozenset({"task_agent_usage"}),
     )
+
+
+def _working_candidate(services: Services) -> dict[str, JsonValue]:
+    """The archive's current member when the iteration starts: the iteration's working harness."""
+    return {"working_candidate_id": latest_archive(services.store)["current_candidate_id"]}
 
 
 def _screen_defaults() -> dict[str, JsonValue]:
