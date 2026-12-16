@@ -162,12 +162,14 @@ Use this sibling layout, which the config's relative paths expect:
 `-- working_dir/
 ```
 
-Clone the adapted Meta-ARE repository at the revision pinned by the config:
+Clone the adapted Meta-ARE repository at the revision pinned by the config. V3 configs pin `dbf3f59`, which adds
+per-call cached input token counts to the task agent's usage (ParetoSaddler needs them to price observations).
+It is a descendant of `395d1dd`, the revision V2 configs pin, so one clone serves both.
 
 ```bash
 cd ..
 git clone https://github.com/pshlego/Meta-ARE.git Meta-ARE
-git -C Meta-ARE checkout --detach 395d1dd512add1e3aeb5a6a092490768b51e3ce5
+git -C Meta-ARE checkout --detach dbf3f59cab650a4cc076923bc580b6851e9fb299
 mkdir -p working_dir
 cd AutoSaddler
 uv sync --extra meta-are-setup
@@ -220,6 +222,12 @@ wire API is accepted only with `model_provider: copilot`. Change the optimizer u
 a Copilot provider takes `model`, `reasoning_effort`, an optional `tools` (`base`, V2's tool allowlist and the
 default, or `extended`; see [the pre-V3 options](#options-that-reproduce-the-pre-v3-v1-engine)) and an optional
 custom `provider` block with `type`, `base_url`, `wire_api`, `model_id` and `wire_model`.
+
+Task-agent usage records carry `cached_input_tokens` and `uncached_input_tokens` when Meta-ARE reports a cached
+count (revision `dbf3f59` and later). A call whose prompt, completion or cached-input count is missing is marked
+`usage_incomplete`. The optional `scenario.settings.timeout_without_complete_usage` decides what a scenario
+timeout without complete task-agent usage means: `task_failure` (the default, as in V2) scores it as the task's
+failure, and `execution_error` makes it an execution error that the infrastructure retries rerun.
 
 ## ClawMark (OpenClaw)
 
