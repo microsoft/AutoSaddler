@@ -3,7 +3,8 @@
 It contains no method-specific logic. Every iteration goes through the same lifecycle:
 
 1. Run deferred work owned by state components (for example reflection). It runs before the budget check because
-   it may spend rollouts.
+   it may spend rollouts. Deferred work runs until none is pending, including work that other deferred work
+   schedules; kinds run in the order the recipe's state components declare their handlers, then by obligation ID.
 2. Start the iteration (budget check).
 3. Run the recipe's steps. A step may end the iteration early; the remaining steps are skipped.
 4. Finalize the outcome.
@@ -18,7 +19,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import uuid4
 
 from autosaddler.v3.core.domain import JsonValue
@@ -68,6 +69,11 @@ class Orchestrator:
         session_retry_backoff_seconds: float = 0.0,
     ) -> None:
         recipe.validate()
+        overlapping = sorted(recipe.session_timeouts.keys() & session_timeouts.keys())
+        if overlapping:
+            raise ValueError(f"Recipe session kinds already have configured timeouts: {overlapping}")
+        if recipe.prompt_overlay is not None:
+            scenario = replace(scenario, prompt_pack=recipe.prompt_overlay.wrap(scenario.prompt_pack, store))
         self.store = store
         self.scenario = scenario
         self.provider = provider
@@ -82,7 +88,7 @@ class Orchestrator:
                 provider=provider,
                 harness_space=scenario.harness_space,
                 run_invocation_id=self.run_invocation_id,
-                timeouts=session_timeouts,
+                timeouts={**session_timeouts, **recipe.session_timeouts},
                 retries=session_retries,
                 retry_backoff_seconds=session_retry_backoff_seconds,
             ),
@@ -221,9 +227,16 @@ class Orchestrator:
         unknown = sorted(set(evaluated_ids) - state.candidates.keys())
         if unknown:
             raise ValueError(f"Iteration evaluated candidates are unknown: {unknown}")
-        if outcome.accepted and outcome.resulting_candidate.candidate_id != evaluated_ids[-1]:
+        if (
+            outcome.accepted
+            and not outcome.resulting_from_state
+            and outcome.resulting_candidate.candidate_id != evaluated_ids[-1]
+        ):
             raise ValueError("An accepted iteration must carry forward its final evaluated candidate")
-        extra = dict(outcome.details)
+        overlap = sorted(outcome.details.keys() & iteration.details.keys())
+        if overlap:
+            raise ValueError(f"Iteration completion details are set twice: {overlap}")
+        extra = {**outcome.details, **iteration.details}
         conflicts = sorted(_RESERVED_COMPLETION_FIELDS & extra.keys())
         if conflicts:
             raise ValueError(f"Iteration completion details override reserved fields: {conflicts}")
@@ -243,12 +256,20 @@ class Orchestrator:
         )
 
     async def _drain_deferred(self) -> None:
-        for obligation_id, obligation in sorted(self._state().pending_obligations.items()):
-            kind = str(obligation.get("session_kind", ""))
-            handler = self._deferred_handlers.get(kind)
-            if handler is None:
-                raise ValueError(f"Unknown deferred session kind: {kind}")
-            await handler(obligation_id, obligation, self.services)
+        order = {kind: position for position, kind in enumerate(self._deferred_handlers)}
+        while pending := self._state().pending_obligations:
+            for obligation in pending.values():
+                kind = str(obligation.get("session_kind", ""))
+                if kind not in order:
+                    raise ValueError(f"Unknown deferred session kind: {kind}")
+            obligation_id, obligation = min(
+                pending.items(), key=lambda item: (order[str(item[1].get("session_kind", ""))], item[0])
+            )
+            await self._deferred_handlers[str(obligation.get("session_kind", ""))](
+                obligation_id, obligation, self.services
+            )
+            if obligation_id in self._state().pending_obligations:
+                raise RuntimeError(f"Deferred work {obligation_id} was neither completed nor abandoned")
 
     def _complete_run(self) -> OptimizationResult:
         finalization_started = time.monotonic()
@@ -268,7 +289,12 @@ class Orchestrator:
             development_score=choice.score,
             iterations=len(self.store.events_of_type("IterationStarted")),
         )
-        self.store.write_json("result.json", record(result), kind="optimization-result")
+        result_record = record(result)
+        conflicts = sorted(result_record.keys() & choice.result_details.keys())
+        if conflicts:
+            raise ValueError(f"Final selection details override result fields: {conflicts}")
+        result_record.update(record(dict(choice.result_details)))
+        self.store.write_json("result.json", result_record, kind="optimization-result")
         optimization_operation = operation_id(self.store.run_id, "optimization", "complete")
         if self.store.find("OptimizationCompleted", optimization_operation) is None:
             self.store.append(
@@ -283,7 +309,7 @@ class Orchestrator:
             "RunCompleted",
             operation_id(self.store.run_id, "run", "complete"),
             {
-                **record(result),
+                **result_record,
                 "run_invocation_id": self.run_invocation_id,
                 "wall_seconds": self._run_wall_seconds(),
             },

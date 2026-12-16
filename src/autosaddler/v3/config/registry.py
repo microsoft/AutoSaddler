@@ -328,6 +328,12 @@ def build_runtime(
     )
     recipe = method_factory(policies, config.method.settings)
     recipe.validate()
+    missing_features = sorted(feature for feature in recipe.scenario_features if not getattr(scenario, feature, False))
+    if missing_features:
+        raise ValueError(
+            f"method {config.method.type!r} needs scenario features {missing_features}; "
+            f"{scenario.name!r} does not provide them"
+        )
     if recipe.parameters.get("parent_selection") == "latest_node" and not scenario.selection_session:
         raise ValueError(
             "method.settings.parent_selection latest_node needs a scenario with a select session; "
@@ -477,13 +483,19 @@ def _resolved_entities(
         },
         "resolved/schemas/session_outputs.json": {
             "$id": "autosaddler-session-outputs/v1",
-            "kinds": [
+            "kinds": list(recipe.session_kinds)
+            or [
                 "select" if config.method.settings.get("parent_selection") == "latest_node" else "evolve",
                 "diagnose_patch",
                 "reflect",
+                *sorted(recipe.session_timeouts),
             ],
         },
     }
+    overlap = sorted(common.keys() & recipe.resolved_entities.keys())
+    if overlap:
+        raise ValueError(f"Recipe resolved entities collide with common entities: {overlap}")
+    common.update(recipe.resolved_entities)
     overlap = sorted(common.keys() & scenario.resolved_entities.keys())
     if overlap:
         raise ValueError(f"Scenario resolved entities collide with common entities: {overlap}")

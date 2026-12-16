@@ -2,6 +2,10 @@
 
 A recipe is plain data. The orchestrator checks it before any model call: every input a step needs is
 produced by an earlier step, step names are unique, and each deferred-work kind has exactly one handler.
+
+A recipe may also add session kinds of its own (with their timeouts), wrap the benchmark's prompt pack with a prompt
+overlay that adds the method's prompts, record method-specific provenance with the run, and name optional scenario
+features it needs (checked when the run is configured).
 """
 
 from __future__ import annotations
@@ -10,10 +14,12 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from autosaddler.v3.core.domain import Candidate, Evaluation
+from autosaddler.v3.core.domain import Candidate, Evaluation, JsonValue
 
 if TYPE_CHECKING:
+    from autosaddler.v3.core.ports import PromptPack
     from autosaddler.v3.orchestrator.context import Iteration, Services
+    from autosaddler.v3.storage.local import LocalRunStore
 
 # The roles a component can fill inside one iteration, in the order of the general process.
 # A recipe may reorder or omit them; the orchestrator only checks that inputs are produced before use.
@@ -25,6 +31,9 @@ ITERATION_ROLES = (
     "gate",
     "development",
 )
+
+# Session kinds every benchmark prompt pack renders; a recipe that needs others declares them with their timeouts.
+BASE_SESSION_KINDS = frozenset({"evolve", "select", "diagnose_patch", "reflect"})
 
 # Slot every recipe must be able to produce: the iteration's outcome (set by a step or by an early exit).
 OUTCOME_SLOT = "outcome"
@@ -72,11 +81,26 @@ class StateComponent(Protocol):
     async def update(self, iteration: "Iteration", services: "Services") -> None: ...
 
 
+@runtime_checkable
+class PromptOverlay(Protocol):
+    """Adds a method's prompts to a benchmark's prompt pack.
+
+    ``wrap`` returns the prompt pack every component of the run uses. The overlay may change the sessions the
+    benchmark renders and render the session kinds the recipe adds; it may read the run's events and artifacts.
+    """
+
+    name: str
+
+    def wrap(self, prompt_pack: "PromptPack", store: "LocalRunStore") -> "PromptPack": ...
+
+
 @dataclass(frozen=True, slots=True)
 class FinalChoice:
     candidate: Candidate
     evaluation: Evaluation
     score: float
+    # Extra fields recorded in ``result.json`` and ``RunCompleted`` (for example a set of trade-off candidates).
+    result_details: Mapping[str, JsonValue] = field(default_factory=dict)
 
 
 @runtime_checkable
@@ -95,6 +119,16 @@ class Recipe:
     start: tuple[StartStep, ...] = ()
     # Free-form description of how the recipe was parameterized, recorded with the run.
     parameters: Mapping[str, object] = field(default_factory=dict)
+    # Session kinds the recipe adds to BASE_SESSION_KINDS, with their timeouts in seconds.
+    session_timeouts: Mapping[str, float] = field(default_factory=dict)
+    prompt_overlay: PromptOverlay | None = None
+    # Method-specific provenance (for example the method's prompt sources), recorded with the run.
+    resolved_entities: Mapping[str, str | Mapping[str, JsonValue]] = field(default_factory=dict)
+    # The session kinds the recipe runs, recorded with the run. Empty means the default: the parent-selection kind,
+    # diagnose_patch and reflect, followed by the kinds in ``session_timeouts``.
+    session_kinds: tuple[str, ...] = ()
+    # Optional ``ScenarioComponents`` features the recipe needs (for example ``task_agent_usage``).
+    scenario_features: frozenset[str] = frozenset()
 
     def validate(self) -> None:
         if not self.method:
@@ -128,6 +162,25 @@ class Recipe:
                     f"Recipe {self.method!r} state component {component.name!r} needs {missing}, "
                     "which no iteration step produces"
                 )
+        redefined = sorted(self.session_timeouts.keys() & BASE_SESSION_KINDS)
+        if redefined:
+            raise RecipeError(f"Recipe {self.method!r} redefines base session kinds: {redefined}")
+        invalid = sorted(
+            kind
+            for kind, timeout in self.session_timeouts.items()
+            if not kind or isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0
+        )
+        if invalid:
+            raise RecipeError(f"Recipe {self.method!r} session kinds need positive timeouts: {invalid}")
+        if self.session_kinds:
+            unknown = sorted(set(self.session_kinds) - BASE_SESSION_KINDS - self.session_timeouts.keys())
+            if unknown:
+                raise RecipeError(f"Recipe {self.method!r} records session kinds without timeouts: {unknown}")
+            unrecorded = sorted(self.session_timeouts.keys() - set(self.session_kinds))
+            if unrecorded:
+                raise RecipeError(f"Recipe {self.method!r} does not record its session kinds: {unrecorded}")
+            if len(set(self.session_kinds)) != len(self.session_kinds):
+                raise RecipeError(f"Recipe {self.method!r} repeats session kinds")
         handled: dict[str, str] = {}
         for component in self.state:
             for kind in component.deferred_handlers:
@@ -143,7 +196,7 @@ class Recipe:
 
     def describe(self) -> dict[str, object]:
         """A JSON-compatible description of the recipe, recorded with the run."""
-        return {
+        description: dict[str, object] = {
             "schema_version": "autosaddler-v3-recipe/v1",
             "method": self.method,
             "start": [step.name for step in self.start],
@@ -152,3 +205,9 @@ class Recipe:
             "final": self.final.name,
             "parameters": dict(self.parameters),
         }
+        # Recorded only when used, so recipes without them describe themselves as before.
+        if self.session_timeouts:
+            description["session_kinds"] = sorted(self.session_timeouts)
+        if self.prompt_overlay is not None:
+            description["prompt_overlay"] = self.prompt_overlay.name
+        return description

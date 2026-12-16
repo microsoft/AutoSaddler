@@ -164,6 +164,9 @@ class ScenarioComponents:
     resolved_entities: Mapping[str, str | Mapping[str, JsonValue]] = field(default_factory=dict)
     # Whether the prompt pack builds the ``select`` session that the ``latest_node`` parent selection needs.
     selection_session: bool = False
+    # Whether the evaluator records the task agent's model usage (``ModelUsageObserved`` with role ``task_agent``)
+    # for every completed attempt, so a method can price each observation.
+    task_agent_usage: bool = False
 
     def __post_init__(self) -> None:
         if not self.name or not self.version:

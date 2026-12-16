@@ -89,6 +89,7 @@ def build_meta_are_components(
         required_capabilities=REQUIRED_CAPABILITIES,
         evaluation_repetitions=resolved.repetitions,
         resolved_entities=_resolved_entities(resolved, train_cases, development_cases),
+        task_agent_usage=True,
     )
 
 

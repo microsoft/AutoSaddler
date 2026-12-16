@@ -15,11 +15,16 @@ Slots exchanged through the iteration (see ``Iteration``):
 * ``child`` / ``diagnosis`` / ``mutation_label``: the patched harness, the diagnosis session, its patch label
 * ``after_evaluation`` / ``verdict``: the child's training evaluation and the acceptance verdict
 * ``development_evaluation``: the child's development evaluation, or ``None``
+
+Some components take hooks, so a method can add its own context without replacing the component:
+``extra_context`` adds keys to a session's context, and ``Reflection`` can also add keys to the reflection it schedules
+and act on the lessons before the reflection completes. Opt-in flags change a component's behaviour for methods
+that need it: ``MinibatchRun(early_exit=False)`` and ``FailureDrivenPatch(keep_recorded_candidate=True)``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import cast
 
 from autosaddler.v3.core.domain import Candidate, Case, Evaluation, JsonValue, PatchVerdict, canonical_json, sha256_digest
@@ -40,6 +45,22 @@ from autosaddler.v3.foundation.sessions import SessionRetriesExhausted
 from autosaddler.v3.orchestrator.context import Iteration, Outcome, Services
 from autosaddler.v3.orchestrator.recipe import FinalChoice
 from autosaddler.v3.prompting.models import SessionResult
+
+# Adds keys to a session context from the iteration's values.
+ContextHook = Callable[[Iteration, Services], Mapping[str, JsonValue]]
+# Adds keys to the context of a deferred session from its obligation.
+ObligationContextHook = Callable[[Mapping[str, object], Services], Mapping[str, JsonValue]]
+# Acts on a reflection's lessons before the reflection is recorded as complete.
+LessonsHook = Callable[[str, Mapping[str, object], Sequence[JsonValue], Services], None]
+
+
+def _extended(context: dict[str, JsonValue], extra: Mapping[str, JsonValue], label: str) -> dict[str, JsonValue]:
+    """``context`` plus ``extra``; a hook may add keys but not replace the component's own."""
+    conflicts = sorted(extra.keys() & context.keys())
+    if conflicts:
+        raise ValueError(f"{label} hook overrides context keys: {conflicts}")
+    return {**context, **extra}
+
 
 # --- start ------------------------------------------------------------------------------------------------------
 
@@ -126,6 +147,9 @@ class AgentParentSelection:
     requires: frozenset[str] = frozenset()
     provides = frozenset({"selection", "base", "working"})
 
+    def __init__(self, extra_context: ContextHook | None = None) -> None:
+        self.extra_context = extra_context
+
     async def run(self, iteration: Iteration, services: Services) -> None:
         state = services.state()
         component_source_options: dict[str, list[str]] = {}
@@ -142,6 +166,8 @@ class AgentParentSelection:
         }
         if iteration.has("batch"):
             context["train_case_ids"] = [case.case_id for case in iteration.get("batch")]
+        if self.extra_context is not None:
+            context = _extended(context, self.extra_context(iteration, services), "Parent selection")
         evolve = await services.sessions.ensure(
             logical_operation_id=services.op("iteration", iteration.number, "evolve"),
             spec=services.scenario.prompt_pack.session("evolve", context),
@@ -426,12 +452,19 @@ def preparation_failure_reason(result: SessionResult, allowed: Sequence[str]) ->
 
 
 class MinibatchRun:
-    """Evidence: run the working harness on the batch; end the iteration early if every task succeeds."""
+    """Evidence: run the working harness on the batch; end the iteration early if every task succeeds.
 
-    name = "minibatch_run"
+    With ``early_exit=False`` the iteration continues even when every task succeeds, for methods that also look
+    for improvements other than fixing failures (for example lower cost).
+    """
+
     role = "evidence"
     requires = frozenset({"working", "base", "batch"})
     provides = frozenset({"before_evaluation", "evidence"})
+
+    def __init__(self, *, early_exit: bool = True) -> None:
+        self.early_exit = early_exit
+        self.name = "minibatch_run" if early_exit else "minibatch_run_without_early_exit"
 
     async def run(self, iteration: Iteration, services: Services) -> None:
         working: Candidate = iteration.get("working")
@@ -444,7 +477,7 @@ class MinibatchRun:
         )
         iteration.record_evaluated(working)
         iteration.put("before_evaluation", evaluation)
-        if all(observation.disposition == "success" for observation in evaluation.observations):
+        if self.early_exit and all(observation.disposition == "success" for observation in evaluation.observations):
             iteration.exit_early(
                 Outcome(
                     label="no_training_failures",
@@ -468,9 +501,19 @@ class FailureDrivenPatch:
     requires = frozenset({"working", "base", "batch", "evidence"})
     provides = frozenset({"child", "diagnosis", "mutation_label"})
 
-    def __init__(self, session_context: Mapping[str, JsonValue] | None = None) -> None:
+    def __init__(
+        self,
+        session_context: Mapping[str, JsonValue] | None = None,
+        extra_context: ContextHook | None = None,
+        *,
+        keep_recorded_candidate: bool = False,
+    ) -> None:
         # Extra prompt context, for example the selection mode the prompt pack describes.
         self.session_context = dict(session_context or {})
+        self.extra_context = extra_context
+        # A child whose content equals a recorded candidate keeps that candidate's record (its lineage and its place
+        # in creation order), for methods that order candidates by age.
+        self.keep_recorded_candidate = keep_recorded_candidate
 
     async def run(self, iteration: Iteration, services: Services) -> None:
         number = iteration.number
@@ -487,16 +530,16 @@ class FailureDrivenPatch:
                 iteration, case_ids, str(rejected.payload.get("verification_failure", "mutation rejected"))
             )
             return
-        spec = services.scenario.prompt_pack.session(
-            "diagnose_patch",
-            {
-                "iteration": number,
-                "candidate_ids": [working.candidate_id],
-                "train_case_ids": list(case_ids),
-                "evidence": record(evidence),
-                **self.session_context,
-            },
-        )
+        context: dict[str, JsonValue] = {
+            "iteration": number,
+            "candidate_ids": [working.candidate_id],
+            "train_case_ids": list(case_ids),
+            "evidence": record(evidence),
+            **self.session_context,
+        }
+        if self.extra_context is not None:
+            context = _extended(context, self.extra_context(iteration, services), "Diagnosis")
+        spec = services.scenario.prompt_pack.session("diagnose_patch", context)
         mutation_context = MutationContext(
             iteration=number,
             patch_label=spec.mutation_label or "diagnosis-patch",
@@ -527,6 +570,8 @@ class FailureDrivenPatch:
                 outcome = services.sessions.mutation_outcome(logical_operation_id=diagnosis_operation, result=diagnosis)
                 services.scenario.harness_space.apply_mutation(mutation_session, outcome)
                 child = services.scenario.harness_space.finalize(mutation_session)
+                if self.keep_recorded_candidate:
+                    child = services.state().candidates.get(child.candidate_id, child)
             except (FileNotFoundError, TypeError, ValueError) as error:
                 self._reject(iteration, services, candidate_operation, diagnosis_operation, case_ids,
                              f"{type(error).__name__}: {error}")
@@ -730,9 +775,20 @@ class Reflection:
         }
     )
 
-    def __init__(self, session_context: Mapping[str, JsonValue] | None = None) -> None:
+    def __init__(
+        self,
+        session_context: Mapping[str, JsonValue] | None = None,
+        *,
+        obligation_context: ContextHook | None = None,
+        extra_context: ObligationContextHook | None = None,
+        after_lessons: LessonsHook | None = None,
+    ) -> None:
         self.deferred_handlers = {"reflect": self._reflect}
         self.session_context = dict(session_context or {})
+        # obligation_context adds keys to the scheduled reflection; extra_context to the reflection session's context.
+        self.obligation_context = obligation_context
+        self.extra_context = extra_context
+        self.after_lessons = after_lessons
 
     async def update(self, iteration: Iteration, services: Services) -> None:
         if not iteration.has("verdict"):
@@ -752,34 +808,33 @@ class Reflection:
         obligation_id = sha256_digest(
             canonical_json({"iteration": number, "candidate_id": child.candidate_id, "kind": "reflect"})
         )
-        services.store.append(
-            "DeferredWorkScheduled",
-            services.op("iteration", number, "deferred-reflect"),
-            {
-                "obligation_id": obligation_id,
-                "owning_iteration": number,
-                "candidate_id": child.candidate_id,
-                "parent_candidate_id": base.candidate_id,
-                "working_parent_candidate_id": working.candidate_id,
-                "selection_parent_ids": list(plan.parents),
-                "component_sources": dict(plan.selections),
-                "selection_rationale": plan.rationale,
-                "session_kind": "reflect",
-                "train_case_ids": list(_case_ids(iteration.get("batch"))),
-                "train_before_aggregate": before.aggregate_score,
-                "train_after_aggregate": after.aggregate_score,
-                "train_before_case_scores": _case_aggregate_scores(before),
-                "train_after_case_scores": _case_aggregate_scores(after),
-                "accepted_by_minibatch_gate": verdict.accepted,
-                "parent_development_aggregate": _latest_development_aggregate(services, base.candidate_id),
-                "candidate_development_aggregate": development.aggregate_score if development else None,
-                "changed_components": list(child.change.changed_units) if child.change is not None else [],
-                "updates": dict(_optional_session_mapping(diagnosis, "updates")),
-                "diagnosis": _optional_session_string(diagnosis, "diagnosis"),
-                "patch_phase": iteration.get("mutation_label"),
-                "acceptance_reason": verdict.reason,
-            },
-        )
+        obligation: dict[str, JsonValue] = {
+            "obligation_id": obligation_id,
+            "owning_iteration": number,
+            "candidate_id": child.candidate_id,
+            "parent_candidate_id": base.candidate_id,
+            "working_parent_candidate_id": working.candidate_id,
+            "selection_parent_ids": list(plan.parents),
+            "component_sources": dict(plan.selections),
+            "selection_rationale": plan.rationale,
+            "session_kind": "reflect",
+            "train_case_ids": list(_case_ids(iteration.get("batch"))),
+            "train_before_aggregate": before.aggregate_score,
+            "train_after_aggregate": after.aggregate_score,
+            "train_before_case_scores": _case_aggregate_scores(before),
+            "train_after_case_scores": _case_aggregate_scores(after),
+            "accepted_by_minibatch_gate": verdict.accepted,
+            "parent_development_aggregate": _latest_development_aggregate(services, base.candidate_id),
+            "candidate_development_aggregate": development.aggregate_score if development else None,
+            "changed_components": list(child.change.changed_units) if child.change is not None else [],
+            "updates": dict(_optional_session_mapping(diagnosis, "updates")),
+            "diagnosis": _optional_session_string(diagnosis, "diagnosis"),
+            "patch_phase": iteration.get("mutation_label"),
+            "acceptance_reason": verdict.reason,
+        }
+        if self.obligation_context is not None:
+            obligation = _extended(obligation, self.obligation_context(iteration, services), "Reflection obligation")
+        services.store.append("DeferredWorkScheduled", services.op("iteration", number, "deferred-reflect"), obligation)
 
     async def _reflect(self, obligation_id: str, obligation: Mapping[str, object], services: Services) -> None:
         candidate_id = str(obligation.get("candidate_id", ""))
@@ -793,6 +848,8 @@ class Reflection:
         }
         for key in _REFLECTION_CONTEXT_KEYS:
             context[key] = cast(JsonValue, obligation.get(key))
+        if self.extra_context is not None:
+            context = _extended(context, self.extra_context(obligation, services), "Reflection")
         try:
             result = await services.sessions.ensure(
                 logical_operation_id=services.op("deferred", obligation_id, "reflect"),
@@ -825,6 +882,8 @@ class Reflection:
                 "lessons": lessons,
             },
         )
+        if self.after_lessons is not None:
+            self.after_lessons(obligation_id, obligation, lessons, services)
         services.store.append(
             "DeferredWorkCompleted",
             services.op("deferred", obligation_id, "complete"),
