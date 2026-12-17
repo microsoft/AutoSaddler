@@ -432,6 +432,24 @@ def test_completed_run_returns_the_recorded_result(tmp_path: Path) -> None:
     assert again.run() == first
 
 
+@pytest.mark.parametrize(
+    ("field_name", "value"),
+    [("selected_candidate_id", None), ("selected_candidate_id", ""), ("run_id", None), ("run_id", 7)],
+)
+def test_completed_run_rejects_a_result_without_identifiers(tmp_path: Path, field_name: str, value: object) -> None:
+    orchestrator, store, _ = _orchestrator(tmp_path, _recipe(Log()))
+    orchestrator.run()
+    result = dict(store.read_json("result.json"))
+    if value is None:
+        del result[field_name]
+    else:
+        result[field_name] = value
+    store.write_json("result.json", result, kind="result")
+    again, _, _ = _orchestrator(tmp_path, _recipe(Log()))
+    with pytest.raises(TypeError, match=field_name):
+        again.run()
+
+
 def test_outcome_label_must_match_acceptance(tmp_path: Path) -> None:
     store, scenario, _, _ = _fixture(tmp_path)
     seed = scenario.harness_space.seed()

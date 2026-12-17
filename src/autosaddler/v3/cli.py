@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from autosaddler.v3.config.registry import build_runtime
+from autosaddler.v3.config.registry import build_runtime, validate_run_id
 from autosaddler.v3.storage.local import LocalRunStore
 
 
@@ -16,6 +16,11 @@ def main() -> None:
     arguments = parser.parse_args()
     if (arguments.fork_from_run_id is None) != (arguments.fork_through_sequence is None):
         parser.error("--fork-from-run-id and --fork-through-sequence must be provided together")
+    if arguments.fork_from_run_id is not None:
+        try:
+            validate_run_id(arguments.fork_from_run_id, "--fork-from-run-id")
+        except ValueError as error:
+            parser.error(str(error))
     runtime = build_runtime(arguments.config, run_id=arguments.run_id)
     if arguments.fork_from_run_id is not None:
         source = LocalRunStore(
