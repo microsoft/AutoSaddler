@@ -199,6 +199,61 @@ def test_host_failures_stop_the_run_after_their_retries(tmp_path: Path) -> None:
     assert failed == ["host_environment_failure"] * 2
 
 
+def test_a_fatal_failure_waits_for_running_attempts_before_releasing_the_worktree(tmp_path: Path) -> None:
+    import threading
+    import time
+
+    events: list[str] = []
+    lock = threading.Lock()
+
+    class SlowRunner(_FakeRunner):
+        def run(self, request: TaskRunRequest) -> TaskRun:
+            if request.task_id == "hr_task2":
+                time.sleep(0.5)
+            result = super().run(request)
+            with lock:
+                events.append(f"finished:{request.task_id}")
+            return result
+
+    class ReleaseRecordingHarness(_FakeHarness):
+        def materialize(self, candidate: Candidate, purpose: str) -> MaterializedHarness:
+            materialized = super().materialize(candidate, purpose)
+            return MaterializedHarness(
+                root=materialized.root,
+                candidate_id=materialized.candidate_id,
+                release=lambda: events.append("released"),
+            )
+
+    runner = SlowRunner({"hr_task1": ["docker"], "hr_task2": [1.0], "eda_task1": [1.0]})
+    with pytest.raises(RuntimeError, match="benchmark environment failed for hr_task1"):
+        _evaluate(tmp_path, runner, ["hr_task1", "hr_task2", "eda_task1"], harness=ReleaseRecordingHarness)
+
+    # The running key finished and was recorded before release; the queued key never started.
+    assert events == ["finished:hr_task1", "finished:hr_task2", "released"]
+    assert sorted(runner.calls) == ["hr_task1", "hr_task2"]
+    store = _store_at(tmp_path)
+    assert [event.payload["case_id"] for event in store.events_of_type("EvaluationAttemptCompleted")] == ["hr_task2"]
+    assert [event.payload["case_id"] for event in store.events_of_type("EvaluationAttemptFailed")] == ["hr_task1"]
+
+
+def test_a_fatal_failure_stops_other_keys_retrying(tmp_path: Path) -> None:
+    import time
+
+    class SlowRunner(_FakeRunner):
+        def run(self, request: TaskRunRequest) -> TaskRun:
+            if request.task_id == "hr_task2":
+                # Still running when hr_task1 fails for the second time, after its one-second backoff.
+                time.sleep(1.5)
+            return super().run(request)
+
+    runner = SlowRunner({"hr_task1": ["docker", "docker"], "hr_task2": ["infra", 1.0]})
+    with pytest.raises(RuntimeError, match="benchmark environment failed for hr_task1 after 2 attempts"):
+        _evaluate(tmp_path, runner, ["hr_task1", "hr_task2"], retries=1)
+    assert sorted(runner.calls) == ["hr_task1", "hr_task1", "hr_task2"]
+    failed = [event.payload["case_id"] for event in _store_at(tmp_path).events_of_type("EvaluationAttemptFailed")]
+    assert sorted(failed) == ["hr_task1", "hr_task1", "hr_task2"]
+
+
 def test_the_retry_budget_survives_a_resume(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError):
         _evaluate(tmp_path, _FakeRunner({"hr_task1": ["docker", "docker"]}), ["hr_task1"], retries=1)
@@ -270,6 +325,7 @@ def test_verifier_builds_the_committed_content_and_rejects_broken_builds(tmp_pat
     (workspace / "config/clawopt-harness.yaml").write_text("gateway: [unclosed\n")
     verdict = verifier(_verification(workspace, ["config/clawopt-harness.yaml", "src/main.js"]))
     assert not verdict.accepted and verdict.check == "openclaw_config"
+
 
 
 # --- prompts -------------------------------------------------------------------------------------------------------
@@ -382,12 +438,12 @@ class _FakeHarness:
         return MaterializedHarness(root=worktree, candidate_id=candidate.candidate_id, release=lambda: None)
 
 
-def _evaluate(tmp_path: Path, runner, case_ids, *, retries: int = 0, fresh: bool = True):
+def _evaluate(tmp_path: Path, runner, case_ids, *, retries: int = 0, fresh: bool = True, harness=None):
     store = _store(tmp_path) if fresh else LocalRunStore(run_dir=tmp_path / "run", run_id="run")
     compose = tmp_path / "compose.yaml"
     compose.write_text("services:\n  main:\n    image: clawmark-main:latest\n")
     evaluator = ClawMarkEvaluator(
-        harness_space=_FakeHarness(tmp_path / "worktrees"),
+        harness_space=(harness or _FakeHarness)(tmp_path / "worktrees"),
         runner=runner,
         builder=_builder(tmp_path),
         base_compose=compose,

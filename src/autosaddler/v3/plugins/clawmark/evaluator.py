@@ -56,6 +56,20 @@ class _AttemptResult:
     failure: dict[str, str] | None
 
 
+class _EvaluationStopped(Exception):
+    """Another key of the same evaluation failed, so this key starts no further attempt."""
+
+
+async def _backoff(seconds: float, stop: asyncio.Event | None) -> None:
+    if stop is None:
+        await asyncio.sleep(seconds)
+        return
+    try:
+        await asyncio.wait_for(stop.wait(), timeout=seconds)
+    except TimeoutError:
+        pass
+
+
 class ClawMarkEvaluator:
     def __init__(
         self,
@@ -132,9 +146,16 @@ class ClawMarkEvaluator:
                 for worker in range(concurrency):
                     workers.put_nowait(worker)
 
+                # After one key fails, no key starts a new attempt, but every attempt already running finishes and
+                # is recorded before the worktree is released: its thread may still be reading the worktree.
+                stop = asyncio.Event()
+                errors: list[Exception] = []
+
                 async def run_key(case: Case, repetition: int) -> None:
                     worker = await workers.get()
                     try:
+                        if stop.is_set():
+                            return
                         latest[(case.case_id, repetition)] = await self._run_with_retries(
                             candidate=candidate,
                             case=case,
@@ -143,11 +164,19 @@ class ClawMarkEvaluator:
                             compose_file=compose_file,
                             openclaw_config=openclaw_config,
                             worker=worker,
+                            stop=stop,
                         )
+                    except _EvaluationStopped:
+                        pass
+                    except Exception as error:
+                        errors.append(error)
+                        stop.set()
                     finally:
                         workers.put_nowait(worker)
 
                 await asyncio.gather(*(run_key(case, repetition) for case, repetition in pending))
+                if errors:
+                    raise errors[0]
             finally:
                 materialized.release()
 
@@ -176,12 +205,15 @@ class ClawMarkEvaluator:
         compose_file: Path,
         openclaw_config: Path,
         worker: int,
+        stop: asyncio.Event | None = None,
     ) -> Observation:
         maximum_attempts = self.infrastructure_retries + 1
         key_dir = context.artifact_dir / "tasks" / f"{case.case_id}-{repetition}"
         # Failures recorded before a resume count against the same budget.
         failures = _recorded_failures(key_dir)
         while True:
+            if stop is not None and stop.is_set():
+                raise _EvaluationStopped
             attempt_id, attempt_number = context.attempt_sink.start(
                 candidate_id=candidate.candidate_id,
                 case_id=case.case_id,
@@ -220,7 +252,7 @@ class ClawMarkEvaluator:
                 failures += 1
                 if failures < maximum_attempts:
                     context.attempt_sink.fail(attempt_id, result.failure["reason"], cost)
-                    await asyncio.sleep(self._backoff_seconds(result.failure, failures - 1))
+                    await _backoff(self._backoff_seconds(result.failure, failures - 1), stop)
                     continue
                 if result.failure["reason"] in FATAL_INFRASTRUCTURE_REASONS:
                     context.attempt_sink.fail(attempt_id, result.failure["reason"], cost)
