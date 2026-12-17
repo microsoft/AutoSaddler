@@ -129,7 +129,7 @@ class SessionRunner:
         while attempt <= max_attempts:
             session_id = sha256_digest(canonical_json({"operation_id": logical_operation_id, "attempt": attempt}))
             attempt_workspace = self.store.run_dir / "workspaces" / ".attempts" / session_id.removeprefix("sha256:")
-            prepare_session_attempt_workspace(source_workspace, attempt_workspace)
+            await asyncio.to_thread(prepare_session_attempt_workspace, source_workspace, attempt_workspace)
             attempt_operation = f"{logical_operation_id}:attempt:{attempt}"
             usage_context: dict[str, JsonValue] = {
                 "run_invocation_id": self.run_invocation_id,

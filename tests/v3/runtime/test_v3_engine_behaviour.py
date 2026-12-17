@@ -1090,6 +1090,36 @@ def test_event_engine_retries_reflection_with_non_training_provenance(tmp_path: 
     assert store.events_of_type("DeferredWorkCompleted")
 
 
+def test_session_attempt_workspace_is_prepared_off_the_event_loop_thread(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import threading
+
+    import autosaddler.v3.foundation.sessions as sessions_module
+
+    loop_threads: list[int] = []
+    prepare_threads: list[int] = []
+    original_run = FailSessionKindsProvider.run
+
+    async def recording_run(self, request):
+        loop_threads.append(threading.get_ident())
+        return await original_run(self, request)
+
+    def recording_prepare(source, destination):
+        prepare_threads.append(threading.get_ident())
+        _prepare_session_attempt_workspace(source, destination)
+
+    monkeypatch.setattr(FailSessionKindsProvider, "run", recording_run)
+    monkeypatch.setattr(sessions_module, "prepare_session_attempt_workspace", recording_prepare)
+    engine, _, _ = _engine_with_failed_session_kind(tmp_path, "no-such-kind")
+
+    engine.run()
+
+    assert prepare_threads and loop_threads
+    assert not set(prepare_threads) & set(loop_threads)
+
+
 def _engine_with_failed_session_kind(
     tmp_path: Path,
     kind: str,
