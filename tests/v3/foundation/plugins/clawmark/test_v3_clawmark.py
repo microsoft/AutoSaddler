@@ -328,6 +328,92 @@ def test_verifier_builds_the_committed_content_and_rejects_broken_builds(tmp_pat
 
 
 
+def _verifier_workspace(tmp_path: Path, files: dict[str, str]) -> tuple[Path, ClawMarkVerifier]:
+    repo = _git_repo(tmp_path / "repo", files)
+    workspace = tmp_path / "workspace"
+    subprocess.run(
+        ["git", "worktree", "add", "--detach", str(workspace), "HEAD"], cwd=repo, check=True, capture_output=True
+    )
+    verifier = ClawMarkVerifier(
+        builder=_builder(tmp_path),
+        openclaw_config_path=PurePosixPath("config/clawopt-harness.yaml"),
+        config_validation_image=None,
+        scratch_root=tmp_path / "scratch",
+    )
+    return workspace, verifier
+
+
+def test_verifier_rejects_a_changed_path_that_is_a_symlink(tmp_path: Path) -> None:
+    outside = tmp_path / "outside.js"
+    outside.write_text("outside")
+    workspace, verifier = _verifier_workspace(tmp_path, {"src/main.js": "1"})
+    (workspace / "src/main.js").unlink()
+    (workspace / "src/main.js").symlink_to(outside)
+
+    verdict = verifier(_verification(workspace, ["src/main.js"]))
+
+    assert not verdict.accepted and verdict.check == "symlink"
+    assert verifier.builder.cached(workspace) is None
+
+
+def test_verifier_does_not_write_through_a_symlink_in_the_parent_candidate(tmp_path: Path) -> None:
+    outside = tmp_path / "outside.js"
+    outside.write_text("outside")
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src/link.js").symlink_to(outside)
+    workspace, verifier = _verifier_workspace(tmp_path, {"src/main.js": "1"})
+    (workspace / "src/link.js").unlink()
+    (workspace / "src/link.js").write_text("replaced")
+    (workspace / "src/main.js").write_text("2")
+
+    verdict = verifier(_verification(workspace, ["src/link.js", "src/main.js"]))
+
+    assert verdict.accepted
+    assert outside.read_text() == "outside"
+    assert (verifier.builder.cached(workspace) / "main.js").read_text() == "2"
+
+
+def test_config_validation_sends_the_config_on_stdin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[list[str], dict]] = []
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        return subprocess.CompletedProcess(command, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr("autosaddler.v3.plugins.clawmark.verification.subprocess.run", fake_run)
+    verifier = ClawMarkVerifier(
+        builder=_builder(tmp_path),
+        openclaw_config_path=PurePosixPath("config/clawopt-harness.yaml"),
+        config_validation_image="clawmark-main:latest",
+        scratch_root=tmp_path / "scratch",
+    )
+
+    assert verifier.validate_config("gateway:\n  marker: config-marker-value\n") == (True, "{}")
+
+    [(command, kwargs)] = calls
+    assert "config-marker-value" not in " ".join(command)
+    assert command[:4] == ["docker", "run", "--rm", "-i"]
+    data = json.loads(kwargs["input"])
+    assert data["gateway"] == {"marker": "config-marker-value"}
+    assert data["models"]["providers"]["bench"]["baseUrl"] == "http://localhost/v1"
+
+
+def test_config_validation_fails_open_when_docker_cannot_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken_run(command, **kwargs):
+        raise FileNotFoundError("docker")
+
+    monkeypatch.setattr("autosaddler.v3.plugins.clawmark.verification.subprocess.run", broken_run)
+    verifier = ClawMarkVerifier(
+        builder=_builder(tmp_path),
+        openclaw_config_path=PurePosixPath("config/clawopt-harness.yaml"),
+        config_validation_image="clawmark-main:latest",
+        scratch_root=tmp_path / "scratch",
+    )
+    valid, detail = verifier.validate_config("gateway: {}\n")
+    assert valid and detail.startswith("validation skipped")
+
+
 # --- prompts -------------------------------------------------------------------------------------------------------
 
 
