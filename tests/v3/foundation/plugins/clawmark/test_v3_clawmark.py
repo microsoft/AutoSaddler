@@ -724,3 +724,105 @@ def test_router_process_exit_is_visible_while_the_run_lives() -> None:
         assert supervised.wait(timeout=10) == 3
     finally:
         run.kill()
+
+
+def _router(tmp_path: Path, *, workers: int = 1, start_sidecar: bool = False):
+    from autosaddler.v3.plugins.clawmark.routing import ClawOptRouter
+
+    (tmp_path / "clawopt/scripts").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "clawopt/scripts/sidecar.py").write_text("")
+    (tmp_path / "proxy.yaml").write_text("trace_dir: traces\n")
+    routing = {"clawopt_repo": "clawopt", "proxy_config": "proxy.yaml", "proxy_port": 9000, "served_model_id": "m"}
+    if start_sidecar:
+        routing.update(start_sidecar=True, sidecar_script="scripts/sidecar.py", sidecar_port_variable="SIDECAR_PORT")
+    settings = ClawMarkSettings.from_mapping({**_settings(tmp_path), "routing": routing}, base_dir=tmp_path).routing
+    assert settings is not None
+    return ClawOptRouter(settings, workers=workers, root=tmp_path / "router")
+
+
+class _ExitedProcess:
+    """Stands in for a router process; ``poll`` reports it exited, so ``_terminate`` never signals anything."""
+
+    pid = -1
+    returncode = 0
+
+    def poll(self) -> int:
+        return 0
+
+
+def _in_thread(function) -> bool:
+    """Run ``function`` in a daemon thread; return whether it finished within two seconds."""
+    import threading
+
+    thread = threading.Thread(target=function, daemon=True)
+    thread.start()
+    thread.join(timeout=2)
+    return not thread.is_alive()
+
+
+def test_router_stop_can_run_while_the_same_thread_holds_the_lock(tmp_path: Path) -> None:
+    # A SIGTERM handler calls stop() on the main thread, possibly while that thread is inside the router.
+    router = _router(tmp_path)
+
+    def stop_inside_lock() -> None:
+        with router._lock:
+            router.stop()
+
+    assert _in_thread(stop_inside_lock)
+
+
+def test_router_waits_for_a_restarted_process_outside_the_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    router = _router(tmp_path, workers=2, start_sidecar=True)
+    starts: list[str] = []
+    waiting = threading.Semaphore(0)
+    ready = threading.Event()
+
+    def start_sidecar() -> None:
+        starts.append("sidecar")
+        router._sidecar = _ExitedProcess()
+
+    def start_proxy(worker: int) -> None:
+        starts.append(f"proxy_w{worker}")
+        router._proxies[worker] = _ExitedProcess()
+
+    def wait_ready(port, process, name) -> None:
+        waiting.release()
+        assert ready.wait(timeout=10)
+
+    monkeypatch.setattr(router, "_start_sidecar", start_sidecar)
+    monkeypatch.setattr(router, "_start_proxy", start_proxy)
+    monkeypatch.setattr(router, "_wait_ready", wait_ready)
+    monkeypatch.setattr(router, "_is_ready", lambda port, process: False)
+
+    first = threading.Thread(target=router.ensure_worker_ready, args=(0,), daemon=True)
+    second = threading.Thread(target=router.ensure_worker_ready, args=(1,), daemon=True)
+    first.start()
+    assert waiting.acquire(timeout=5)
+    second.start()
+    # The second worker joins the wait for the sidecar the first one restarted instead of restarting it again.
+    assert waiting.acquire(timeout=5)
+    assert starts == ["sidecar"]
+    # stop() is not blocked behind the startup wait.
+    assert _in_thread(router.stop)
+    ready.set()
+    first.join(timeout=5)
+    second.join(timeout=5)
+    assert sorted(starts) == ["proxy_w0", "proxy_w1", "sidecar"]
+
+
+def test_router_closes_its_copy_of_the_process_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    router = _router(tmp_path, start_sidecar=True)
+    logs: list = []
+
+    def fake_popen(command, **kwargs):
+        logs.append(kwargs["stdout"])
+        assert not kwargs["stdout"].closed
+        return _ExitedProcess()
+
+    monkeypatch.setattr("autosaddler.v3.plugins.clawmark.routing.subprocess.Popen", fake_popen)
+    router._start_sidecar()
+    router._start_proxy(0)
+
+    assert len(logs) == 2 and all(log.closed for log in logs)

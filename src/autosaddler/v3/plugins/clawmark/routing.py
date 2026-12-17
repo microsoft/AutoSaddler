@@ -18,7 +18,9 @@ import subprocess
 import threading
 import time
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from typing import BinaryIO
 
 from autosaddler.v3.plugins.clawmark.config import RoutingSettings
 
@@ -35,7 +37,10 @@ class ClawOptRouter:
         self._sidecar: subprocess.Popen[bytes] | None = None
         self._proxies: list[subprocess.Popen[bytes] | None] = [None] * workers
         self._offsets: list[dict[str, int]] = [{} for _ in range(workers)]
-        self._lock = threading.Lock()
+        # Reentrant: stop() also runs from the SIGTERM/SIGHUP handler, which may interrupt this thread inside the lock.
+        self._lock = threading.RLock()
+        # Processes restarted by ensure_worker_ready whose readiness is still awaited (outside the lock).
+        self._restarting: dict[str, subprocess.Popen[bytes]] = {}
         self._started = False
 
     def start(self) -> None:
@@ -79,18 +84,49 @@ class ClawOptRouter:
 
     def ensure_worker_ready(self, worker: int) -> None:
         """Restart a sidecar or proxy that exited since the last task."""
+        if self.settings.start_sidecar:
+            self._ensure_ready(
+                "sidecar",
+                "Model sidecar",
+                self.settings.sidecar_port,
+                lambda: self._sidecar,
+                self._start_sidecar,
+            )
+        self._ensure_ready(
+            f"proxy_w{worker}",
+            f"ClawOpt proxy for worker {worker}",
+            self.settings.proxy_port + worker,
+            lambda: self._proxies[worker],
+            lambda: self._start_proxy(worker),
+        )
+
+    def _ensure_ready(
+        self,
+        name: str,
+        description: str,
+        port: int,
+        current: Callable[[], subprocess.Popen[bytes] | None],
+        restart: Callable[[], None],
+    ) -> None:
+        # The restart happens under the lock, so concurrent callers start the process once; the wait for it to
+        # become ready happens outside, so stop() (and other workers) are not blocked for the startup timeout.
         with self._lock:
-            if self.settings.start_sidecar and not self._is_ready(self.settings.sidecar_port, self._sidecar):
-                logger.warning("Model sidecar is unavailable; restarting it")
-                _terminate(self._sidecar)
-                self._start_sidecar()
-                self._wait_ready(self.settings.sidecar_port, self._sidecar, "sidecar")
-            port = self.settings.proxy_port + worker
-            if not self._is_ready(port, self._proxies[worker]):
-                logger.warning("ClawOpt proxy for worker %d is unavailable; restarting it", worker)
-                _terminate(self._proxies[worker])
-                self._start_proxy(worker)
-                self._wait_ready(port, self._proxies[worker], f"proxy_w{worker}")
+            process = current()
+            if process is None or self._restarting.get(name) is not process:
+                if self._is_ready(port, process):
+                    return
+                logger.warning("%s is unavailable; restarting it", description)
+                _terminate(process)
+                restart()
+                process = current()
+                if process is not None:
+                    self._restarting[name] = process
+        try:
+            self._wait_ready(port, process, name)
+        finally:
+            with self._lock:
+                if self._restarting.get(name) is process:
+                    del self._restarting[name]
 
     def snapshot_trace(self, worker: int, destination: Path) -> Path | None:
         """Move this worker's trace rows since the last snapshot to ``destination`` (and its bodies alongside)."""
@@ -136,33 +172,36 @@ class ClawOptRouter:
             self.settings.sidecar_port_variable: str(self.settings.sidecar_port),
         }
         command = f"{self.settings.uv_run} python {shlex.quote(str(self.settings.sidecar_script))}"
-        self._sidecar = subprocess.Popen(
-            supervised_command(command, parent_pid=os.getpid()),
-            shell=True,
-            executable="/bin/bash",
-            cwd=self.settings.clawopt_repo,
-            env=environment,
-            stdout=self._log("sidecar"),
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+        with self._log("sidecar") as log:
+            # The child keeps its own copy of the log descriptor; the parent's is closed on leaving the block.
+            self._sidecar = subprocess.Popen(
+                supervised_command(command, parent_pid=os.getpid()),
+                shell=True,
+                executable="/bin/bash",
+                cwd=self.settings.clawopt_repo,
+                env=environment,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
 
     def _start_proxy(self, worker: int) -> None:
         config = self._render_proxy_config(worker)
         port = self.settings.proxy_port + worker
-        self._proxies[worker] = subprocess.Popen(
-            supervised_command(
-                f"{self.settings.uv_run} clawopt-proxy --config {shlex.quote(str(config))} --port {port}",
-                parent_pid=os.getpid(),
-            ),
-            shell=True,
-            executable="/bin/bash",
-            cwd=self.settings.clawopt_repo,
-            env={**os.environ, **self.settings.environment},
-            stdout=self._log(f"proxy_w{worker}"),
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+        with self._log(f"proxy_w{worker}") as log:
+            self._proxies[worker] = subprocess.Popen(
+                supervised_command(
+                    f"{self.settings.uv_run} clawopt-proxy --config {shlex.quote(str(config))} --port {port}",
+                    parent_pid=os.getpid(),
+                ),
+                shell=True,
+                executable="/bin/bash",
+                cwd=self.settings.clawopt_repo,
+                env={**os.environ, **self.settings.environment},
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
 
     def _render_proxy_config(self, worker: int) -> Path:
         """Point the proxy's cumulative trace at this worker's own directory (the source config is not changed)."""
@@ -181,7 +220,7 @@ class ClawOptRouter:
         rendered.write_text(text, encoding="utf-8")
         return rendered
 
-    def _log(self, name: str):
+    def _log(self, name: str) -> BinaryIO:
         self.root.mkdir(parents=True, exist_ok=True)
         return (self.root / f"{name}.log").open("ab")
 
@@ -209,6 +248,7 @@ class ClawOptRouter:
             _terminate(process)
         self._proxies = [None] * self.workers
         self._sidecar = None
+        self._restarting.clear()
         self._started = False
 
 
