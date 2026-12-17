@@ -199,6 +199,61 @@ def test_host_failures_stop_the_run_after_their_retries(tmp_path: Path) -> None:
     assert failed == ["host_environment_failure"] * 2
 
 
+def test_a_fatal_failure_waits_for_running_attempts_before_releasing_the_worktree(tmp_path: Path) -> None:
+    import threading
+    import time
+
+    events: list[str] = []
+    lock = threading.Lock()
+
+    class SlowRunner(_FakeRunner):
+        def run(self, request: TaskRunRequest) -> TaskRun:
+            if request.task_id == "hr_task2":
+                time.sleep(0.5)
+            result = super().run(request)
+            with lock:
+                events.append(f"finished:{request.task_id}")
+            return result
+
+    class ReleaseRecordingHarness(_FakeHarness):
+        def materialize(self, candidate: Candidate, purpose: str) -> MaterializedHarness:
+            materialized = super().materialize(candidate, purpose)
+            return MaterializedHarness(
+                root=materialized.root,
+                candidate_id=materialized.candidate_id,
+                release=lambda: events.append("released"),
+            )
+
+    runner = SlowRunner({"hr_task1": ["docker"], "hr_task2": [1.0], "eda_task1": [1.0]})
+    with pytest.raises(RuntimeError, match="benchmark environment failed for hr_task1"):
+        _evaluate(tmp_path, runner, ["hr_task1", "hr_task2", "eda_task1"], harness=ReleaseRecordingHarness)
+
+    # The running key finished and was recorded before release; the queued key never started.
+    assert events == ["finished:hr_task1", "finished:hr_task2", "released"]
+    assert sorted(runner.calls) == ["hr_task1", "hr_task2"]
+    store = _store_at(tmp_path)
+    assert [event.payload["case_id"] for event in store.events_of_type("EvaluationAttemptCompleted")] == ["hr_task2"]
+    assert [event.payload["case_id"] for event in store.events_of_type("EvaluationAttemptFailed")] == ["hr_task1"]
+
+
+def test_a_fatal_failure_stops_other_keys_retrying(tmp_path: Path) -> None:
+    import time
+
+    class SlowRunner(_FakeRunner):
+        def run(self, request: TaskRunRequest) -> TaskRun:
+            if request.task_id == "hr_task2":
+                # Still running when hr_task1 fails for the second time, after its one-second backoff.
+                time.sleep(1.5)
+            return super().run(request)
+
+    runner = SlowRunner({"hr_task1": ["docker", "docker"], "hr_task2": ["infra", 1.0]})
+    with pytest.raises(RuntimeError, match="benchmark environment failed for hr_task1 after 2 attempts"):
+        _evaluate(tmp_path, runner, ["hr_task1", "hr_task2"], retries=1)
+    assert sorted(runner.calls) == ["hr_task1", "hr_task1", "hr_task2"]
+    failed = [event.payload["case_id"] for event in _store_at(tmp_path).events_of_type("EvaluationAttemptFailed")]
+    assert sorted(failed) == ["hr_task1", "hr_task1", "hr_task2"]
+
+
 def test_the_retry_budget_survives_a_resume(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError):
         _evaluate(tmp_path, _FakeRunner({"hr_task1": ["docker", "docker"]}), ["hr_task1"], retries=1)
@@ -270,6 +325,93 @@ def test_verifier_builds_the_committed_content_and_rejects_broken_builds(tmp_pat
     (workspace / "config/clawopt-harness.yaml").write_text("gateway: [unclosed\n")
     verdict = verifier(_verification(workspace, ["config/clawopt-harness.yaml", "src/main.js"]))
     assert not verdict.accepted and verdict.check == "openclaw_config"
+
+
+
+def _verifier_workspace(tmp_path: Path, files: dict[str, str]) -> tuple[Path, ClawMarkVerifier]:
+    repo = _git_repo(tmp_path / "repo", files)
+    workspace = tmp_path / "workspace"
+    subprocess.run(
+        ["git", "worktree", "add", "--detach", str(workspace), "HEAD"], cwd=repo, check=True, capture_output=True
+    )
+    verifier = ClawMarkVerifier(
+        builder=_builder(tmp_path),
+        openclaw_config_path=PurePosixPath("config/clawopt-harness.yaml"),
+        config_validation_image=None,
+        scratch_root=tmp_path / "scratch",
+    )
+    return workspace, verifier
+
+
+def test_verifier_rejects_a_changed_path_that_is_a_symlink(tmp_path: Path) -> None:
+    outside = tmp_path / "outside.js"
+    outside.write_text("outside")
+    workspace, verifier = _verifier_workspace(tmp_path, {"src/main.js": "1"})
+    (workspace / "src/main.js").unlink()
+    (workspace / "src/main.js").symlink_to(outside)
+
+    verdict = verifier(_verification(workspace, ["src/main.js"]))
+
+    assert not verdict.accepted and verdict.check == "symlink"
+    assert verifier.builder.cached(workspace) is None
+
+
+def test_verifier_does_not_write_through_a_symlink_in_the_parent_candidate(tmp_path: Path) -> None:
+    outside = tmp_path / "outside.js"
+    outside.write_text("outside")
+    repo = tmp_path / "repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src/link.js").symlink_to(outside)
+    workspace, verifier = _verifier_workspace(tmp_path, {"src/main.js": "1"})
+    (workspace / "src/link.js").unlink()
+    (workspace / "src/link.js").write_text("replaced")
+    (workspace / "src/main.js").write_text("2")
+
+    verdict = verifier(_verification(workspace, ["src/link.js", "src/main.js"]))
+
+    assert verdict.accepted
+    assert outside.read_text() == "outside"
+    assert (verifier.builder.cached(workspace) / "main.js").read_text() == "2"
+
+
+def test_config_validation_sends_the_config_on_stdin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[list[str], dict]] = []
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        return subprocess.CompletedProcess(command, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr("autosaddler.v3.plugins.clawmark.verification.subprocess.run", fake_run)
+    verifier = ClawMarkVerifier(
+        builder=_builder(tmp_path),
+        openclaw_config_path=PurePosixPath("config/clawopt-harness.yaml"),
+        config_validation_image="clawmark-main:latest",
+        scratch_root=tmp_path / "scratch",
+    )
+
+    assert verifier.validate_config("gateway:\n  marker: config-marker-value\n") == (True, "{}")
+
+    [(command, kwargs)] = calls
+    assert "config-marker-value" not in " ".join(command)
+    assert command[:4] == ["docker", "run", "--rm", "-i"]
+    data = json.loads(kwargs["input"])
+    assert data["gateway"] == {"marker": "config-marker-value"}
+    assert data["models"]["providers"]["bench"]["baseUrl"] == "http://localhost/v1"
+
+
+def test_config_validation_fails_open_when_docker_cannot_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken_run(command, **kwargs):
+        raise FileNotFoundError("docker")
+
+    monkeypatch.setattr("autosaddler.v3.plugins.clawmark.verification.subprocess.run", broken_run)
+    verifier = ClawMarkVerifier(
+        builder=_builder(tmp_path),
+        openclaw_config_path=PurePosixPath("config/clawopt-harness.yaml"),
+        config_validation_image="clawmark-main:latest",
+        scratch_root=tmp_path / "scratch",
+    )
+    valid, detail = verifier.validate_config("gateway: {}\n")
+    assert valid and detail.startswith("validation skipped")
 
 
 # --- prompts -------------------------------------------------------------------------------------------------------
@@ -382,12 +524,12 @@ class _FakeHarness:
         return MaterializedHarness(root=worktree, candidate_id=candidate.candidate_id, release=lambda: None)
 
 
-def _evaluate(tmp_path: Path, runner, case_ids, *, retries: int = 0, fresh: bool = True):
+def _evaluate(tmp_path: Path, runner, case_ids, *, retries: int = 0, fresh: bool = True, harness=None):
     store = _store(tmp_path) if fresh else LocalRunStore(run_dir=tmp_path / "run", run_id="run")
     compose = tmp_path / "compose.yaml"
     compose.write_text("services:\n  main:\n    image: clawmark-main:latest\n")
     evaluator = ClawMarkEvaluator(
-        harness_space=_FakeHarness(tmp_path / "worktrees"),
+        harness_space=(harness or _FakeHarness)(tmp_path / "worktrees"),
         runner=runner,
         builder=_builder(tmp_path),
         base_compose=compose,
@@ -582,3 +724,105 @@ def test_router_process_exit_is_visible_while_the_run_lives() -> None:
         assert supervised.wait(timeout=10) == 3
     finally:
         run.kill()
+
+
+def _router(tmp_path: Path, *, workers: int = 1, start_sidecar: bool = False):
+    from autosaddler.v3.plugins.clawmark.routing import ClawOptRouter
+
+    (tmp_path / "clawopt/scripts").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "clawopt/scripts/sidecar.py").write_text("")
+    (tmp_path / "proxy.yaml").write_text("trace_dir: traces\n")
+    routing = {"clawopt_repo": "clawopt", "proxy_config": "proxy.yaml", "proxy_port": 9000, "served_model_id": "m"}
+    if start_sidecar:
+        routing.update(start_sidecar=True, sidecar_script="scripts/sidecar.py", sidecar_port_variable="SIDECAR_PORT")
+    settings = ClawMarkSettings.from_mapping({**_settings(tmp_path), "routing": routing}, base_dir=tmp_path).routing
+    assert settings is not None
+    return ClawOptRouter(settings, workers=workers, root=tmp_path / "router")
+
+
+class _ExitedProcess:
+    """Stands in for a router process; ``poll`` reports it exited, so ``_terminate`` never signals anything."""
+
+    pid = -1
+    returncode = 0
+
+    def poll(self) -> int:
+        return 0
+
+
+def _in_thread(function) -> bool:
+    """Run ``function`` in a daemon thread; return whether it finished within two seconds."""
+    import threading
+
+    thread = threading.Thread(target=function, daemon=True)
+    thread.start()
+    thread.join(timeout=2)
+    return not thread.is_alive()
+
+
+def test_router_stop_can_run_while_the_same_thread_holds_the_lock(tmp_path: Path) -> None:
+    # A SIGTERM handler calls stop() on the main thread, possibly while that thread is inside the router.
+    router = _router(tmp_path)
+
+    def stop_inside_lock() -> None:
+        with router._lock:
+            router.stop()
+
+    assert _in_thread(stop_inside_lock)
+
+
+def test_router_waits_for_a_restarted_process_outside_the_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    router = _router(tmp_path, workers=2, start_sidecar=True)
+    starts: list[str] = []
+    waiting = threading.Semaphore(0)
+    ready = threading.Event()
+
+    def start_sidecar() -> None:
+        starts.append("sidecar")
+        router._sidecar = _ExitedProcess()
+
+    def start_proxy(worker: int) -> None:
+        starts.append(f"proxy_w{worker}")
+        router._proxies[worker] = _ExitedProcess()
+
+    def wait_ready(port, process, name) -> None:
+        waiting.release()
+        assert ready.wait(timeout=10)
+
+    monkeypatch.setattr(router, "_start_sidecar", start_sidecar)
+    monkeypatch.setattr(router, "_start_proxy", start_proxy)
+    monkeypatch.setattr(router, "_wait_ready", wait_ready)
+    monkeypatch.setattr(router, "_is_ready", lambda port, process: False)
+
+    first = threading.Thread(target=router.ensure_worker_ready, args=(0,), daemon=True)
+    second = threading.Thread(target=router.ensure_worker_ready, args=(1,), daemon=True)
+    first.start()
+    assert waiting.acquire(timeout=5)
+    second.start()
+    # The second worker joins the wait for the sidecar the first one restarted instead of restarting it again.
+    assert waiting.acquire(timeout=5)
+    assert starts == ["sidecar"]
+    # stop() is not blocked behind the startup wait.
+    assert _in_thread(router.stop)
+    ready.set()
+    first.join(timeout=5)
+    second.join(timeout=5)
+    assert sorted(starts) == ["proxy_w0", "proxy_w1", "sidecar"]
+
+
+def test_router_closes_its_copy_of_the_process_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    router = _router(tmp_path, start_sidecar=True)
+    logs: list = []
+
+    def fake_popen(command, **kwargs):
+        logs.append(kwargs["stdout"])
+        assert not kwargs["stdout"].closed
+        return _ExitedProcess()
+
+    monkeypatch.setattr("autosaddler.v3.plugins.clawmark.routing.subprocess.Popen", fake_popen)
+    router._start_sidecar()
+    router._start_proxy(0)
+
+    assert len(logs) == 2 and all(log.closed for log in logs)

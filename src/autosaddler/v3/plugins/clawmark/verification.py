@@ -66,6 +66,11 @@ class ClawMarkVerifier:
         self._config_results: dict[str, tuple[bool, str]] = {}
 
     def __call__(self, context: GitVerificationContext) -> GitVerificationVerdict:
+        # As when a workspace delta is applied (harness/git.py), a mutation may not create or retarget symlinks;
+        # following one here would read or build content from outside the candidate.
+        linked = sorted(str(path) for path in context.changed_paths if _symlink_on_path(context.workspace, path))
+        if linked:
+            return _rejected("symlink", f"Candidate mutation may not create or retarget symlinks: {', '.join(linked)}")
         if self.openclaw_config_path in context.changed_paths:
             config = context.workspace.joinpath(*self.openclaw_config_path.parts)
             if not config.is_file():
@@ -88,6 +93,11 @@ class ClawMarkVerifier:
             for relative in context.changed_paths:
                 source = context.workspace.joinpath(*relative.parts)
                 destination = scratch.joinpath(*relative.parts)
+                if _symlink_on_path(scratch, relative.parent):
+                    return _rejected("symlink", f"{relative} is below a symlink in the parent candidate")
+                if destination.is_symlink():
+                    # Replace a symlink the parent candidate tracks; never write through it.
+                    destination.unlink()
                 if source.is_file():
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(source, destination)
@@ -126,13 +136,12 @@ class ClawMarkVerifier:
             return True, "validation image not configured"
         data.setdefault("models", {}).setdefault("providers", {})["bench"] = _PROVIDER_STUB
         data.setdefault("agents", {}).setdefault("defaults", {})["model"] = {"primary": "bench/m"}
-        script = (
-            "mkdir -p /root/.openclaw && cat > /root/.openclaw/openclaw.json << 'CLAWEOF'\n"
-            f"{json.dumps(data)}\nCLAWEOF\nopenclaw config validate --json"
-        )
+        # The config arrives on stdin, never in the command line.
+        script = "mkdir -p /root/.openclaw && cat > /root/.openclaw/openclaw.json && openclaw config validate --json"
         try:
             completed = subprocess.run(
-                ["docker", "run", "--rm", "--entrypoint", "sh", self.config_validation_image, "-c", script],
+                ["docker", "run", "--rm", "-i", "--entrypoint", "sh", self.config_validation_image, "-c", script],
+                input=json.dumps(data) + "\n",
                 capture_output=True,
                 text=True,
                 timeout=180,
@@ -147,6 +156,16 @@ class ClawMarkVerifier:
 
 def _rejected(check: str, summary: str) -> GitVerificationVerdict:
     return GitVerificationVerdict(accepted=False, check=check, summary=summary, artifacts=())
+
+
+def _symlink_on_path(root: Path, relative: PurePosixPath) -> bool:
+    """Whether ``relative`` itself or any directory above it under ``root`` is a symlink."""
+    current = root
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
 
 
 def _remove_worktree(repository: Path, path: Path) -> None:

@@ -661,7 +661,7 @@ class DevelopmentOnAccept:
                 },
             )
         decision = DevelopmentDecision(
-            evaluate=development_event.payload.get("evaluate") is True,
+            evaluate=_required_bool(development_event.payload.get("evaluate"), "Development gate evaluate"),
             reason=str(development_event.payload.get("reason", "")),
         )
         evaluation = None
@@ -1016,6 +1016,12 @@ def _string_list(value: object, label: str) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _required_bool(value: object, label: str) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError(f"{label} must be a boolean")
+    return value
+
+
 def _verdict(value: object) -> PatchVerdict:
     if not isinstance(value, Mapping):
         raise TypeError("Acceptance verdict must be an object")
@@ -1024,6 +1030,6 @@ def _verdict(value: object) -> PatchVerdict:
         before_score=float(value.get("before_score")),
         after_score=float(value.get("after_score")),
         compared_case_ids=compared,
-        accepted=value.get("accepted") is True,
+        accepted=_required_bool(value.get("accepted"), "Acceptance verdict accepted"),
         reason=str(value.get("reason", "")),
     )

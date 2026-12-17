@@ -120,3 +120,37 @@ def test_cli_forks_from_nonterminal_source_prefix(
     assert source.store.events_path.read_bytes() == source_events
     assert source.store.read_json("manifest.json") == source_manifest
     target.validate_integrity()
+
+@pytest.mark.parametrize("fork_run_id", ["", "../source", "nested/source", ".."])
+def test_cli_rejects_unsafe_fork_source_run_id(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fork_run_id: str,
+) -> None:
+    config_path = _write_config(tmp_path, max_iterations=1)
+
+    def unexpected_build(*args, **kwargs):
+        raise AssertionError("the runtime must not be built for an unsafe fork source")
+
+    monkeypatch.setattr("autosaddler.v3.cli.build_runtime", unexpected_build)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "autosaddler.v3.cli",
+            "--config",
+            str(config_path),
+            "--run-id",
+            "target",
+            "--fork-from-run-id",
+            fork_run_id,
+            "--fork-through-sequence",
+            "1",
+        ],
+    )
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+
+    assert exit_info.value.code == 2
+    assert "--fork-from-run-id must be one safe path segment" in capsys.readouterr().err

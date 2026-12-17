@@ -310,11 +310,17 @@ class Orchestrator:
         if not isinstance(value, Mapping):
             raise TypeError("Optimization result must be an object")
         return OptimizationResult(
-            run_id=str(value.get("run_id", "")),
-            selected_candidate_id=str(value.get("selected_candidate_id", "")),
+            run_id=_non_empty_string(value.get("run_id"), "run_id"),
+            selected_candidate_id=_non_empty_string(value.get("selected_candidate_id"), "selected_candidate_id"),
             development_score=float(_number(value.get("development_score"))),
             iterations=int(_number(value.get("iterations"))),
         )
+
+
+def _non_empty_string(value: JsonValue | object, label: str) -> str:
+    if not isinstance(value, str) or not value:
+        raise TypeError(f"Optimization result {label} must be a non-empty string")
+    return value
 
 
 def _number(value: JsonValue | object) -> float:
