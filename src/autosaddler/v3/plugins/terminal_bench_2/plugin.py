@@ -11,7 +11,7 @@ from autosaddler.v3.harness.git import GitHarnessSpace
 from autosaddler.v3.plugins.terminal_bench_2.config import TerminalBench2Settings, harbor_version
 from autosaddler.v3.plugins.terminal_bench_2.evaluator import TerminalBench2Evaluator
 from autosaddler.v3.plugins.terminal_bench_2.evidence import TerminalBench2EvidenceBuilder
-from autosaddler.v3.plugins.terminal_bench_2.harbor import HarborRunner, agent_wrapper_sha256
+from autosaddler.v3.plugins.terminal_bench_2.harbor import HarborRunner, agent_wrapper_sha256, redact_agent_kwargs
 from autosaddler.v3.plugins.terminal_bench_2.prompt_pack import (
     TerminalBench2PromptPack,
     terminal_bench_2_prompt_composition_entity,
@@ -138,7 +138,7 @@ def _resolved_entities(settings: TerminalBench2Settings, train_cases, developmen
             "api_version": settings.api_version,
             "auth_mode": settings.auth_mode,
             "azure_resource": settings.azure_resource if settings.auth_mode == "azure_cli_helper" else None,
-            "agent_kwargs": dict(settings.agent_kwargs),
+            "agent_kwargs": redact_agent_kwargs(settings.agent_kwargs),
             "agent_setup_timeout_multiplier": settings.agent_setup_timeout_multiplier,
             "delete_environment": settings.delete_environment,
             "task_timeout_seconds": settings.task_timeout_seconds,

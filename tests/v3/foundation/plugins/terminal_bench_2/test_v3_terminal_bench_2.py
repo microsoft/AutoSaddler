@@ -33,6 +33,8 @@ from autosaddler.v3.plugins.terminal_bench_2.harbor import (
     HarborRunRequest,
     detect_infrastructure_failure,
     find_trial_dir,
+    is_secret_kwarg,
+    redact_agent_kwargs,
     trial_outcome,
 )
 from autosaddler.v3.plugins.terminal_bench_2.plugin import build_terminal_bench_2_components
@@ -200,6 +202,50 @@ def test_harbor_environment_scrubs_credentials_and_wraps_the_candidate(
         "azure_token_wrapper.py",
         "cancellation.py",
     ]
+
+
+@pytest.mark.parametrize(
+    ("key", "secret"),
+    [
+        ("api_key", True),
+        ("apiKey", True),
+        ("AZURE_API_KEY", True),
+        ("auth-token", True),
+        ("access_token", True),
+        ("client_secret", True),
+        ("password", True),
+        ("credentials", True),
+        ("max_tokens", False),
+        ("reasoning_effort", False),
+        ("temperature", False),
+        ("tokenizer", False),
+        ("keyboard_layout", False),
+    ],
+)
+def test_secret_agent_kwargs_are_recognised_by_their_words(key: str, secret: bool) -> None:
+    assert is_secret_kwarg(key) is secret
+    assert redact_agent_kwargs({key: "value"}) == {key: "<redacted>" if secret else "value"}
+
+
+def test_harbor_log_redacts_secret_agent_kwargs_but_harbor_gets_them(tmp_path: Path) -> None:
+    harbor = tmp_path / "argv_harbor.py"
+    harbor.write_text(
+        f"""#!{sys.executable}
+import json, os, sys
+jobs = sys.argv[sys.argv.index("--jobs-dir") + 1]
+json.dump(sys.argv[1:], open(os.path.join(jobs, "argv.json"), "w"))
+"""
+    )
+    harbor.chmod(harbor.stat().st_mode | stat.S_IEXEC)
+    runner = _runner(tmp_path, harbor=harbor, agent_kwargs={"reasoning_effort": "xhigh", "api_key": "sk-secret-value"})
+
+    run = runner.run(_request(tmp_path))
+
+    assert "--ak" in json.loads((tmp_path / "attempt/argv.json").read_text())
+    assert "api_key=sk-secret-value" in json.loads((tmp_path / "attempt/argv.json").read_text())
+    logged = run.log_path.read_text().splitlines()[0]
+    assert "api_key=<redacted>" in logged and "reasoning_effort=xhigh" in logged
+    assert "sk-secret-value" not in run.log_path.read_text()
 
 
 def test_api_key_mode_loads_the_candidate_directly(tmp_path: Path) -> None:
@@ -595,6 +641,21 @@ def test_verifier_accepts_the_real_baseline_with_harbor(tmp_path: Path) -> None:
     assert verdict.accepted, verdict.summary
 
 
+def test_verifier_checks_run_without_credentials(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("COPILOT_API_KEY", "OPENAI_API_KEY", "AZURE_CONFIG_DIR", "MY_SECRET"):
+        monkeypatch.setenv(name, "leak")
+    workspace = _verification_workspace(tmp_path)
+    (workspace / PROJECT / "agents/gepa_terminus2.py").write_text(
+        "import os\n"
+        "leaked = sorted(name for name, value in os.environ.items() if value == 'leak')\n"
+        "assert not leaked, f'credentials visible to the candidate: {leaked}'\n"
+        "from harbor.agents.terminus_2 import Terminus2\n"
+        "AgentHarness = Terminus2\n"
+    )
+    verdict = _verifier()(_verification(workspace, [PROJECT / "agents/gepa_terminus2.py"]))
+    assert verdict.accepted, verdict.summary
+
+
 # --- prompts and wiring ---------------------------------------------------------------------------------------------
 
 
@@ -706,9 +767,22 @@ def test_components_wire_the_harness_scope_and_record_the_benchmark(tmp_path: Pa
         "agent_wrapper/cancellation.py",
         "agent_wrapper/azure_token_wrapper.py",
     }
+    assert benchmark["agent_kwargs"] == {"reasoning_effort": "xhigh"}
     dataset = components.resolved_entities["resolved/sources/dataset.json"]
     assert dataset["test"] == {"state": "opaque_to_optimizer", "case_count": 1}
     assert "chess-best-move" not in json.dumps({key: _plain(value) for key, value in components.resolved_entities.items()})
+
+
+def test_the_recorded_benchmark_redacts_secret_agent_kwargs(tmp_path: Path) -> None:
+    settings = {**_settings(tmp_path), "agent_kwargs": {"reasoning_effort": "xhigh", "api_key": "sk-secret-value"}}
+    store = _store(tmp_path)
+    components = build_terminal_bench_2_components(
+        settings=settings, base_dir=tmp_path, run_dir=store.run_dir, store=store, ledger=None
+    )
+
+    benchmark = components.resolved_entities["resolved/benchmark.json"]
+    assert benchmark["agent_kwargs"] == {"reasoning_effort": "xhigh", "api_key": "<redacted>"}
+    assert "sk-secret-value" not in json.dumps({key: _plain(value) for key, value in components.resolved_entities.items()})
 
 
 # --- helpers --------------------------------------------------------------------------------------------------------

@@ -8,13 +8,13 @@ committed, so a broken patch is rejected without spending rollouts. Nothing is w
 
 from __future__ import annotations
 
-import os
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 
 from autosaddler.v3.harness.git import GitVerificationContext, GitVerificationVerdict
 from autosaddler.v3.plugins.terminal_bench_2.evaluator import resolve_agent_import_path
+from autosaddler.v3.plugins.terminal_bench_2.harbor import scrubbed_environment
 
 _COMPILE = """
 import sys
@@ -78,7 +78,7 @@ class TerminalBench2Verifier:
         )
 
     def _python(self, project_dir: Path, script: str, *arguments: str) -> tuple[bool, str]:
-        environment = {**os.environ, "PYTHONPATH": str(project_dir), "PYTHONDONTWRITEBYTECODE": "1"}
+        environment = {**scrubbed_environment(), "PYTHONPATH": str(project_dir), "PYTHONDONTWRITEBYTECODE": "1"}
         try:
             completed = subprocess.run(
                 [str(self.python_executable), "-B", "-c", script, *arguments],

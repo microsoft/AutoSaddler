@@ -60,6 +60,14 @@ _SENSITIVE_SUFFIXES = (
     "_SECRET",
     "_AZURE_CONFIG_DIR",
 )
+# Words that mark an agent kwarg as a secret: its value is replaced by REDACTED wherever the kwargs are recorded or
+# logged (``resolved/benchmark.json`` and the command line in ``harbor.log``); Harbor still receives the real value.
+# A key is split into lower-case words at non-alphanumerics and camelCase boundaries, so ``api_key``, ``apiKey``,
+# ``auth-token`` and ``client_secret`` are secrets while ``max_tokens`` and ``reasoning_effort`` are not.
+_SECRET_KWARG_WORDS = frozenset(
+    {"key", "apikey", "token", "secret", "password", "passwd", "credential", "credentials", "auth", "authorization"}
+)
+REDACTED = "<redacted>"
 # Exceptions raised by the model client: the provider failed, not the agent. Harbor records them in
 # ``exception_info`` like any other trial exception.
 PROVIDER_EXCEPTIONS = frozenset(
@@ -99,6 +107,30 @@ class HarborRun:
     log_path: Path
     return_code: int
     timed_out: bool
+
+
+def is_secret_kwarg(key: str) -> bool:
+    words = re.findall(r"[a-z0-9]+", re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", key).lower())
+    return any(word in _SECRET_KWARG_WORDS for word in words)
+
+
+def redact_agent_kwargs(agent_kwargs: Mapping[str, str]) -> dict[str, str]:
+    """``agent_kwargs`` with the value of every secret key (see ``_SECRET_KWARG_WORDS``) replaced by ``REDACTED``."""
+    return {key: REDACTED if is_secret_kwarg(key) else value for key, value in agent_kwargs.items()}
+
+
+def scrubbed_environment() -> dict[str, str]:
+    """This process's environment without the optimizer's and the host's credentials.
+
+    Every subprocess that imports candidate code (Harbor, and the verifier's compile and import checks) starts from it.
+    """
+    return {
+        name: value
+        for name, value in os.environ.items()
+        if name not in _SENSITIVE_NAMES
+        and not name.startswith(_SENSITIVE_PREFIXES)
+        and not name.endswith(_SENSITIVE_SUFFIXES)
+    }
 
 
 def agent_wrapper_sha256() -> dict[str, str]:
@@ -144,7 +176,8 @@ class HarborRunner:
         self.delete_environment = delete_environment
         self.task_timeout_seconds = task_timeout_seconds
 
-    def command(self, *, task_id: str, jobs_dir: Path, agent_import_path: str) -> list[str]:
+    def command(self, *, task_id: str, jobs_dir: Path, agent_import_path: str, redact: bool = False) -> list[str]:
+        """Harbor's command line; with ``redact``, the values of secret agent kwargs are replaced (for logging)."""
         command = [
             str(self.harbor_executable),
             "run",
@@ -167,7 +200,8 @@ class HarborRunner:
         ]
         if not self.delete_environment:
             command.append("--no-delete")
-        for key, value in self.agent_kwargs.items():
+        agent_kwargs = redact_agent_kwargs(self.agent_kwargs) if redact else self.agent_kwargs
+        for key, value in agent_kwargs.items():
             command.extend(["--ak", f"{key}={value}"])
         command.extend(["-i", task_id, "--job-name", JOB_NAME, "--jobs-dir", str(jobs_dir)])
         return command
@@ -176,13 +210,7 @@ class HarborRunner:
         self, *, project_dir: Path, attempt_dir: Path, candidate_import_path: str
     ) -> tuple[dict[str, str], str]:
         """Harbor's environment and the agent import path it loads (the Azure token wrapper when it is used)."""
-        environment = {
-            name: value
-            for name, value in os.environ.items()
-            if name not in _SENSITIVE_NAMES
-            and not name.startswith(_SENSITIVE_PREFIXES)
-            and not name.endswith(_SENSITIVE_SUFFIXES)
-        }
+        environment = scrubbed_environment()
         python_paths = [str(project_dir)]
         if environment.get("PYTHONPATH"):
             python_paths.append(environment["PYTHONPATH"])
@@ -229,10 +257,13 @@ class HarborRunner:
             candidate_import_path=request.agent_import_path,
         )
         command = self.command(task_id=request.task_id, jobs_dir=request.attempt_dir, agent_import_path=import_path)
+        logged_command = self.command(
+            task_id=request.task_id, jobs_dir=request.attempt_dir, agent_import_path=import_path, redact=True
+        )
         log_path = request.attempt_dir / "harbor.log"
         timed_out = False
         with log_path.open("w", encoding="utf-8") as log:
-            log.write("$ " + " ".join(command) + "\n")
+            log.write("$ " + " ".join(logged_command) + "\n")
             log.flush()
             process = subprocess.Popen(
                 command,
