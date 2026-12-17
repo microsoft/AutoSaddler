@@ -416,6 +416,23 @@ def test_host_failures_are_recognised_only_behind_unclean_jobs(tmp_path: Path) -
     assert detect_infrastructure_failure(clean, {"task_name": "fix-git"}) is None
 
 
+def test_a_full_disk_in_the_log_of_a_recorded_trial_is_not_a_host_failure(tmp_path: Path) -> None:
+    # Harbor recorded the trial and exited cleanly; the disk-full line in its log (here from the candidate agent's
+    # logger) can come from the task container, so the trial's exception stays an ordinary task failure.
+    trial = _harbor_run(tmp_path)
+    trial.log_path.write_text("WARNING agent: write /app/out.bin failed: No space left on device\n")
+    timed_out = {"task_name": "fix-git", "exception_info": {"exception_type": "AgentTimeoutError"}}
+    assert detect_infrastructure_failure(trial, timed_out) is None
+    # When Harbor itself did not finish (no result, or a non-zero exit), a full disk is still a host failure.
+    crashed = _harbor_run(tmp_path, trial=False)
+    crashed.log_path.write_text("OSError: [Errno 28] No space left on device\n")
+    assert detect_infrastructure_failure(crashed, None)["reason"] == "host_environment_failure"
+    # An unreachable Docker daemon is a host failure behind any unclean trial.
+    docker = _harbor_run(tmp_path)
+    docker.log_path.write_text("RuntimeError: Cannot connect to the Docker daemon at unix:///var/run/docker.sock\n")
+    assert detect_infrastructure_failure(docker, timed_out)["reason"] == "host_environment_failure"
+
+
 def test_two_trials_in_one_job_are_rejected(tmp_path: Path) -> None:
     for name in ("fix-git__a", "fix-git__b"):
         (tmp_path / "run" / name).mkdir(parents=True)

@@ -86,7 +86,7 @@ PROVIDER_EXCEPTIONS = frozenset(
 # them after its retries stops the run instead of recording results.
 FATAL_INFRASTRUCTURE_REASONS = frozenset({"host_environment_failure"})
 _DOCKER_UNAVAILABLE = re.compile(r"(?i)Cannot connect to the Docker daemon")
-_HOST_FAILURE = re.compile(r"(?i)(Cannot connect to the Docker daemon|No space left on device)")
+_DISK_FULL = re.compile(r"(?i)No space left on device")
 
 
 @dataclass(frozen=True, slots=True)
@@ -283,6 +283,9 @@ class HarborRunner:
                 return_code = -1
         job_dir = request.attempt_dir / JOB_NAME
         trial_dir = find_trial_dir(job_dir, request.task_id)
+        # The trial's containers form a compose project named after the trial, whose name has a random suffix, so
+        # they are found through the trial directory. Harbor creates that directory before it creates the environment,
+        # so a job killed before the directory exists has no containers to remove.
         if timed_out and trial_dir is not None:
             remove_trial_containers(trial_dir.name)
         if return_code != 0:
@@ -460,12 +463,19 @@ def _read_text(path: Path, *, limit: int, tail_only: bool = False) -> str:
 def _host_failure(run: HarborRun, result: Mapping[str, object] | None, exception: object) -> str | None:
     """An unreachable Docker daemon or a full host disk behind a Harbor job that did not finish cleanly.
 
-    A clean trial is never a host failure. The trial's own exception is searched only for the Docker daemon, since a
-    full disk inside the task container can be the agent's doing.
+    A clean trial is never a host failure. ``harbor.log`` is Harbor's console output: its job and trial loggers, which
+    also carry the candidate agent's own log records and warnings that quote task-container output, and tracebacks of
+    the Harbor process. Trial exceptions go to the trial's ``result.json``, not to this log. A full disk is therefore
+    a host failure only when Harbor itself failed (no readable result, or a non-zero exit): when Harbor recorded the
+    trial and exited cleanly, a disk-full message in its log or in the trial's exception can come from the task
+    container, which may be the agent's doing. An unreachable Docker daemon is a host failure either way.
     """
     if result is not None and run.return_code == 0 and exception is None:
         return None
-    found = _HOST_FAILURE.search(_read_text(run.log_path, limit=1_000_000, tail_only=True))
+    log = _read_text(run.log_path, limit=1_000_000, tail_only=True)
+    found = _DOCKER_UNAVAILABLE.search(log)
+    if found is None and (result is None or run.return_code != 0):
+        found = _DISK_FULL.search(log)
     if found is not None:
         return found.group(0)
     message = str(exception.get("exception_message") or "") if isinstance(exception, Mapping) else ""
