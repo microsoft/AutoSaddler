@@ -11,6 +11,8 @@ Only training evaluations are allowed, so development and test tasks never appea
 
 from __future__ import annotations
 
+import logging
+import os
 import shutil
 import tempfile
 from collections.abc import Mapping
@@ -18,6 +20,8 @@ from pathlib import Path
 
 from autosaddler.v3.core.domain import ArtifactRef, Evaluation, JsonValue, sha256_digest, to_json_value
 from autosaddler.v3.storage.local import LocalRunStore
+
+logger = logging.getLogger(__name__)
 
 EVIDENCE_SCHEMA_VERSION = "autosaddler-terminal-bench-2-evidence/v1"
 
@@ -147,11 +151,36 @@ def _private_copy(source: Path, root: Path, case_id: str) -> str:
         root.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(prefix=f".{case_id}.", dir=root))
         try:
-            shutil.copytree(source, staging / case_id, symlinks=True)
+            shutil.copytree(source, staging / case_id, symlinks=True, ignore=_links_leaving(source))
             (staging / case_id).rename(destination)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
     return str(destination)
+
+
+def _links_leaving(source: Path):
+    """A ``copytree`` filter that leaves out symlinks that are absolute or resolve outside ``source``.
+
+    The copy keeps symlinks as links; one that leaves the task directory would point the session at the shared
+    directory (or anywhere else on the host), so it is not copied.
+    """
+    root = source.resolve()
+
+    def ignore(directory: str, names: list[str]) -> set[str]:
+        ignored: set[str] = set()
+        for name in names:
+            path = Path(directory) / name
+            if not path.is_symlink():
+                continue
+            target = os.readlink(path)
+            resolved = (path.parent.resolve() / target).resolve()
+            if os.path.isabs(target) or not resolved.is_relative_to(root):
+                ignored.add(name)
+        for name in sorted(ignored):
+            logger.warning("Not copying %s: the symlink leaves the task directory", Path(directory) / name)
+        return ignored
+
+    return ignore
 
 
 def _status(observations) -> str:

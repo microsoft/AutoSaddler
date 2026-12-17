@@ -608,6 +608,30 @@ def test_evidence_exposes_traces_oracles_and_definitions_for_training_only(tmp_p
         builder.build(development)
 
 
+def test_private_task_copies_leave_out_symlinks_that_leave_the_task(tmp_path: Path) -> None:
+    runner = _FakeRunner({"fix-git": [0.0]})
+    evaluation, store = _evaluate(tmp_path, runner, ["fix-git"])
+    oracle_source = tmp_path / "oracles/fix-git"
+    (oracle_source / "tests").mkdir(parents=True)
+    (oracle_source / "tests/test_outputs.py").write_text("def test(): pass\n")
+    (tmp_path / "oracles/dev-task").mkdir(parents=True)
+    (tmp_path / "oracles/dev-task/solution.sh").write_text("secret\n")
+    (oracle_source / "inside.py").symlink_to("tests/test_outputs.py")
+    (oracle_source / "sibling").symlink_to("../dev-task", target_is_directory=True)
+    (oracle_source / "tests/absolute.sh").symlink_to(tmp_path / "oracles/dev-task/solution.sh")
+    builder = TerminalBench2EvidenceBuilder(store=store, task_oracle_source=tmp_path / "oracles", harbor_task_cache=None)
+
+    record = store.read_json(builder.build(evaluation).uri)["case_records"][0]
+
+    oracle = Path(record["task_oracle"])
+    assert sorted(path.relative_to(oracle).as_posix() for path in oracle.rglob("*")) == [
+        "inside.py",
+        "tests",
+        "tests/test_outputs.py",
+    ]
+    assert (oracle / "inside.py").is_symlink() and (oracle / "inside.py").read_text() == "def test(): pass\n"
+
+
 # --- verification ---------------------------------------------------------------------------------------------------
 
 
