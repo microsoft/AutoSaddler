@@ -252,6 +252,12 @@ def _registered_codex_provider(*, ledger, settings) -> CodexAgentProvider:
     )
 
 
+def validate_run_id(run_id: str, label: str = "run_id") -> None:
+    """Reject a run ID that is not one safe path segment under the run root."""
+    if not run_id or "/" in run_id or ".." in run_id:
+        raise ValueError(f"{label} must be one safe path segment")
+
+
 def build_runtime(
     config_path: Path,
     *,
@@ -259,8 +265,7 @@ def build_runtime(
     transition_hook: TransitionHook | None = None,
     registry: Registry | None = None,
 ) -> Runtime:
-    if not run_id or "/" in run_id or ".." in run_id:
-        raise ValueError("run_id must be one safe path segment")
+    validate_run_id(run_id)
     config = RunConfig.load(config_path.resolve())
     if config.storage.type != "local":
         raise ValueError(f"Unknown registry name storage.{config.storage.type}")

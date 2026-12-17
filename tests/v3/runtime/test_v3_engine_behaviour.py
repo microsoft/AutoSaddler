@@ -1090,6 +1090,74 @@ def test_event_engine_retries_reflection_with_non_training_provenance(tmp_path: 
     assert store.events_of_type("DeferredWorkCompleted")
 
 
+def test_session_attempt_workspace_is_prepared_off_the_event_loop_thread(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import threading
+
+    import autosaddler.v3.foundation.sessions as sessions_module
+
+    loop_threads: list[int] = []
+    prepare_threads: list[int] = []
+    original_run = FailSessionKindsProvider.run
+
+    async def recording_run(self, request):
+        loop_threads.append(threading.get_ident())
+        return await original_run(self, request)
+
+    def recording_prepare(source, destination):
+        prepare_threads.append(threading.get_ident())
+        _prepare_session_attempt_workspace(source, destination)
+
+    monkeypatch.setattr(FailSessionKindsProvider, "run", recording_run)
+    monkeypatch.setattr(sessions_module, "prepare_session_attempt_workspace", recording_prepare)
+    engine, _, _ = _engine_with_failed_session_kind(tmp_path, "no-such-kind")
+
+    engine.run()
+
+    assert prepare_threads and loop_threads
+    assert not set(prepare_threads) & set(loop_threads)
+
+
+@pytest.mark.parametrize("accepted", ["true", 1, None])
+def test_recorded_acceptance_verdict_requires_boolean_accepted(accepted: object) -> None:
+    from autosaddler.v3.components.shared import _verdict
+
+    value = {"before_score": 0.0, "after_score": 1.0, "compared_case_ids": ["train-a"], "reason": "r"}
+    if accepted is not None:
+        value["accepted"] = accepted
+
+    with pytest.raises(TypeError, match="accepted must be a boolean"):
+        _verdict(value)
+
+
+@pytest.mark.parametrize("evaluate", ["true", 1, None])
+def test_recorded_development_gate_requires_boolean_evaluate(evaluate: object) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from autosaddler.v3.components.shared import DevelopmentOnAccept
+
+    payload: dict[str, object] = {"iteration": 1, "candidate_id": "child", "reason": "recorded"}
+    if evaluate is not None:
+        payload["evaluate"] = evaluate
+    put: dict[str, object] = {}
+    iteration = SimpleNamespace(
+        number=1,
+        get=lambda name: SimpleNamespace(candidate_id="child"),
+        put=put.__setitem__,
+    )
+    services = SimpleNamespace(
+        op=lambda *parts: ":".join(str(part) for part in parts),
+        store=SimpleNamespace(find=lambda event_type, operation: SimpleNamespace(payload=payload)),
+    )
+
+    with pytest.raises(TypeError, match="evaluate must be a boolean"):
+        asyncio.run(DevelopmentOnAccept(FullOnAcceptDevelopment()).run(iteration, services))
+    assert put == {}
+
+
 def _engine_with_failed_session_kind(
     tmp_path: Path,
     kind: str,
