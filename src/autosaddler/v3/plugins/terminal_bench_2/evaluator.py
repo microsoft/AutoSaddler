@@ -55,6 +55,20 @@ class _AttemptResult:
     failure: dict[str, str] | None
 
 
+class _EvaluationStopped(Exception):
+    """Another key of the same evaluation failed, so this key starts no further attempt."""
+
+
+async def _backoff(seconds: float, stop: asyncio.Event | None) -> None:
+    if stop is None:
+        await asyncio.sleep(seconds)
+        return
+    try:
+        await asyncio.wait_for(stop.wait(), timeout=seconds)
+    except TimeoutError:
+        pass
+
+
 class TerminalBench2Evaluator:
     def __init__(
         self,
@@ -110,18 +124,34 @@ class TerminalBench2Evaluator:
                 concurrency = self.train_max_concurrent if context.split == "train" else self.development_max_concurrent
                 slots = asyncio.Semaphore(concurrency)
 
+                # After one key fails, no key starts a new attempt, but every Harbor job already running finishes
+                # and is recorded before the worktree is released: its thread may still be reading the worktree.
+                stop = asyncio.Event()
+                errors: list[Exception] = []
+
                 async def run_key(case: Case, repetition: int) -> None:
                     async with slots:
-                        latest[(case.case_id, repetition)] = await self._run_with_retries(
-                            candidate=candidate,
-                            case=case,
-                            repetition=repetition,
-                            context=context,
-                            project_dir=project_dir,
-                            import_path=import_path,
-                        )
+                        if stop.is_set():
+                            return
+                        try:
+                            latest[(case.case_id, repetition)] = await self._run_with_retries(
+                                candidate=candidate,
+                                case=case,
+                                repetition=repetition,
+                                context=context,
+                                project_dir=project_dir,
+                                import_path=import_path,
+                                stop=stop,
+                            )
+                        except _EvaluationStopped:
+                            pass
+                        except Exception as error:
+                            errors.append(error)
+                            stop.set()
 
                 await asyncio.gather(*(run_key(case, repetition) for case, repetition in pending))
+                if errors:
+                    raise errors[0]
             finally:
                 materialized.release()
 
@@ -149,12 +179,15 @@ class TerminalBench2Evaluator:
         context: EvaluationContext,
         project_dir: Path,
         import_path: str,
+        stop: asyncio.Event | None = None,
     ) -> Observation:
         maximum_attempts = self.infrastructure_retries + 1
         key_dir = context.artifact_dir / "tasks" / f"{case.case_id}-{repetition}"
         # Failures recorded before a resume count against the same budget.
         failures = _recorded_failures(key_dir)
         while True:
+            if stop is not None and stop.is_set():
+                raise _EvaluationStopped
             attempt_id, attempt_number = context.attempt_sink.start(
                 candidate_id=candidate.candidate_id,
                 case_id=case.case_id,
@@ -196,7 +229,7 @@ class TerminalBench2Evaluator:
                 failures += 1
                 if failures < maximum_attempts:
                     context.attempt_sink.fail(attempt_id, attempt.failure["reason"], cost)
-                    await asyncio.sleep(self._backoff_seconds(attempt.failure, failures - 1))
+                    await _backoff(self._backoff_seconds(attempt.failure, failures - 1), stop)
                     continue
                 if attempt.failure["reason"] in FATAL_INFRASTRUCTURE_REASONS:
                     context.attempt_sink.fail(attempt_id, attempt.failure["reason"], cost)

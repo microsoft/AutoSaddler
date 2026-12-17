@@ -415,6 +415,63 @@ def test_host_failures_stop_the_run_after_their_retries(tmp_path: Path) -> None:
     assert failed == ["host_environment_failure"] * 2
 
 
+def test_a_fatal_failure_waits_for_running_jobs_before_releasing_the_worktree(tmp_path: Path) -> None:
+    import threading
+    import time
+
+    events: list[str] = []
+    lock = threading.Lock()
+
+    class SlowRunner(_FakeRunner):
+        def run(self, request: HarborRunRequest) -> HarborRun:
+            if request.task_id == "git-multibranch":
+                time.sleep(0.5)
+            result = super().run(request)
+            with lock:
+                events.append(f"finished:{request.task_id}")
+            return result
+
+    class ReleaseRecordingHarness(_FakeHarness):
+        def materialize(self, candidate: Candidate, purpose: str) -> MaterializedHarness:
+            materialized = super().materialize(candidate, purpose)
+            return MaterializedHarness(
+                root=materialized.root,
+                candidate_id=materialized.candidate_id,
+                release=lambda: events.append("released"),
+            )
+
+    runner = SlowRunner({"fix-git": ["docker"], "git-multibranch": [1.0], "crack-7z-hash": [1.0]})
+    with pytest.raises(RuntimeError, match="host environment failed for fix-git"):
+        _evaluate(tmp_path, runner, ["fix-git", "git-multibranch", "crack-7z-hash"], harness=ReleaseRecordingHarness)
+
+    # The running job finished and was recorded before release; the queued task never started.
+    assert events == ["finished:fix-git", "finished:git-multibranch", "released"]
+    assert sorted(runner.calls) == ["fix-git", "git-multibranch"]
+    store = LocalRunStore(run_dir=tmp_path / "run", run_id="run")
+    completed = [event.payload["case_id"] for event in store.events_of_type("EvaluationAttemptCompleted")]
+    assert completed == ["git-multibranch"]
+    assert [event.payload["case_id"] for event in store.events_of_type("EvaluationAttemptFailed")] == ["fix-git"]
+
+
+def test_a_fatal_failure_stops_other_tasks_retrying(tmp_path: Path) -> None:
+    import time
+
+    class SlowRunner(_FakeRunner):
+        def run(self, request: HarborRunRequest) -> HarborRun:
+            if request.task_id == "git-multibranch" and not any(call == "git-multibranch" for call in self.calls):
+                # Still running when fix-git fails for the second time, after its one-second backoff.
+                time.sleep(1.5)
+            return super().run(request)
+
+    runner = SlowRunner({"fix-git": ["docker", "docker"], "git-multibranch": ["provider", 1.0]})
+    with pytest.raises(RuntimeError, match="host environment failed for fix-git after 2 attempts"):
+        _evaluate(tmp_path, runner, ["fix-git", "git-multibranch"], retries=1)
+    assert sorted(runner.calls) == ["fix-git", "fix-git", "git-multibranch"]
+    store = LocalRunStore(run_dir=tmp_path / "run", run_id="run")
+    failed = sorted(event.payload["case_id"] for event in store.events_of_type("EvaluationAttemptFailed"))
+    assert failed == ["fix-git", "fix-git", "git-multibranch"]
+
+
 def test_the_retry_budget_survives_a_resume(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError):
         _evaluate(tmp_path, _FakeRunner({"fix-git": ["docker", "docker"]}), ["fix-git"], retries=1)
@@ -718,10 +775,10 @@ class _FakeHarness:
         return MaterializedHarness(root=worktree, candidate_id=candidate.candidate_id, release=lambda: None)
 
 
-def _evaluate(tmp_path: Path, runner, case_ids, *, retries: int = 0, fresh: bool = True):
+def _evaluate(tmp_path: Path, runner, case_ids, *, retries: int = 0, fresh: bool = True, harness=None):
     store = _store(tmp_path) if fresh else LocalRunStore(run_dir=tmp_path / "run", run_id="run")
     evaluator = TerminalBench2Evaluator(
-        harness_space=_FakeHarness(tmp_path / "worktrees"),
+        harness_space=(harness or _FakeHarness)(tmp_path / "worktrees"),
         runner=runner,
         project_subdir=PROJECT,
         agent_import_paths=IMPORT_PATHS,
