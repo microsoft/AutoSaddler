@@ -308,4 +308,4 @@ flowchart LR
   V3 recipe must reproduce those decisions when the regression tests undo its intentional changes.
 * **Benchmark validation right after the AutoSaddler recipe.** The new architecture is shown to work on real
   benchmarks before more recipes are added: GAIA2 with the default Meta-ARE agent first, then ClawMark with
-  OpenClaw (ported from the existing pre-V2 adapters), and Terminal-Bench 2.1 afterwards.
+  OpenClaw (ported from the existing pre-V2 adapters), and Terminal-Bench 2.0 afterwards.

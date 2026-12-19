@@ -165,6 +165,18 @@ class FakePromptPack:
                 "rationale": "Use the only accepted candidate.",
             }
             schema = _object_schema(("schema_version", "parent_ids", "component_sources", "rationale"))
+        elif kind == "select":
+            latest = context.get("latest_candidate_id")
+            if not isinstance(latest, str):
+                raise ValueError("Select context requires latest_candidate_id")
+            response = {
+                "schema_version": "autosaddler-selection/v1",
+                "parent_candidate_ids": [latest],
+                "reasoning": "Continue from the latest candidate unchanged.",
+            }
+            schema = _object_schema(("schema_version", "parent_candidate_ids", "reasoning"))
+            # A component-map harness has no workspace delta; a selection that prepares a harness returns updates.
+            schema = {**schema, "properties": {**schema["properties"], "updates": {}}}
         elif kind == "diagnose_patch":
             response = {
                 "schema_version": "autosaddler-diagnosis-patch/v1",
@@ -242,6 +254,7 @@ def build_fake_components(
             Case(case_id=case_id, split="development", payload={}) for case_id in settings.development_case_ids
         ),
         required_capabilities=frozenset({"read_workspace", "edit_workspace", "load_skills"}),
+        selection_session=True,
         resolved_entities={
             "resolved/sources/harness.json": {
                 "type": "structured",

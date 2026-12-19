@@ -326,3 +326,21 @@ def test_config_rejects_removed_generic_session_timeout_key(tmp_path: Path) -> N
     conflicting["optimization"]["session_timeout_seconds"] = 10
     with pytest.raises(ValueError, match="session_timeout_seconds"):
         RunConfig.load(write_config(tmp_path, conflicting))
+
+
+def test_copilot_tools_setting_defaults_to_base_and_accepts_extended() -> None:
+    from autosaddler.v3.config.registry import _copilot_provider
+    from autosaddler.v3.providers.workspace_renderer import (
+        COPILOT_CAPABILITY_TO_TOOLS,
+        COPILOT_EXTENDED_CAPABILITY_TO_TOOLS,
+    )
+
+    settings = {"model": "gpt-5.5", "reasoning_effort": "xhigh"}
+    base = _copilot_provider(settings)
+    assert base._transport.config.tools == "base"
+    assert dict(base._renderer.capability_tools) == dict(COPILOT_CAPABILITY_TO_TOOLS)
+    extended = _copilot_provider({**settings, "tools": "extended"})
+    assert extended._transport.config.tools == "extended"
+    assert dict(extended._renderer.capability_tools) == dict(COPILOT_EXTENDED_CAPABILITY_TO_TOOLS)
+    with pytest.raises(ValueError, match="'base' or 'extended'"):
+        _copilot_provider({**settings, "tools": "all"})
