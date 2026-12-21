@@ -1,0 +1,26 @@
+{
+  "test": [
+    "ecommerce_task2",
+    "ecommerce_task3",
+    "ecommerce_task4",
+    "ecommerce_task5",
+    "ecommerce_task6",
+    "ecommerce_task7",
+    "ecommerce_task8",
+    "ecommerce_task9",
+    "journalist_task1",
+    "journalist_task2",
+    "journalist_task3",
+    "journalist_task4",
+    "journalist_task5",
+    "journalist_task6",
+    "journalist_task7",
+    "journalist_task8",
+    "legal_assistant_task1",
+    "legal_assistant_task2",
+    "legal_assistant_task3",
+    "legal_assistant_task4",
+    "legal_assistant_task5",
+    "legal_assistant_task6"
+  ]
+}

@@ -28,6 +28,7 @@ from autosaddler.v3.plugins.api import (
     validate_scenario_plugin,
 )
 from autosaddler.v3.plugins.fake import FakeScenarioSettings, build_fake_components
+from autosaddler.v3.plugins.clawmark.plugin import build_clawmark_components
 from autosaddler.v3.plugins.meta_are.plugin import build_meta_are_components
 from autosaddler.v3.providers.claude import ClaudeAgentProvider, ClaudeProviderConfig
 from autosaddler.v3.providers.codex import CodexAgentProvider, CodexProviderConfig, codex_runtime
@@ -134,6 +135,7 @@ def default_registry() -> Registry:
     registry = Registry()
     registry.register_scenario(_builtin_scenario("fake", _fake_scenario))
     registry.register_scenario(_builtin_scenario("meta_are", build_meta_are_components))
+    registry.register_scenario(_builtin_scenario("clawmark", build_clawmark_components))
     _register_external_scenarios(registry)
     registry.providers.update(
         {

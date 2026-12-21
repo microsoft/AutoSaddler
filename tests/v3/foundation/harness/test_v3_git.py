@@ -543,3 +543,140 @@ def test_git_space_attempt_delta_round_trips_binary_content(tmp_path: Path) -> N
         assert (materialized.root / "candidate/blob.bin").read_bytes() == payload
     finally:
         materialized.release()
+
+
+def space_with_tracked_symlink(tmp_path: Path) -> GitHarnessSpace:
+    harness = initialized_space(tmp_path)
+    repo = harness.source_repo
+    (repo / "candidate/AGENTS.md").write_text("guide\n", encoding="utf-8")
+    (repo / "candidate/CLAUDE.md").symlink_to("AGENTS.md")
+    git(repo, "add", ".")
+    git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "add symlink")
+    return GitHarnessSpace(
+        source_repo=repo,
+        base_revision="HEAD",
+        store_root=tmp_path / "candidates-with-symlink",
+        worktree_root=tmp_path / "worktrees-with-symlink",
+        writable_paths=(PurePosixPath("candidate"),),
+        forbidden_paths=(PurePosixPath("benchmark.py"),),
+    )
+
+
+def test_git_space_keeps_symlinks_the_source_already_tracks(tmp_path: Path) -> None:
+    harness = space_with_tracked_symlink(tmp_path)
+    session = harness.begin_mutation(harness.seed(), context(tmp_path, 0))
+    attempt_workspace = tmp_path / "attempt"
+    shutil.copytree(session.workspace, attempt_workspace, symlinks=True)
+    (attempt_workspace / "candidate/instructions.txt").write_text("provider edit\n", encoding="utf-8")
+
+    delta = harness.capture_attempt_delta(session, attempt_workspace, attempt_operation_id="diagnose:attempt:1")
+    assert delta.changed_paths == ("candidate/instructions.txt",)
+
+    harness.apply_attempt_delta(session, delta)
+    child = harness.finalize(session)
+    materialized = harness.materialize(child, "evaluate")
+    try:
+        link = materialized.root / "candidate/CLAUDE.md"
+        assert link.is_symlink() and link.readlink() == Path("AGENTS.md")
+        assert (materialized.root / "candidate/instructions.txt").read_text() == "provider edit\n"
+    finally:
+        materialized.release()
+
+
+@pytest.mark.parametrize("change", ["create", "retarget"])
+def test_git_space_rejects_symlinks_the_attempt_creates_or_retargets(tmp_path: Path, change: str) -> None:
+    harness = space_with_tracked_symlink(tmp_path)
+    session = harness.begin_mutation(harness.seed(), context(tmp_path, 0))
+    attempt_workspace = tmp_path / "attempt"
+    shutil.copytree(session.workspace, attempt_workspace, symlinks=True)
+    if change == "create":
+        link = attempt_workspace / "candidate/new.md"
+    else:
+        link = attempt_workspace / "candidate/CLAUDE.md"
+        link.unlink()
+    link.symlink_to("instructions.txt")
+
+    delta = harness.capture_attempt_delta(session, attempt_workspace, attempt_operation_id="diagnose:attempt:1")
+    assert delta.changed_paths == (link.relative_to(attempt_workspace).as_posix(),)
+
+    with pytest.raises(ValueError, match="symlinks"):
+        harness.apply_attempt_delta(session, delta)
+    assert (session.workspace / "candidate/CLAUDE.md").readlink() == Path("AGENTS.md")
+    assert not (session.workspace / "candidate/new.md").exists()
+
+
+def test_git_space_replaces_a_tracked_symlink_with_a_file_without_writing_through(tmp_path: Path) -> None:
+    harness = space_with_tracked_symlink(tmp_path)
+    session = harness.begin_mutation(harness.seed(), context(tmp_path, 0))
+    attempt_workspace = tmp_path / "attempt"
+    shutil.copytree(session.workspace, attempt_workspace, symlinks=True)
+    (attempt_workspace / "candidate/CLAUDE.md").unlink()
+    (attempt_workspace / "candidate/CLAUDE.md").write_text("own file\n", encoding="utf-8")
+
+    delta = harness.capture_attempt_delta(session, attempt_workspace, attempt_operation_id="diagnose:attempt:1")
+    assert delta.changed_paths == ("candidate/CLAUDE.md",)
+
+    harness.apply_attempt_delta(session, delta)
+    assert not (session.workspace / "candidate/CLAUDE.md").is_symlink()
+    assert (session.workspace / "candidate/CLAUDE.md").read_text() == "own file\n"
+    assert (session.workspace / "candidate/AGENTS.md").read_text() == "guide\n"
+    child = harness.finalize(session)
+    assert child.change.changed_units == ("candidate/CLAUDE.md",)
+
+
+def test_git_space_deletes_a_tracked_symlink(tmp_path: Path) -> None:
+    harness = space_with_tracked_symlink(tmp_path)
+    session = harness.begin_mutation(harness.seed(), context(tmp_path, 0))
+    attempt_workspace = tmp_path / "attempt"
+    shutil.copytree(session.workspace, attempt_workspace, symlinks=True)
+    (attempt_workspace / "candidate/CLAUDE.md").unlink()
+
+    delta = harness.capture_attempt_delta(session, attempt_workspace, attempt_operation_id="diagnose:attempt:1")
+    assert delta.changed_paths == ("candidate/CLAUDE.md",)
+
+    harness.apply_attempt_delta(session, delta)
+    assert not (session.workspace / "candidate/CLAUDE.md").is_symlink()
+    assert (session.workspace / "candidate/AGENTS.md").read_text() == "guide\n"
+    child = harness.finalize(session)
+    assert child.change.changed_units == ("candidate/CLAUDE.md",)
+
+
+def test_git_space_restores_a_symlink_the_verifier_changes(tmp_path: Path) -> None:
+    def tampering_verifier(context) -> GitVerificationVerdict:
+        link = context.workspace / "candidate/CLAUDE.md"
+        link.unlink()
+        link.symlink_to("instructions.txt")
+        return GitVerificationVerdict(accepted=True, check="none", summary="", artifacts=())
+
+    base = space_with_tracked_symlink(tmp_path)
+    harness = GitHarnessSpace(
+        source_repo=base.source_repo,
+        base_revision="HEAD",
+        store_root=tmp_path / "candidates-verified",
+        worktree_root=tmp_path / "worktrees-verified",
+        writable_paths=(PurePosixPath("candidate"),),
+        forbidden_paths=(PurePosixPath("benchmark.py"),),
+        verifier=tampering_verifier,
+    )
+    session = harness.begin_mutation(harness.seed(), context(tmp_path, 0))
+    harness.apply_updates(session, {"candidate/instructions.txt": "improved\n"})
+
+    with pytest.raises(RuntimeError, match="changed during verification"):
+        harness.finalize(session)
+    assert (session.workspace / "candidate/CLAUDE.md").readlink() == Path("AGENTS.md")
+
+
+def test_git_space_commits_candidates_without_running_repository_hooks(tmp_path: Path) -> None:
+    harness = initialized_space(tmp_path)
+    hooks = harness.source_repo / "git-hooks"
+    hooks.mkdir()
+    for name in ("pre-commit", "commit-msg", "post-commit"):
+        (hooks / name).write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        (hooks / name).chmod(0o755)
+    git(harness.source_repo, "config", "core.hooksPath", "git-hooks")
+    session = harness.begin_mutation(harness.seed(), context(tmp_path, 0))
+    harness.apply_updates(session, {"candidate/instructions.txt": "improved\n"})
+
+    child = harness.finalize(session)
+
+    assert child.change.changed_units == ("candidate/instructions.txt",)
