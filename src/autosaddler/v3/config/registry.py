@@ -20,9 +20,11 @@ from autosaddler.v3.core.policies import (
     V1EpochShuffledTaskSelectionPolicy,
 )
 from autosaddler.v3.core.ports import AgentProvider, ScenarioComponents
+from autosaddler.v3.methods.activesaddler import FAILURE_RULES, activesaddler_recipe
+from autosaddler.v3.methods.activesaddler.curriculum import CURRICULUM_SETTINGS
 from autosaddler.v3.methods.autosaddler import PARENT_SELECTIONS, autosaddler_recipe
 from autosaddler.v3.orchestrator import Orchestrator, Recipe
-from autosaddler.v3.orchestrator.recipe import adapt_scenario
+from autosaddler.v3.orchestrator.recipe import RecordedPromptOverlay, adapt_scenario, uses_prompt_overlay
 from autosaddler.v3.plugins.api import (
     SCENARIO_PLUGIN_API_VERSION,
     SCENARIO_PLUGIN_ENTRY_POINT_GROUP,
@@ -198,6 +200,11 @@ def default_registry() -> Registry:
         gates=frozenset({"strict_improvement"}),
         final_selections=frozenset({"best_on_development"}),
     )
+    registry.methods["activesaddler"] = MethodRegistration(
+        _activesaddler_method,
+        gates=frozenset({"strict_improvement"}),
+        final_selections=frozenset({"best_on_development"}),
+    )
     return registry
 
 
@@ -238,6 +245,31 @@ def _autosaddler_method(
     if parent_selection not in PARENT_SELECTIONS:
         raise ValueError(f"method.settings.parent_selection must be one of {list(PARENT_SELECTIONS)}")
     return autosaddler_recipe(policies, parent_selection=cast(str, parent_selection))
+
+
+_ACTIVESADDLER_OPTIONS = ("failure_rule", "reflection_context")
+
+
+def _activesaddler_method(
+    policies: PolicyBundle, settings: Mapping[str, JsonValue], session_timeouts: Mapping[str, float]
+) -> Recipe:
+    if type(policies.task_selection) is not EpochShuffledTaskSelectionPolicy:
+        raise ValueError("method activesaddler requires optimization.task_selection.type epoch_shuffled")
+    extra = sorted(settings.keys() - {*CURRICULUM_SETTINGS, *_ACTIVESADDLER_OPTIONS})
+    if extra:
+        raise ValueError(f"Invalid keys at method.settings for activesaddler: extra={extra}")
+    failure_rule = settings.get("failure_rule", "mean_score_below_half")
+    if failure_rule not in FAILURE_RULES:
+        raise ValueError(f"method.settings.failure_rule must be one of {list(FAILURE_RULES)}")
+    reflection_context = settings.get("reflection_context", True)
+    if not isinstance(reflection_context, bool):
+        raise ValueError("method.settings.reflection_context must be a boolean")
+    return activesaddler_recipe(
+        policies,
+        settings={key: value for key, value in settings.items() if key not in _ACTIVESADDLER_OPTIONS},
+        failure_rule=cast(str, failure_rule),
+        reflection_context=reflection_context,
+    )
 
 
 def _builtin_scenario(name: str, factory: ScenarioFactory) -> ScenarioRegistration:
@@ -562,6 +594,13 @@ def _resolved_entities(
     if overlap:
         raise ValueError(f"Recipe resolved entities collide with common entities: {overlap}")
     common.update(recipe.resolved_entities)
+    # A prompt overlay records its provenance for a benchmark it wraps (one without a variant for the method).
+    if isinstance(recipe.prompt_overlay, RecordedPromptOverlay) and uses_prompt_overlay(scenario, recipe):
+        overlay_entities = recipe.prompt_overlay.resolved_entities(scenario)
+        overlap = sorted(common.keys() & overlay_entities.keys())
+        if overlap:
+            raise ValueError(f"Prompt overlay resolved entities collide with common entities: {overlap}")
+        common.update(overlay_entities)
     overlap = sorted(common.keys() & scenario.resolved_entities.keys())
     if overlap:
         raise ValueError(f"Scenario resolved entities collide with common entities: {overlap}")

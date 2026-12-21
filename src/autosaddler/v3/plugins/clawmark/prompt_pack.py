@@ -92,6 +92,9 @@ class ClawMarkPromptPack:
         return None
 
     def session(self, kind: str, context: Mapping[str, JsonValue]) -> SessionSpec:
+        return self.composed_session(kind, context)[0]
+
+    def composed_session(self, kind: str, context: Mapping[str, JsonValue]) -> tuple[SessionSpec, PromptComposition]:
         iteration = context.get("iteration")
         if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 0:
             raise ValueError("ClawMark prompt context requires a nonnegative iteration")
@@ -129,9 +132,10 @@ class ClawMarkPromptPack:
         else:
             raise ValueError(f"Unknown ClawMark session kind: {kind}")
 
-        resolved = _resolved_assets(kind, patch_phase, skill_paths)
+        composition = _composition(kind, patch_phase, skill_paths)
+        resolved = resolve_prompt_composition(composition)
         workspace_files[_PROMPT_ASSETS_PATH] = _provenance_manifest(resolved)
-        return SessionSpec(
+        spec = SessionSpec(
             kind=kind,
             system_context=resolved.system_context,
             task_prompt=resolved.task_prompt,
@@ -141,6 +145,13 @@ class ClawMarkPromptPack:
             capabilities=frozenset({"read_workspace", "edit_workspace", "run_commands", "load_skills"}),
             mutation_label=mutation_label,
         )
+        return spec, composition
+
+    def prompt_compositions(self) -> Mapping[str, PromptComposition]:
+        return clawmark_prompt_compositions()
+
+    def read_evidence(self, artifact: JsonValue | None) -> str:
+        return self._evidence(artifact)
 
     def _evidence(self, raw_artifact: JsonValue | None) -> str:
         if not isinstance(raw_artifact, Mapping):
@@ -248,7 +259,7 @@ def _component_source_options(value: JsonValue | None, candidate_ids: tuple[str,
     return options
 
 
-def _resolved_assets(kind: str, patch_phase: str, skill_paths: Mapping[str, str | None]) -> ResolvedPromptAssets:
+def _composition(kind: str, patch_phase: str, skill_paths: Mapping[str, str | None]) -> PromptComposition:
     shared_skills = {
         "history-analysis": "methodology/skills/history-analysis/SKILL.md",
         "diagnose": "methodology/skills/causal-diagnosis/SKILL.md",
@@ -260,43 +271,48 @@ def _resolved_assets(kind: str, patch_phase: str, skill_paths: Mapping[str, str 
     ]
     if kind == "diagnose_patch":
         task_assets.append(_plugin_asset(f"prompts/phases/{patch_phase}.md", f"clawmark.prompt.phase.{patch_phase}"))
-    return resolve_prompt_composition(
-        PromptComposition(
-            system_assets=(
-                _shared_asset("methodology/system/optimizer-invariants.md", "methodology.system.invariants"),
-                _plugin_asset("SYSTEM.md", "clawmark.system"),
-            ),
-            task_assets=tuple(task_assets),
-            skill_assets={
-                name: (
-                    *(
-                        (_shared_asset(shared_skills[name], f"methodology.skill.{name}"),)
-                        if name in shared_skills
-                        else ()
-                    ),
-                    *((_plugin_asset(relative, f"clawmark.skill.{name}"),) if relative is not None else ()),
-                )
-                for name, relative in skill_paths.items()
-            },
-        )
+    return PromptComposition(
+        system_assets=(
+            _shared_asset("methodology/system/optimizer-invariants.md", "methodology.system.invariants"),
+            _plugin_asset("SYSTEM.md", "clawmark.system"),
+        ),
+        task_assets=tuple(task_assets),
+        skill_assets={
+            name: (
+                *(
+                    (_shared_asset(shared_skills[name], f"methodology.skill.{name}"),)
+                    if name in shared_skills
+                    else ()
+                ),
+                *((_plugin_asset(relative, f"clawmark.skill.{name}"),) if relative is not None else ()),
+            )
+            for name, relative in skill_paths.items()
+        },
     )
 
 
-def clawmark_prompt_composition_entity() -> Mapping[str, JsonValue]:
-    def diagnosis(phase: str) -> ResolvedPromptAssets:
+def clawmark_prompt_compositions() -> dict[str, PromptComposition]:
+    def diagnosis(phase: str) -> PromptComposition:
         skills: dict[str, str | None] = {"history-analysis": None, "diagnose": None}
         skills.update({name: f"skills/{name}/SKILL.md" for name in _PHASE_SKILLS[phase]})
         skills["patch-verification"] = "skills/patch-verification/SKILL.md"
-        return _resolved_assets("diagnose_patch", phase, skills)
+        return _composition("diagnose_patch", phase, skills)
 
+    return {
+        "evolve": _composition("evolve", "mixed", {"history-analysis": None}),
+        "diagnose_patch.mixed": diagnosis("mixed"),
+        "diagnose_patch.capability": diagnosis("capability"),
+        "diagnose_patch.steering": diagnosis("steering"),
+        "reflect": _composition("reflect", "mixed", {"history-analysis": None}),
+    }
+
+
+def clawmark_prompt_composition_entity() -> Mapping[str, JsonValue]:
     return prompt_composition_record(
         plugin_name="clawmark",
         compositions={
-            "evolve": _resolved_assets("evolve", "mixed", {"history-analysis": None}),
-            "diagnose_patch.mixed": diagnosis("mixed"),
-            "diagnose_patch.capability": diagnosis("capability"),
-            "diagnose_patch.steering": diagnosis("steering"),
-            "reflect": _resolved_assets("reflect", "mixed", {"history-analysis": None}),
+            name: resolve_prompt_composition(composition)
+            for name, composition in clawmark_prompt_compositions().items()
         },
     )
 

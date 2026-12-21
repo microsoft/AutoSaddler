@@ -6,8 +6,9 @@ produced by an earlier step, step names are unique, and each deferred-work kind 
 A recipe may also add session kinds of its own (with their timeouts), offer a scenario plugin a support object for
 the plugin's own variant of its components (``method_support``; the variant is the one way a plugin gives a method
 benchmark-specific behaviour, see ``adapt_scenario``), wrap the prompt pack of a benchmark without such a variant
-with a prompt overlay that adds the method's prompts, record method-specific provenance with the run, and name
-optional scenario features it needs (checked when the run is configured).
+with a prompt overlay that adds the method's prompts, record method-specific provenance with the run (an overlay may
+record its own, given the benchmark it wraps), and name optional scenario features it needs (checked when the run is
+configured).
 """
 
 from __future__ import annotations
@@ -94,6 +95,18 @@ class PromptOverlay(Protocol):
     name: str
 
     def wrap(self, prompt_pack: "PromptPack", store: "LocalRunStore") -> "PromptPack": ...
+
+
+@runtime_checkable
+class RecordedPromptOverlay(Protocol):
+    """A prompt overlay whose provenance depends on the benchmark it wraps (for example, the compositions it extends).
+
+    Recorded only for a benchmark the overlay wraps, one without a variant for the method (``uses_prompt_overlay``).
+    """
+
+    def resolved_entities(
+        self, scenario: "ScenarioComponents"
+    ) -> Mapping[str, str | Mapping[str, JsonValue]]: ...
 
 
 @dataclass(frozen=True, slots=True)

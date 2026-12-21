@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 
 from autosaddler.v3.core.domain import JsonValue
 from autosaddler.v3.core.ports import ScenarioComponents
 from autosaddler.v3.harness.git import GitHarnessSpace
 from autosaddler.v3.prompting.assets import prompt_source_entities
+from autosaddler.v3.prompting.curriculum import CurriculumSupport
 from autosaddler.v3.plugins.meta_are.config import MetaARESettings
 from autosaddler.v3.plugins.meta_are.evaluator import MetaAREEvaluator
 from autosaddler.v3.plugins.meta_are.evidence import MetaAREEvidenceBuilder
 from autosaddler.v3.plugins.meta_are.prompt_pack import (
     MetaAREPromptPack,
+    curriculum_contracts,
     meta_are_prompt_composition_entity,
 )
 from autosaddler.v3.plugins.meta_are.runner import MetaARERunner
@@ -19,6 +22,8 @@ from autosaddler.v3.plugins.meta_are.verification import MetaAREVerifier
 from autosaddler.v3.storage.local import LocalRunStore
 
 REQUIRED_CAPABILITIES = frozenset({"read_workspace", "edit_workspace", "run_commands", "load_skills"})
+# The method whose curriculum sessions this plugin renders with its own contracts (as the research branch did).
+ACTIVESADDLER_METHOD = "activesaddler"
 
 
 def build_meta_are_components(
@@ -77,8 +82,11 @@ def build_meta_are_components(
         store=store,
         writable_paths=resolved.writable_paths,
         capability_phase_iterations=resolved.capability_phase_iterations,
+        capability_transition_mode=resolved.capability_transition_mode or "iterations",
+        capability_phase_max_iterations=resolved.capability_phase_max_iterations,
+        train_case_ids=tuple(case.case_id for case in train_cases),
     )
-    return ScenarioComponents(
+    components = ScenarioComponents(
         name="meta_are",
         version="1",
         harness_space=harness,
@@ -92,13 +100,43 @@ def build_meta_are_components(
         resolved_entities=_resolved_entities(resolved, train_cases, development_cases),
         task_agent_usage=True,
     )
+    return with_method_variants(components, store=store)
+
+
+def with_method_variants(components: ScenarioComponents, *, store: LocalRunStore) -> ScenarioComponents:
+    """Add Meta-ARE's variants for the methods it renders with benchmark-specific behaviour.
+
+    ActiveSaddler: the curriculum sessions (``extract_patterns``, ``decide_arm``, ``score_arms``) end with Meta-ARE's
+    own response contracts (``curriculum/prompts/``) and use the research branch's Meta-ARE output schema versions;
+    the run records those contracts with the curriculum's provenance. The method's ``CurriculumSupport`` builds the
+    prompt pack and the provenance from them. Runs of other methods keep the components unchanged.
+    """
+
+    def variant(method: str, support: object) -> ScenarioComponents | None:
+        if method == ACTIVESADDLER_METHOD and isinstance(support, CurriculumSupport):
+            contracts = curriculum_contracts()
+            provenance = support.provenance(components.prompt_pack, plugin_name=components.name, contracts=contracts)
+            overlap = sorted(components.resolved_entities.keys() & provenance.keys())
+            if overlap:
+                raise ValueError(f"Curriculum provenance collides with Meta-ARE entities: {overlap}")
+            return replace(
+                components,
+                prompt_pack=support.prompt_pack(components.prompt_pack, store, contracts),
+                resolved_entities={**components.resolved_entities, **provenance},
+            )
+        return None
+
+    return replace(components, method_variant=variant)
 
 
 def _resolved_entities(settings, train_cases, development_cases):
     return {
+        # The curriculum/ contracts are recorded only by the ActiveSaddler variant (see with_method_variants), so
+        # the prompt provenance of every other run stays as it was.
         **prompt_source_entities(
             plugin_root=Path(__file__).parent,
             plugin_name="meta_are",
+            exclude=("curriculum",),
         ),
         "resolved/prompts/compositions.json": meta_are_prompt_composition_entity(),
         "resolved/sources/harness.json": {
@@ -157,6 +195,14 @@ def _resolved_entities(settings, train_cases, development_cases):
             "writable_paths": [path.as_posix() for path in settings.writable_paths],
             "forbidden_paths": [path.as_posix() for path in settings.forbidden_paths],
             "capability_phase_iterations": settings.capability_phase_iterations,
+            **(
+                {
+                    "capability_transition_mode": settings.capability_transition_mode,
+                    "capability_phase_max_iterations": settings.capability_phase_max_iterations,
+                }
+                if settings.capability_transition_mode is not None
+                else {}
+            ),
             "verification_timeout_seconds": settings.verification_timeout_seconds,
         },
     }

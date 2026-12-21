@@ -98,6 +98,9 @@ class TerminalBench2PromptPack:
         return None
 
     def session(self, kind: str, context: Mapping[str, JsonValue]) -> SessionSpec:
+        return self.composed_session(kind, context)[0]
+
+    def composed_session(self, kind: str, context: Mapping[str, JsonValue]) -> tuple[SessionSpec, PromptComposition]:
         iteration = context.get("iteration")
         if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 0:
             raise ValueError("Terminal-Bench 2 prompt context requires a nonnegative iteration")
@@ -152,9 +155,10 @@ class TerminalBench2PromptPack:
             raise ValueError(f"Unknown Terminal-Bench 2 selection_mode: {selection_mode}")
         if (kind == "select") != (selection_mode == "latest_node") and kind in ("select", "evolve"):
             raise ValueError(f"Terminal-Bench 2 session kind {kind!r} does not match selection_mode {selection_mode!r}")
-        resolved = _resolved_assets(kind, patch_phase, skill_paths, latest_node=selection_mode == "latest_node")
+        composition = _composition(kind, patch_phase, skill_paths, latest_node=selection_mode == "latest_node")
+        resolved = resolve_prompt_composition(composition)
         workspace_files[_PROMPT_ASSETS_PATH] = _provenance_manifest(resolved)
-        return SessionSpec(
+        spec = SessionSpec(
             kind=kind,
             system_context=resolved.system_context,
             task_prompt=resolved.task_prompt,
@@ -164,6 +168,13 @@ class TerminalBench2PromptPack:
             capabilities=frozenset({"read_workspace", "edit_workspace", "run_commands", "load_skills"}),
             mutation_label=mutation_label,
         )
+        return spec, composition
+
+    def prompt_compositions(self) -> Mapping[str, PromptComposition]:
+        return terminal_bench_2_prompt_compositions()
+
+    def read_evidence(self, artifact: JsonValue | None) -> str:
+        return self._evidence(artifact)
 
     def _evidence(self, raw_artifact: JsonValue | None) -> str:
         if not isinstance(raw_artifact, Mapping):
@@ -289,13 +300,13 @@ def _component_source_options(value: JsonValue | None, candidate_ids: tuple[str,
     return options
 
 
-def _resolved_assets(
+def _composition(
     kind: str,
     patch_phase: str,
     skill_paths: Mapping[str, str | None],
     *,
     latest_node: bool = False,
-) -> ResolvedPromptAssets:
+) -> PromptComposition:
     shared_skills = {
         "history-analysis": "methodology/skills/history-analysis/SKILL.md",
         "diagnose": "methodology/skills/causal-diagnosis/SKILL.md",
@@ -309,69 +320,74 @@ def _resolved_assets(
         task_assets.append(
             _plugin_asset(f"prompts/phases/{patch_phase}.md", f"terminal_bench_2.prompt.phase.{patch_phase}")
         )
-    return resolve_prompt_composition(
-        PromptComposition(
-            system_assets=(
-                _shared_asset("methodology/system/optimizer-invariants.md", "methodology.system.invariants"),
+    return PromptComposition(
+        system_assets=(
+            _shared_asset("methodology/system/optimizer-invariants.md", "methodology.system.invariants"),
+            *(
+                (
+                    _shared_asset(
+                        "methodology/system/latest-node-selection.md",
+                        "methodology.system.latest_node_selection",
+                    ),
+                )
+                if latest_node
+                else ()
+            ),
+            _plugin_asset("SYSTEM.md", "terminal_bench_2.system"),
+        ),
+        task_assets=tuple(task_assets),
+        skill_assets={
+            name: (
                 *(
-                    (
-                        _shared_asset(
-                            "methodology/system/latest-node-selection.md",
-                            "methodology.system.latest_node_selection",
-                        ),
-                    )
-                    if latest_node
+                    (_shared_asset(shared_skills[name], f"methodology.skill.{name}"),)
+                    if name in shared_skills
                     else ()
                 ),
-                _plugin_asset("SYSTEM.md", "terminal_bench_2.system"),
-            ),
-            task_assets=tuple(task_assets),
-            skill_assets={
-                name: (
-                    *(
-                        (_shared_asset(shared_skills[name], f"methodology.skill.{name}"),)
-                        if name in shared_skills
-                        else ()
-                    ),
-                    *((_plugin_asset(relative, f"terminal_bench_2.skill.{name}"),) if relative is not None else ()),
-                )
-                for name, relative in skill_paths.items()
-            },
-        )
+                *((_plugin_asset(relative, f"terminal_bench_2.skill.{name}"),) if relative is not None else ()),
+            )
+            for name, relative in skill_paths.items()
+        },
     )
 
 
+def terminal_bench_2_prompt_compositions() -> dict[str, PromptComposition]:
+    def diagnosis(phase: str) -> PromptComposition:
+        skills: dict[str, str | None] = {"history-analysis": None, "diagnose": None}
+        skills.update({name: f"skills/{name}/SKILL.md" for name in _PHASE_SKILLS[phase]})
+        skills["patch-verification"] = "skills/patch-verification/SKILL.md"
+        return _composition("diagnose_patch", phase, skills)
+
+    def latest_node_diagnosis(phase: str) -> PromptComposition:
+        skills: dict[str, str | None] = {"history-analysis": None, "diagnose": None}
+        skills.update({name: f"skills/{name}/SKILL.md" for name in _PHASE_SKILLS[phase]})
+        skills["patch-verification"] = "skills/patch-verification/SKILL.md"
+        return _composition("diagnose_patch", phase, skills, latest_node=True)
+
+    return {
+        "evolve": _composition("evolve", "mixed", {"history-analysis": None}),
+        "diagnose_patch.mixed": diagnosis("mixed"),
+        "diagnose_patch.capability": diagnosis("capability"),
+        "diagnose_patch.steering": diagnosis("steering"),
+        "reflect": _composition("reflect", "mixed", {"history-analysis": None}),
+        "latest_node.select": _composition(
+            "select",
+            "mixed",
+            {"history-analysis": None, "patch-verification": "skills/patch-verification/SKILL.md"},
+            latest_node=True,
+        ),
+        "latest_node.diagnose_patch.mixed": latest_node_diagnosis("mixed"),
+        "latest_node.diagnose_patch.capability": latest_node_diagnosis("capability"),
+        "latest_node.diagnose_patch.steering": latest_node_diagnosis("steering"),
+        "latest_node.reflect": _composition("reflect", "mixed", {"history-analysis": None}, latest_node=True),
+    }
+
+
 def terminal_bench_2_prompt_composition_entity() -> Mapping[str, JsonValue]:
-    def diagnosis(phase: str) -> ResolvedPromptAssets:
-        skills: dict[str, str | None] = {"history-analysis": None, "diagnose": None}
-        skills.update({name: f"skills/{name}/SKILL.md" for name in _PHASE_SKILLS[phase]})
-        skills["patch-verification"] = "skills/patch-verification/SKILL.md"
-        return _resolved_assets("diagnose_patch", phase, skills)
-
-    def latest_node_diagnosis(phase: str) -> ResolvedPromptAssets:
-        skills: dict[str, str | None] = {"history-analysis": None, "diagnose": None}
-        skills.update({name: f"skills/{name}/SKILL.md" for name in _PHASE_SKILLS[phase]})
-        skills["patch-verification"] = "skills/patch-verification/SKILL.md"
-        return _resolved_assets("diagnose_patch", phase, skills, latest_node=True)
-
     return prompt_composition_record(
         plugin_name="terminal_bench_2",
         compositions={
-            "evolve": _resolved_assets("evolve", "mixed", {"history-analysis": None}),
-            "diagnose_patch.mixed": diagnosis("mixed"),
-            "diagnose_patch.capability": diagnosis("capability"),
-            "diagnose_patch.steering": diagnosis("steering"),
-            "reflect": _resolved_assets("reflect", "mixed", {"history-analysis": None}),
-            "latest_node.select": _resolved_assets(
-                "select",
-                "mixed",
-                {"history-analysis": None, "patch-verification": "skills/patch-verification/SKILL.md"},
-                latest_node=True,
-            ),
-            "latest_node.diagnose_patch.mixed": latest_node_diagnosis("mixed"),
-            "latest_node.diagnose_patch.capability": latest_node_diagnosis("capability"),
-            "latest_node.diagnose_patch.steering": latest_node_diagnosis("steering"),
-            "latest_node.reflect": _resolved_assets("reflect", "mixed", {"history-analysis": None}, latest_node=True),
+            name: resolve_prompt_composition(composition)
+            for name, composition in terminal_bench_2_prompt_compositions().items()
         },
     )
 
