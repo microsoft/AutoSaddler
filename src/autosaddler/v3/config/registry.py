@@ -16,9 +16,10 @@ from autosaddler.v3.core.policies import (
     MatchedValidStrictImprovement,
     MeanDevelopmentRanking,
     PolicyBundle,
+    V1EpochShuffledTaskSelectionPolicy,
 )
 from autosaddler.v3.core.ports import AgentProvider, ScenarioComponents
-from autosaddler.v3.methods.autosaddler import autosaddler_recipe
+from autosaddler.v3.methods.autosaddler import PARENT_SELECTIONS, autosaddler_recipe
 from autosaddler.v3.orchestrator import Orchestrator, Recipe
 from autosaddler.v3.plugins.api import (
     SCENARIO_PLUGIN_API_VERSION,
@@ -29,6 +30,7 @@ from autosaddler.v3.plugins.api import (
 )
 from autosaddler.v3.plugins.fake import FakeScenarioSettings, build_fake_components
 from autosaddler.v3.plugins.clawmark.plugin import build_clawmark_components
+from autosaddler.v3.plugins.terminal_bench_2.plugin import build_terminal_bench_2_components
 from autosaddler.v3.plugins.meta_are.plugin import build_meta_are_components
 from autosaddler.v3.providers.claude import ClaudeAgentProvider, ClaudeProviderConfig
 from autosaddler.v3.providers.codex import CodexAgentProvider, CodexProviderConfig, codex_runtime
@@ -104,7 +106,10 @@ class Registry:
         self.providers: dict[str, Callable[..., AgentProvider]] = {}
         self.task_selection: dict[
             str,
-            Callable[..., FixedTaskSelectionPolicy | EpochShuffledTaskSelectionPolicy],
+            Callable[
+                ...,
+                FixedTaskSelectionPolicy | EpochShuffledTaskSelectionPolicy | V1EpochShuffledTaskSelectionPolicy,
+            ],
         ] = {}
         self.acceptance: dict[str, Callable[[], MatchedValidStrictImprovement]] = {}
         self.development: dict[str, Callable[[], FullOnAcceptDevelopment]] = {}
@@ -136,6 +141,7 @@ def default_registry() -> Registry:
     registry.register_scenario(_builtin_scenario("fake", _fake_scenario))
     registry.register_scenario(_builtin_scenario("meta_are", build_meta_are_components))
     registry.register_scenario(_builtin_scenario("clawmark", build_clawmark_components))
+    registry.register_scenario(_builtin_scenario("terminal_bench_2", build_terminal_bench_2_components))
     _register_external_scenarios(registry)
     registry.providers.update(
         {
@@ -150,18 +156,26 @@ def default_registry() -> Registry:
         batch_size=batch_size,
         seed=seed,
     )
+    registry.task_selection["v1_epoch_shuffled"] = lambda *, batch_size, seed: V1EpochShuffledTaskSelectionPolicy(
+        batch_size=batch_size,
+        seed=seed,
+    )
     registry.acceptance["matched_valid_strict_improvement"] = MatchedValidStrictImprovement
     registry.development["full_on_accept"] = FullOnAcceptDevelopment
     registry.ranking["mean_development_score"] = MeanDevelopmentRanking
+    registry.ranking["mean_development_score_earliest"] = lambda: MeanDevelopmentRanking(tie_break="earliest")
     registry.methods["autosaddler"] = _autosaddler_method
     return registry
 
 
 def _autosaddler_method(policies: PolicyBundle, settings: Mapping[str, JsonValue]) -> Recipe:
-    extra = sorted(settings.keys())
+    extra = sorted(settings.keys() - {"parent_selection"})
     if extra:
         raise ValueError(f"Invalid keys at method.settings for autosaddler: extra={extra}")
-    return autosaddler_recipe(policies)
+    parent_selection = settings.get("parent_selection", "accepted_pool")
+    if parent_selection not in PARENT_SELECTIONS:
+        raise ValueError(f"method.settings.parent_selection must be one of {list(PARENT_SELECTIONS)}")
+    return autosaddler_recipe(policies, parent_selection=cast(str, parent_selection))
 
 
 def _builtin_scenario(name: str, factory: ScenarioFactory) -> ScenarioRegistration:
@@ -309,10 +323,16 @@ def build_runtime(
         budget=BudgetPolicy(
             max_rollouts=config.optimization.budget.max_rollouts,
             max_iterations=config.optimization.budget.max_iterations,
+            rollout_scope=config.optimization.budget.rollout_scope,
         ),
     )
     recipe = method_factory(policies, config.method.settings)
     recipe.validate()
+    if recipe.parameters.get("parent_selection") == "latest_node" and not scenario.selection_session:
+        raise ValueError(
+            "method.settings.parent_selection latest_node needs a scenario with a select session; "
+            f"{scenario.name!r} has none, so use accepted_pool"
+        )
     resolved_entities = _resolved_entities(
         config,
         scenario,
@@ -329,6 +349,7 @@ def build_runtime(
         budget=policies.budget,
         session_timeouts={
             "evolve": config.optimization.selection_timeout_seconds,
+            "select": config.optimization.selection_timeout_seconds,
             "diagnose_patch": config.optimization.diagnosis_patch_timeout_seconds,
             "reflect": config.optimization.reflection_timeout_seconds,
         },
@@ -386,7 +407,7 @@ def _claude_provider(settings: Mapping[str, JsonValue]) -> ClaudeAgentProvider:
 def _copilot_provider(settings: Mapping[str, JsonValue]) -> CopilotAgentProvider:
     required = {"model", "reasoning_effort"}
     missing = sorted(required - settings.keys())
-    extra = sorted(settings.keys() - required - {"provider"})
+    extra = sorted(settings.keys() - required - {"provider", "tools"})
     if missing or extra:
         raise ValueError(f"Invalid keys at provider.settings for copilot: missing={missing}, extra={extra}")
     return CopilotAgentProvider(
@@ -394,8 +415,15 @@ def _copilot_provider(settings: Mapping[str, JsonValue]) -> CopilotAgentProvider
             model=_string(settings["model"], "provider.settings.model"),
             reasoning_effort=_optional_string(settings["reasoning_effort"], "provider.settings.reasoning_effort"),
             provider=_copilot_custom_provider(settings.get("provider")),
+            tools=_copilot_tools(settings.get("tools", "base")),
         )
     )
+
+
+def _copilot_tools(value: JsonValue) -> str:
+    if value not in ("base", "extended"):
+        raise ValueError("provider.settings.tools for copilot must be 'base' or 'extended'")
+    return str(value)
 
 
 def _copilot_custom_provider(value: JsonValue | None) -> CopilotCustomProviderConfig | None:
@@ -439,6 +467,7 @@ def _resolved_entities(
             "budget": {
                 "max_rollouts": policies.budget.max_rollouts,
                 "max_iterations": policies.budget.max_iterations,
+                **({"rollout_scope": policies.budget.rollout_scope} if policies.budget.rollout_scope != "all" else {}),
             },
         },
         "resolved/schemas/observations.json": {
@@ -448,7 +477,11 @@ def _resolved_entities(
         },
         "resolved/schemas/session_outputs.json": {
             "$id": "autosaddler-session-outputs/v1",
-            "kinds": ["evolve", "diagnose_patch", "reflect"],
+            "kinds": [
+                "select" if config.method.settings.get("parent_selection") == "latest_node" else "evolve",
+                "diagnose_patch",
+                "reflect",
+            ],
         },
     }
     overlap = sorted(common.keys() & scenario.resolved_entities.keys())

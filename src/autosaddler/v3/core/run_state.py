@@ -17,6 +17,8 @@ class RunState:
     selected_candidate_id: str | None
     optimization_completed: bool
     run_completed: bool
+    # Attempts of development-set evaluations (identified by their EvaluationStarted split).
+    development_rollouts: int = 0
 
     @classmethod
     def replay(cls, events: tuple[RunEvent, ...]) -> "RunState":
@@ -66,7 +68,21 @@ class RunState:
             evaluations=evaluations,
             pending_obligations=obligations,
             attempted_rollouts=sum(1 for event in events if event.event_type == "EvaluationAttemptStarted"),
+            development_rollouts=_development_rollouts(events),
             selected_candidate_id=selected,
             optimization_completed=optimization_completed,
             run_completed=run_completed,
         )
+
+def _development_rollouts(events: tuple[RunEvent, ...]) -> int:
+    development_operations = {
+        event.operation_id
+        for event in events
+        if event.event_type == "EvaluationStarted" and event.payload.get("split") == "development"
+    }
+    return sum(
+        1
+        for event in events
+        if event.event_type == "EvaluationAttemptStarted"
+        and event.payload.get("evaluation_operation_id") in development_operations
+    )
