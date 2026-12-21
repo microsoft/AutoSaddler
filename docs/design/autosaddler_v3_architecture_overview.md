@@ -127,7 +127,7 @@ names a method, and V3 never imports V2.*
 |---|---|---|
 | **1. Method definitions** | What a method is: its recipe, its own components and its prompt overlay | ActiveSaddler = a recipe + the curriculum + the curriculum prompts |
 | **2. Optimization Orchestrator** | Runs any recipe safely: step order, budget, checkpoint and resume, recording. Contains no method-specific logic | On resume, completed steps are not run again |
-| **3. Optimization components** | The algorithmic decisions and the optimizer state | Parent choice, diagnose and patch, acceptance rule; accepted pool, curriculum, Pareto archive |
+| **3. Optimization components** | The algorithmic decisions and the optimizer state | Parent choice, diagnose and patch, gate; accepted pool, curriculum, Pareto archive |
 | **4. Benchmark plugins** | Everything specific to one benchmark and harness | Meta-ARE / GAIA2: run and score scenarios, package evidence, base prompts, editable files |
 | **5. Foundation** | Generic infrastructure shared by everything above | Event store, harness versions and providers, copied from V2; session and evaluation runners, copied from V2 and adapted |
 

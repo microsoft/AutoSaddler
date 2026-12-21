@@ -16,11 +16,13 @@ from autosaddler.v3.core.policies import (
     MatchedValidStrictImprovement,
     MeanDevelopmentRanking,
     PolicyBundle,
+    ScoreObjective,
     V1EpochShuffledTaskSelectionPolicy,
 )
 from autosaddler.v3.core.ports import AgentProvider, ScenarioComponents
 from autosaddler.v3.methods.autosaddler import PARENT_SELECTIONS, autosaddler_recipe
 from autosaddler.v3.orchestrator import Orchestrator, Recipe
+from autosaddler.v3.orchestrator.recipe import adapt_scenario
 from autosaddler.v3.plugins.api import (
     SCENARIO_PLUGIN_API_VERSION,
     SCENARIO_PLUGIN_ENTRY_POINT_GROUP,
@@ -58,6 +60,31 @@ class Runtime:
     recipe: Recipe
     orchestrator: Orchestrator
     ledger: PaidWorkLedger
+
+
+# Builds an objective from its settings.
+ObjectiveFactory = Callable[[Mapping[str, JsonValue]], Any]
+# Builds a gate or a final selection from its settings and the run's objective.
+PolicyFactory = Callable[[Mapping[str, JsonValue], Any], Any]
+# Builds a method's recipe from the run's policies, its method settings and the configured session timeouts.
+MethodFactory = Callable[[PolicyBundle, Mapping[str, JsonValue], Mapping[str, float]], Recipe]
+
+
+@dataclass(frozen=True, slots=True)
+class PolicyRegistration:
+    """A gate or final selection, and the objectives it supports."""
+
+    factory: PolicyFactory
+    objectives: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class MethodRegistration:
+    """A method's recipe factory, and the gates and final selections its recipe accepts."""
+
+    factory: MethodFactory
+    gates: frozenset[str]
+    final_selections: frozenset[str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,11 +138,11 @@ class Registry:
                 FixedTaskSelectionPolicy | EpochShuffledTaskSelectionPolicy | V1EpochShuffledTaskSelectionPolicy,
             ],
         ] = {}
-        self.acceptance: dict[str, Callable[[], MatchedValidStrictImprovement]] = {}
+        self.objectives: dict[str, ObjectiveFactory] = {}
+        self.gates: dict[str, PolicyRegistration] = {}
         self.development: dict[str, Callable[[], FullOnAcceptDevelopment]] = {}
-        self.ranking: dict[str, Callable[[], MeanDevelopmentRanking]] = {}
-        # A method factory builds the method's recipe from the run's policies and its own settings.
-        self.methods: dict[str, Callable[[PolicyBundle, Mapping[str, JsonValue]], Recipe]] = {}
+        self.final_selections: dict[str, PolicyRegistration] = {}
+        self.methods: dict[str, MethodRegistration] = {}
 
     def resolve(self, family: str, name: str):
         values = cast(dict[str, Any], getattr(self, family))
@@ -160,15 +187,50 @@ def default_registry() -> Registry:
         batch_size=batch_size,
         seed=seed,
     )
-    registry.acceptance["matched_valid_strict_improvement"] = MatchedValidStrictImprovement
+    registry.objectives["score"] = _score_objective
+    registry.gates["strict_improvement"] = PolicyRegistration(_strict_improvement_gate, frozenset({"score"}))
     registry.development["full_on_accept"] = FullOnAcceptDevelopment
-    registry.ranking["mean_development_score"] = MeanDevelopmentRanking
-    registry.ranking["mean_development_score_earliest"] = lambda: MeanDevelopmentRanking(tie_break="earliest")
-    registry.methods["autosaddler"] = _autosaddler_method
+    registry.final_selections["best_on_development"] = PolicyRegistration(
+        _best_on_development, frozenset({"score"})
+    )
+    registry.methods["autosaddler"] = MethodRegistration(
+        _autosaddler_method,
+        gates=frozenset({"strict_improvement"}),
+        final_selections=frozenset({"best_on_development"}),
+    )
     return registry
 
 
-def _autosaddler_method(policies: PolicyBundle, settings: Mapping[str, JsonValue]) -> Recipe:
+def _score_objective(settings: Mapping[str, JsonValue]) -> ScoreObjective:
+    _no_settings(settings, "optimization.objective.settings for score")
+    return ScoreObjective()
+
+
+def _strict_improvement_gate(settings: Mapping[str, JsonValue], objective: Any) -> MatchedValidStrictImprovement:
+    """Keep a change only if its mean score over the matched valid training observations is strictly higher."""
+    _no_settings(settings, "optimization.gate.settings for strict_improvement")
+    return MatchedValidStrictImprovement()
+
+
+def _best_on_development(settings: Mapping[str, JsonValue], objective: Any) -> MeanDevelopmentRanking:
+    """Return the candidate with the highest mean development score; ties go to the latest (or earliest) one."""
+    extra = sorted(settings.keys() - {"tie_break"})
+    if extra:
+        raise ValueError(f"Invalid keys at optimization.final_selection.settings for best_on_development: {extra}")
+    tie_break = settings.get("tie_break", "latest")
+    if tie_break not in ("latest", "earliest"):
+        raise ValueError("optimization.final_selection.settings.tie_break must be 'latest' or 'earliest'")
+    return MeanDevelopmentRanking(tie_break=cast(str, tie_break))
+
+
+def _no_settings(settings: Mapping[str, JsonValue], label: str) -> None:
+    if settings:
+        raise ValueError(f"Invalid keys at {label}: {sorted(settings)}")
+
+
+def _autosaddler_method(
+    policies: PolicyBundle, settings: Mapping[str, JsonValue], session_timeouts: Mapping[str, float]
+) -> Recipe:
     extra = sorted(settings.keys() - {"parent_selection"})
     if extra:
         raise ValueError(f"Invalid keys at method.settings for autosaddler: extra={extra}")
@@ -288,10 +350,9 @@ def build_runtime(
     scenario_registration = registry.scenario_registration(config.scenario.type)
     provider_factory = registry.resolve("providers", config.provider.type)
     task_selection_factory = registry.resolve("task_selection", config.optimization.task_selection.type)
-    acceptance_factory = registry.resolve("acceptance", config.optimization.acceptance.type)
     development_factory = registry.resolve("development", config.optimization.development.type)
-    ranking_factory = registry.resolve("ranking", config.optimization.ranking.type)
-    method_factory = registry.resolve("methods", config.method.type)
+    method = cast(MethodRegistration, registry.resolve("methods", config.method.type))
+    objective, gate, final_selection = _objective_policies(config, registry, method)
 
     run_dir = config.storage.run_root / run_id
     store = LocalRunStore(run_dir=run_dir, run_id=run_id, transition_hook=transition_hook)
@@ -317,22 +378,37 @@ def build_runtime(
             batch_size=config.optimization.task_selection.batch_size,
             seed=config.optimization.task_selection.seed,
         ),
-        acceptance=acceptance_factory(),
+        gate=gate,
         development=development_factory(),
-        ranking=ranking_factory(),
+        final_selection=final_selection,
+        objective=objective,
         budget=BudgetPolicy(
             max_rollouts=config.optimization.budget.max_rollouts,
             max_iterations=config.optimization.budget.max_iterations,
             rollout_scope=config.optimization.budget.rollout_scope,
         ),
     )
-    recipe = method_factory(policies, config.method.settings)
+    session_timeouts = {
+        "evolve": config.optimization.selection_timeout_seconds,
+        "select": config.optimization.selection_timeout_seconds,
+        "diagnose_patch": config.optimization.diagnosis_patch_timeout_seconds,
+        "reflect": config.optimization.reflection_timeout_seconds,
+    }
+    recipe = method.factory(policies, config.method.settings, session_timeouts)
     recipe.validate()
+    missing_features = sorted(feature for feature in recipe.scenario_features if not getattr(scenario, feature, False))
+    if missing_features:
+        raise ValueError(
+            f"method {config.method.type!r} needs scenario features {missing_features}; "
+            f"{scenario.name!r} does not provide them"
+        )
     if recipe.parameters.get("parent_selection") == "latest_node" and not scenario.selection_session:
         raise ValueError(
             "method.settings.parent_selection latest_node needs a scenario with a select session; "
             f"{scenario.name!r} has none, so use accepted_pool"
         )
+    # A benchmark with its own variant for the method uses it; record the variant's provenance.
+    scenario = adapt_scenario(scenario, recipe)
     resolved_entities = _resolved_entities(
         config,
         scenario,
@@ -347,12 +423,7 @@ def build_runtime(
         provider=provider,
         recipe=recipe,
         budget=policies.budget,
-        session_timeouts={
-            "evolve": config.optimization.selection_timeout_seconds,
-            "select": config.optimization.selection_timeout_seconds,
-            "diagnose_patch": config.optimization.diagnosis_patch_timeout_seconds,
-            "reflect": config.optimization.reflection_timeout_seconds,
-        },
+        session_timeouts=session_timeouts,
         session_retries=config.optimization.session_retries,
         session_retry_backoff_seconds=config.optimization.session_retry_backoff_seconds,
     )
@@ -461,9 +532,10 @@ def _resolved_entities(
         "resolved/provider_runtime.json": _provider_runtime(config.provider.type, config.provider.settings),
         "resolved/policies.json": {
             "task_selection": config.optimization.task_selection.type,
-            "acceptance": config.optimization.acceptance.type,
+            "objective": _named_record(config.optimization.objective),
+            "gate": _named_record(config.optimization.gate),
             "development": config.optimization.development.type,
-            "ranking": config.optimization.ranking.type,
+            "final_selection": _named_record(config.optimization.final_selection),
             "budget": {
                 "max_rollouts": policies.budget.max_rollouts,
                 "max_iterations": policies.budget.max_iterations,
@@ -477,17 +549,60 @@ def _resolved_entities(
         },
         "resolved/schemas/session_outputs.json": {
             "$id": "autosaddler-session-outputs/v1",
-            "kinds": [
+            "kinds": list(recipe.session_kinds)
+            or [
                 "select" if config.method.settings.get("parent_selection") == "latest_node" else "evolve",
                 "diagnose_patch",
                 "reflect",
+                *sorted(recipe.session_timeouts),
             ],
         },
     }
+    overlap = sorted(common.keys() & recipe.resolved_entities.keys())
+    if overlap:
+        raise ValueError(f"Recipe resolved entities collide with common entities: {overlap}")
+    common.update(recipe.resolved_entities)
     overlap = sorted(common.keys() & scenario.resolved_entities.keys())
     if overlap:
         raise ValueError(f"Scenario resolved entities collide with common entities: {overlap}")
     return {**common, **scenario.resolved_entities}
+
+
+def _objective_policies(config: RunConfig, registry: Registry, method: MethodRegistration) -> tuple[Any, Any, Any]:
+    """The run's objective, gate and final selection, checked against each other and against the method."""
+    optimization = config.optimization
+    objective_factory = cast(ObjectiveFactory, registry.resolve("objectives", optimization.objective.type))
+    gate = cast(PolicyRegistration, registry.resolve("gates", optimization.gate.type))
+    final = cast(PolicyRegistration, registry.resolve("final_selections", optimization.final_selection.type))
+    for label, name, registration in (
+        ("gate", optimization.gate.type, gate),
+        ("final_selection", optimization.final_selection.type, final),
+    ):
+        if optimization.objective.type not in registration.objectives:
+            raise ValueError(
+                f"optimization.{label} {name!r} does not support objective {optimization.objective.type!r}; "
+                f"it supports {sorted(registration.objectives)}"
+            )
+    if optimization.gate.type not in method.gates:
+        raise ValueError(
+            f"method {config.method.type!r} does not accept gate {optimization.gate.type!r}; "
+            f"use one of {sorted(method.gates)}"
+        )
+    if optimization.final_selection.type not in method.final_selections:
+        raise ValueError(
+            f"method {config.method.type!r} does not accept final_selection {optimization.final_selection.type!r}; "
+            f"use one of {sorted(method.final_selections)}"
+        )
+    objective = objective_factory(optimization.objective.settings)
+    return (
+        objective,
+        gate.factory(optimization.gate.settings, objective),
+        final.factory(optimization.final_selection.settings, objective),
+    )
+
+
+def _named_record(value: Any) -> Mapping[str, JsonValue]:
+    return {"type": value.type, **({"settings": dict(value.settings)} if value.settings else {})}
 
 
 def _provider_runtime(

@@ -31,9 +31,9 @@ def _write_config(root: Path, *, max_iterations: int) -> Path:
         },
         "optimization": {
             "task_selection": {"type": "fixed", "batch_size": 2},
-            "acceptance": {"type": "matched_valid_strict_improvement"},
+            "gate": {"type": "strict_improvement"},
             "development": {"type": "full_on_accept"},
-            "ranking": {"type": "mean_development_score"},
+            "final_selection": {"type": "best_on_development"},
             "budget": {"max_rollouts": 100, "max_iterations": max_iterations},
             "diagnosis_patch_timeout_seconds": 10,
         },

@@ -112,6 +112,8 @@ def build_clawmark_components(
         required_capabilities=REQUIRED_CAPABILITIES,
         evaluation_repetitions=resolved.repetitions,
         resolved_entities=_resolved_entities(resolved, train_cases, development_cases),
+        # Per-task model usage comes from the capture proxies' traces.
+        task_agent_usage=resolved.routing is not None,
     )
 
 

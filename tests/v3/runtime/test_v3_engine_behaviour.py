@@ -167,7 +167,7 @@ def test_event_engine_runs_complete_fake_optimization(tmp_path: Path) -> None:
         resolved_config={"schema_version": "autosaddler/v3"},
         resolved_entities={
             "resolved/component_graph.json": {"scenario": "fake", "provider": "fake"},
-            "resolved/policies.json": {"acceptance": "matched_valid_strict_improvement"},
+            "resolved/policies.json": {"gate": {"type": "strict_improvement"}},
         },
     )
     ledger = PaidWorkLedger(run_dir / "audit/fake_paid_work.jsonl")
@@ -192,9 +192,9 @@ def test_event_engine_runs_complete_fake_optimization(tmp_path: Path) -> None:
         provider=FakeAgentProvider(ledger),
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=2),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
         ),
         diagnosis_patch_timeout_seconds=11,
@@ -303,9 +303,9 @@ def test_declined_child_keeps_parent_as_iteration_result(tmp_path: Path) -> None
         provider=FakeAgentProvider(ledger),
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=2),
-            acceptance=DeclineImprovement(),
+            gate=DeclineImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
         ),
     )
@@ -377,9 +377,9 @@ def test_event_engine_recovers_each_missing_result_usage_row(tmp_path: Path) -> 
         provider=TwoUsageProvider(),
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=2),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
         ),
     )
@@ -471,9 +471,9 @@ def test_event_engine_records_degraded_observability_when_recovered_usage_write_
         provider=TwoUsageProvider(),
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=2),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
         ),
     )
@@ -569,9 +569,9 @@ def test_event_engine_settles_reflection_before_next_iteration(tmp_path: Path) -
         provider=FakeAgentProvider(ledger),
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=2),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=2),
         ),
     )
@@ -644,9 +644,9 @@ def test_event_engine_records_deliberate_empty_mutation_without_child(tmp_path: 
         provider=FakeAgentProvider(ledger),
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=2),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
         ),
     )
@@ -701,9 +701,9 @@ def test_event_engine_retries_provider_exception_with_failed_usage(tmp_path: Pat
         provider=provider,
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=2),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
         ),
     )
@@ -784,9 +784,9 @@ def test_event_engine_retries_provider_in_pristine_workspace(tmp_path: Path) -> 
         provider=provider,
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=1),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
         ),
     )
@@ -824,9 +824,9 @@ def test_event_engine_skips_diagnosis_when_batch_has_no_failures(tmp_path: Path)
         provider=FakeAgentProvider(ledger),
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=2),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
         ),
     )
@@ -902,9 +902,9 @@ def test_event_engine_records_novel_all_pass_composition(tmp_path: Path) -> None
         provider=FakeAgentProvider(ledger),
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=2),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=2),
         ),
     )
@@ -952,9 +952,9 @@ def test_event_engine_reports_zero_iterations_when_seed_exhausts_budget(tmp_path
         provider=FakeAgentProvider(ledger),
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=1),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=1, max_iterations=5),
         ),
     )
@@ -1063,9 +1063,9 @@ def test_event_engine_retries_reflection_with_non_training_provenance(tmp_path: 
         provider=provider,
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=1),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
         ),
         session_retries=1,
@@ -1188,9 +1188,9 @@ def _engine_with_failed_session_kind(
         provider=provider,
         policies=PolicyBundle(
             task_selection=FixedTaskSelectionPolicy(batch_size=2),
-            acceptance=MatchedValidStrictImprovement(),
+            gate=MatchedValidStrictImprovement(),
             development=FullOnAcceptDevelopment(),
-            ranking=MeanDevelopmentRanking(),
+            final_selection=MeanDevelopmentRanking(),
             budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
         ),
     )

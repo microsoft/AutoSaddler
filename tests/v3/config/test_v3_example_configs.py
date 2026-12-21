@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from autosaddler.v3.config.models import RunConfig
-from autosaddler.v3.config.registry import default_registry
+from autosaddler.v3.config.registry import _objective_policies, default_registry
 from autosaddler.v3.plugins.clawmark.config import _DEFAULTS as CLAWMARK_DEFAULTS
 from autosaddler.v3.plugins.clawmark.config import _REQUIRED_KEYS as CLAWMARK_REQUIRED
 from autosaddler.v3.plugins.meta_are.config import _EXPECTED_KEYS as META_ARE_KEYS
@@ -30,14 +30,14 @@ def test_example_configs_load_and_name_registered_components(path: Path) -> None
     registry = default_registry()
     registry.resolve("scenarios", config.scenario.type)
     registry.resolve("providers", config.provider.type)
-    registry.resolve("methods", config.method.type)
+    method = registry.resolve("methods", config.method.type)
     for kind, name in (
         ("task_selection", config.optimization.task_selection.type),
-        ("acceptance", config.optimization.acceptance.type),
         ("development", config.optimization.development.type),
-        ("ranking", config.optimization.ranking.type),
     ):
         registry.resolve(kind, name)
+    # Builds the objective, gate and final selection, and checks them against each other and the method.
+    _objective_policies(config, registry, method)
     if config.scenario.type in SCENARIO_KEYS:
         required, allowed = SCENARIO_KEYS[config.scenario.type]
         keys = set(yaml.safe_load(path.read_text())["scenario"]["settings"])

@@ -805,9 +805,9 @@ def _write_integration_fixture(
         },
         "optimization": {
             "task_selection": {"type": "epoch_shuffled", "batch_size": 1},
-            "acceptance": {"type": "matched_valid_strict_improvement"},
+            "gate": {"type": "strict_improvement"},
             "development": {"type": "full_on_accept"},
-            "ranking": {"type": "mean_development_score"},
+            "final_selection": {"type": "best_on_development"},
             "budget": {"max_rollouts": 20, "max_iterations": 1},
             "diagnosis_patch_timeout_seconds": 30,
         },
