@@ -5,7 +5,7 @@ It contains no method-specific logic. Every iteration goes through the same life
 1. Run deferred work owned by state components (for example reflection). It runs before the budget check because
    it may spend rollouts. Deferred work runs until none is pending, including work that other deferred work
    schedules; kinds run in the order the recipe's state components declare their handlers, then by obligation ID.
-2. Start the iteration (budget check).
+2. Start the iteration (budget check; a recipe may resume an iteration that started before an interruption).
 3. Run the recipe's steps. A step may end the iteration early; the remaining steps are skipped.
 4. Finalize the outcome.
 5. Update the optimizer state (always, including after an early exit).
@@ -76,6 +76,8 @@ class Orchestrator:
         if recipe.prompt_overlay is not None and uses_prompt_overlay(scenario, recipe):
             scenario = replace(scenario, prompt_pack=recipe.prompt_overlay.wrap(scenario.prompt_pack, store))
         self.store = store
+        if recipe.store_projection is not None:
+            store.projection_extension = recipe.store_projection
         self.scenario = scenario
         self.provider = provider
         self.recipe = recipe
@@ -174,7 +176,10 @@ class Orchestrator:
                 attempted_rollouts=state.attempted_rollouts,
                 development_rollouts=state.development_rollouts,
             )
-            if not self.budget.allows_iteration(iteration=number, attempted_rollouts=counted):
+            started = self.recipe.resume_started_iterations and self.store.find(
+                "IterationStarted", operation_id(self.store.run_id, "iteration", number)
+            )
+            if not started and not self.budget.allows_iteration(iteration=number, attempted_rollouts=counted):
                 break
             if self.store.find("IterationCompleted", operation_id(self.store.run_id, "iteration", number)):
                 continue
@@ -187,11 +192,14 @@ class Orchestrator:
 
     async def _run_iteration(self, number: int) -> None:
         self._iteration_started_at[number] = time.monotonic()
-        self.store.append(
-            "IterationStarted",
-            operation_id(self.store.run_id, "iteration", number),
-            {"iteration": number},
-        )
+        started_operation = operation_id(self.store.run_id, "iteration", number)
+        if self.store.find("IterationStarted", started_operation) is None:
+            details = self.recipe.iteration_started_details
+            self.store.append(
+                "IterationStarted",
+                started_operation,
+                {"iteration": number, **(details(self.services) if details is not None else {})},
+            )
         iteration = Iteration(number)
 
         # 3. The recipe's steps, in order, until one ends the iteration early.

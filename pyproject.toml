@@ -23,8 +23,13 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "numpy>=2.0",
     "pytest",
     "ruff>=0.3.0",
+]
+# ParetoSaddler's Bayesian bootstrap screen (method.type: paretosaddler).
+pareto = [
+    "numpy>=2.0",
 ]
 meta-are-setup = [
     "datasets>=3.0",

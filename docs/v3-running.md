@@ -25,7 +25,7 @@ Every V3 config starts with `schema_version: autosaddler/v3`. It has the same se
 
 | Section | Responsibility |
 |---|---|
-| `method` | The optimization recipe (`type: autosaddler` or `activesaddler`; see [ActiveSaddler](#activesaddler)) and its `settings` |
+| `method` | The optimization recipe (`type: autosaddler`, `activesaddler` or `paretosaddler`; see [ActiveSaddler](#activesaddler) and [ParetoSaddler](#paretosaddler-quality-and-cost)) and its `settings` |
 | `scenario` | Plugin type and its settings: sources, datasets, evaluator and mutable harness surface |
 | `optimization` | Task selection, objective, gate, development evaluation, final selection, budget, session retries and timeouts |
 | `provider` | Optimizer provider (`claude`, `copilot`, `codex` or `fake`), capabilities and settings |
@@ -83,6 +83,157 @@ use V2 behaviour.
 | `optimization.final_selection.settings.tie_break` | `earliest` | Breaks ties in mean development score in favour of the earliest candidate, as V1 did. The default, `latest`, breaks them in favour of the latest. |
 | `optimization.budget.rollout_scope` | `development` | Counts only development-set rollouts toward `max_rollouts`, as V1's metric-call budget did. The default, `all`, counts every evaluation attempt. |
 | `provider.settings.tools` (Copilot) | `extended` | The pre-V3 Terminal-Bench 2 tool allowlist, which names the tools of both model families: `rg` and `apply_patch` for GPT models, `grep`, `edit` and `create` for Claude models, plus `read_bash`/`stop_bash`/`list_bash` and `web_fetch`. The default, `base`, is V2's list (`view`, `glob`, `grep`, `edit`, `bash`, `skill`, `web`); with it GPT models have no editing tool and edit files through `bash`. |
+
+## ParetoSaddler (quality and cost)
+
+`method.type: paretosaddler` optimizes two objectives at once: task quality (the evaluator score) and the
+task agent's cost in USD. It keeps an **archive** of development-evaluated candidates that no other candidate
+dominates on (mean development score, mean task-agent cost). The newest archive member is the **current**
+candidate, and every iteration starts from it. `configs/v3/meta_are_paretosaddler_smoke.yaml` is a bounded
+GAIA2 example and `configs/v3/meta_are_paretosaddler_full.yaml` mirrors the research branch's full GAIA2 run;
+prepare and run them as in the [GAIA2 section](#gaia2-meta-are). Both pin the Meta-ARE revision that reports
+cached input tokens and use the research branch's mutation scope (`are/simulation/apps` instead of only its
+`agent_user_interface.py`).
+
+Install the optional numpy dependency, which the screen uses:
+
+```bash
+uv sync --extra pareto
+```
+
+Each iteration runs, in this order:
+
+1. **Archive current.** The working harness is the archive's current member; no session chooses it.
+2. **Training batch.** The configured task selection samples the batch.
+3. **Preparation** (from the second iteration). A `prepare` session may edit the current candidate before it is
+   measured, using the batch's evidence and the other archive members as donors (it may cite only eligible
+   members). If it changes nothing, or fails without changing its workspace, the current candidate is used
+   unchanged. If its change is rejected, or a failed attempt had already changed its workspace (which is then
+   not retried), the iteration ends with the current candidate.
+4. **Training run.** The working harness runs the batch. The iteration continues even when every task
+   succeeds, because a cheaper harness is also an improvement.
+5. **Diagnosis and patch.** The benchmark's diagnosis session, rendered with the ParetoSaddler methodology
+   (see **Prompts** below).
+6. **Screen.** The child runs the same batch. A Bayesian bootstrap promotes it when its joint support for
+   being *promising* (more accurate or cheaper) and *safe* (losing at most `max_accuracy_drop` accuracy)
+   reaches `joint_support_threshold`.
+7. **Development and archive.** A promoted child is evaluated on the development set (a candidate is evaluated
+   there at most once) and the archive is recomputed. A promoted child can still be dominated; the iteration
+   carries forward the archive's current member.
+
+ParetoSaddler is configured by its objective, gate and final selection under `optimization`. They support only
+the `score_and_cost` objective, and the method accepts only them; `method.settings` takes no keys:
+
+```yaml
+optimization:
+  objective:
+    type: score_and_cost
+    settings:
+      pricing: {input_usd_per_million: 5.0, cached_input_usd_per_million: 0.5, output_usd_per_million: 30.0}
+  gate:
+    type: pareto_screen
+    settings: {draws: 10000, rng_seed: 42, max_accuracy_drop: 0.10, joint_support_threshold: 0.70}
+  development:
+    type: full_on_accept
+  final_selection:
+    type: pareto
+    settings: {mode: pareto}
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `objective.settings.pricing` | required | `input_usd_per_million`, `cached_input_usd_per_million` and `output_usd_per_million` for the task model |
+| `gate.settings.draws` | `10000` | Bootstrap draws per arm |
+| `gate.settings.rng_seed` | `42` | Seed of the bootstrap's random numbers |
+| `gate.settings.max_accuracy_drop` | `0.10` | Largest accuracy loss a promoted child may have |
+| `gate.settings.joint_support_threshold` | `0.70` | Joint support needed to promote |
+| `final_selection.settings.mode` | `score` | `score` (best development score in the archive), `cost` (lowest cost) or `pareto` (the current member); ties go to the newest member |
+
+`optimization.development` must be `full_on_accept`. The `prepare` session uses
+`optimization.selection_timeout_seconds`. Use at least two `scenario.settings.repetitions`: with one, the
+bootstrap has no repetition noise to sample.
+
+**Cost.** An observation's cost is the model usage that the task agent recorded for the attempt that produced
+it, priced with the objective's `pricing`. Judge usage and optimizer sessions are not part of the objective. As in the research
+branch, an observation has a price only when its attempt recorded at least one task-agent call and every call is
+complete: the plugin reported its prompt, completion and cached-input token counts (`usage_incomplete` is
+false). An observation without a positive price stops the run at the screen or the archive update; it is never
+priced as zero or as all-uncached input. Only scenarios that record task-agent usage can run ParetoSaddler:
+`meta_are`, `terminal_bench_2`, and `clawmark` when model routing is configured. Others, and a missing numpy,
+are rejected before the run starts. `terminal_bench_2` and `clawmark` currently record a missing cached-input
+count as 0 and do not mark their usage incomplete, so with them the rule cannot tell a missing count from zero
+cached tokens.
+
+With `meta_are`, also set `scenario.settings.timeout_without_complete_usage: execution_error` (the example configs
+do). A scenario timeout whose task-agent usage is missing or incomplete then counts as an execution error, which
+the infrastructure retries rerun, instead of a scored failure without a price. The setting is optional and
+defaults to `task_failure`, the behaviour of other methods.
+
+**Results.** `result.json` and the `RunCompleted` event record `current_candidate_id`, `archive_candidate_ids`
+and `archive` (each member's development score, cost and evaluation ID) in addition to the selected candidate.
+The archive is recorded after every development evaluation as an `ExtensionStateChanged` event with namespace
+`autosaddler.pareto.archive`; each preparation is recorded with namespace `autosaddler.preparation`. As in the
+research branch, each `IterationStarted` records the iteration's `working_candidate_id` (the archive's current
+member), `snapshot.json` has a `pareto` entry (`archive_candidate_ids`, `current_candidate_id`), and
+`evolution_dag.json` gives screened children the status `promoted` or `declined`, development-evaluated
+candidates their `development_aggregate`, `development_cost` and `development_evaluation_id` and the status
+`archived` or `dominated`, the current member the status `current` (the selected candidate `selected`), and lists
+`archive_candidate_ids`, `current_candidate_id` and `selected_candidate_id`. Runs of other methods record none of
+these.
+
+**Resuming.** An iteration that started before an interruption is finished when the run resumes, even if the
+budget is spent by then (its own rollouts count toward the budget), as in the research branch. Other methods
+check the budget again before a resumed iteration.
+
+**Prompts and Meta-ARE behaviour.** A scenario plugin can supply a ParetoSaddler variant of its components
+through the method variant, the one way a plugin gives a method benchmark-specific behaviour (see
+[ActiveSaddler's prompts](#prompts)). The method selects it when the run is built, passing its records as a
+`ParetoSupport` (`autosaddler.v3.prompting.pareto`); runs of other methods never see it. The Meta-ARE plugin's
+variant restores the research branch's behaviour:
+
+- *Prompts.* The ParetoSaddler methodology (`src/autosaddler/v3/methods/paretosaddler/methodology/`: system
+  invariants, method prompts, history-analysis and causal-diagnosis skills) replaces the shared methodology, and
+  the plugin's Pareto prompts (`plugins/meta_are/pareto/prompts/`) replace its `diagnose_patch`, `evolve` and
+  `reflect` prompts. Preparation gets the history-analysis, phase patch (`capability-patch` or
+  `steering-patch`) and patch-verification skills, the phase as its mutation label, and an output schema whose
+  `donor_candidate_ids` enumerates the eligible archive members. The texts are the research branch's, except
+  that the invariants list "use the fixed current" before "sample training cases" (every V3 method chooses the
+  working harness before sampling the batch).
+- *Evidence and history.* Training evidence adds each repetition's `cost` and `model_usage`, each case's
+  `observed_repetitions` and the `requested_repetitions`. The history bundle adds the archive state
+  (`pareto_state`), each candidate's development cost and Pareto status (`current`, `archive`, `promoted`,
+  `dominated`, `selected`) and each iteration's working candidate and preparation.
+- *Evaluation.* An invalid run is retried alone (one case, one repetition, one worker) instead of rerunning the
+  case's whole batch, and the task agent's usage summary includes cached input tokens.
+
+`tests/v3/regression/test_v3_paretosaddler_sessions_match_research.py` checks that V3 renders every
+ParetoSaddler session on Meta-ARE (system context, prompt, skills, schema and workspace files), sends the same
+benchmark requests, and records the same iteration starts, projections and resumption after an interruption as
+the research branch, from fixtures recorded by running the research branch
+(`record_paretosaddler_sessions.py`); the test lists the only allowed differences.
+
+Benchmarks without a variant (`terminal_bench_2`, `clawmark`) get a generic V3 fallback, the method's prompt
+overlay, for which the research branch had no equivalent: ParetoSaddler guidance appended to their `diagnose_patch` and `reflect` prompts, a
+`prepare` session built from their `evolve` session, and `.autosaddler/pareto/archive.json`,
+`.autosaddler/pareto/prompt_overlay.json` and (for diagnosis) `.autosaddler/pareto/training_costs.json` in the
+workspace.
+
+### Differences from the research branch
+
+ParetoSaddler was first built on the V2 engine (`feat/paretosaddler`). The V3 recipe makes the same decisions on
+the recorded scenarios in `tests/v3/regression/golden_paretosaddler/`, including every bootstrap joint support.
+It differs by design in these ways:
+
+| Research branch (V2) | V3 recipe |
+|---|---|
+| The Meta-ARE plugin priced `cost.currency_amount` from its own `task_agent_pricing` | The method prices recorded task-agent usage with the `score_and_cost` objective's `pricing`, for any plugin that records usage; the completeness rule is the same |
+| With pricing configured, Meta-ARE turned an unpriced scenario timeout into an execution error | The same rule is the opt-in Meta-ARE setting `timeout_without_complete_usage: execution_error` |
+| Preparation ran as an `evolve` session | Preparation is its own `prepare` session kind, with the selection timeout |
+| Meta-ARE's Pareto methodology was shared (`prompting/methodology/pareto`) | It belongs to the method (`methods/paretosaddler/methodology`); its texts are the same except that the system invariants put "use the fixed current" before "sample training cases" |
+| A `ParetoArchiveUpdated` event | An `ExtensionStateChanged` event (namespace `autosaddler.pareto.archive`) |
+| `final_selection: pareto` selected no single candidate | `final_selection` mode `pareto` selects the current member (so `evolution_dag.json` marks it `selected` rather than `current`); the archive is recorded either way |
+| Pareto mode was detected from the acceptance policy or from Pareto events, and some changes (single-key retries, the evidence cost fields, cached input in the usage summary, rejecting a failed preparation that changed its workspace) applied to every run | The method is chosen by `method.type`, and its objective, gate and final selection are named in `optimization`; all of the research branch's Pareto behaviour applies only to ParetoSaddler runs, through the recipe and the plugin's variant |
+| `Cost` records gained `cached_input_tokens` and `uncached_input_tokens` (for every method; set only on Meta-ARE observations the plugin priced) | `Cost` is unchanged; the split is kept in the task agent's usage records and in ParetoSaddler's training evidence |
 
 ## Running a benchmark
 

@@ -14,13 +14,14 @@ from autosaddler.v3.plugins.clawmark.config import _DEFAULTS as CLAWMARK_DEFAULT
 from autosaddler.v3.plugins.clawmark.config import _REQUIRED_KEYS as CLAWMARK_REQUIRED
 from autosaddler.v3.plugins.meta_are.config import _CAPABILITY_TRANSITION_KEYS as META_ARE_TRANSITION_KEYS
 from autosaddler.v3.plugins.meta_are.config import _EXPECTED_KEYS as META_ARE_KEYS
+from autosaddler.v3.plugins.meta_are.config import _OPTIONAL_KEYS as META_ARE_OPTIONAL
 from autosaddler.v3.plugins.terminal_bench_2.config import _DEFAULTS as TB2_DEFAULTS
 from autosaddler.v3.plugins.terminal_bench_2.config import _REQUIRED_KEYS as TB2_REQUIRED
 
 CONFIGS = Path(__file__).parents[3] / "configs/v3"
 # The settings keys each example must use, so the documented configs fail here rather than at a user's first run.
 SCENARIO_KEYS: dict[str, tuple[set[str], set[str]]] = {
-    "meta_are": (META_ARE_KEYS, META_ARE_KEYS | META_ARE_TRANSITION_KEYS),
+    "meta_are": (META_ARE_KEYS, META_ARE_KEYS | META_ARE_OPTIONAL.keys() | META_ARE_TRANSITION_KEYS),
     "clawmark": (CLAWMARK_REQUIRED, CLAWMARK_REQUIRED | CLAWMARK_DEFAULTS.keys()),
     "terminal_bench_2": (TB2_REQUIRED, TB2_REQUIRED | TB2_DEFAULTS.keys()),
 }
@@ -48,6 +49,7 @@ def test_example_configs_load_and_name_registered_components(path: Path) -> None
 
 @pytest.mark.parametrize("path", sorted(CONFIGS.glob("*.yaml")), ids=lambda path: path.name)
 def test_example_configs_build_their_method_recipe(path: Path) -> None:
+    """Policy and method settings (for example ParetoSaddler's pricing and screen) are checked by their factories."""
     config = RunConfig.load(path)
     registry = default_registry()
     optimization = config.optimization
@@ -135,3 +137,36 @@ def test_example_configs_name_only_public_endpoints_and_relative_paths(path: Pat
     assert "/mnt/" not in text
     for url in (word for word in text.split() if word.startswith(("http://", "https://"))):
         assert url.startswith(("https://api.openai.com/", "https://api.anthropic.com", "https://github.com/")), url
+
+
+def test_meta_are_paretosaddler_examples_use_the_research_scope_and_the_cached_input_revision() -> None:
+    """The ParetoSaddler examples mirror the research branch's configs (its wider ``are/simulation/apps`` scope) on the
+    public Meta-ARE commit that records cached input tokens; the other Meta-ARE examples keep their scope."""
+    from autosaddler.v3.plugins.meta_are.config import APPROVED_WRITABLE_PATHS, RESEARCH_WRITABLE_PATHS
+
+    pareto = sorted(CONFIGS.glob("meta_are_paretosaddler_*.yaml"))
+    assert [path.name for path in pareto] == ["meta_are_paretosaddler_full.yaml", "meta_are_paretosaddler_smoke.yaml"]
+    for path in sorted(CONFIGS.glob("meta_are*.yaml")):
+        settings = yaml.safe_load(path.read_text())["scenario"]["settings"]
+        expected = RESEARCH_WRITABLE_PATHS if path in pareto else APPROVED_WRITABLE_PATHS
+        assert settings["writable_paths"] == [item.as_posix() for item in expected], path.name
+        assert settings["base_revision"] == "dbf3f59cab650a4cc076923bc580b6851e9fb299", path.name
+
+
+def test_meta_are_paretosaddler_full_example_mirrors_the_research_full_config() -> None:
+    config = RunConfig.load(CONFIGS / "meta_are_paretosaddler_full.yaml")
+    settings = config.scenario.settings
+    assert config.method.type == "paretosaddler"
+    assert settings["train_manifest"].endswith("GAIA2/train.json")
+    assert settings["development_manifest"].endswith("GAIA2/val.json")
+    assert (settings["repetitions"], settings["max_concurrent"], settings["capability_phase_iterations"]) == (3, 3, 25)
+    assert settings["timeout_without_complete_usage"] == "execution_error"
+    assert config.optimization.budget.max_rollouts == 30000
+    assert config.optimization.budget.max_iterations == 2000
+    assert config.optimization.final_selection.settings == {"mode": "pareto"}
+    assert config.optimization.objective.settings["pricing"] == {
+        "input_usd_per_million": 5.0,
+        "cached_input_usd_per_million": 0.5,
+        "output_usd_per_million": 30.0,
+    }
+    assert config.provider.settings["provider"]["base_url"] == "https://api.openai.com/v1"

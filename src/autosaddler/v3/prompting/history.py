@@ -7,6 +7,7 @@ from pathlib import PurePosixPath
 from autosaddler.v3.core.domain import JsonValue, canonical_json, sha256_digest, to_json_value
 from autosaddler.v3.core.events import RunEvent
 from autosaddler.v3.core.run_state import RunState
+from autosaddler.v3.prompting.pareto import ParetoHistory
 from autosaddler.v3.storage.local import LocalRunStore
 
 HISTORY_ROOT = ".autosaddler/history"
@@ -21,10 +22,16 @@ class HistoryBundle:
 def build_history_bundle(
     store: LocalRunStore,
     context: Mapping[str, JsonValue],
+    *,
+    pareto: ParetoHistory | None = None,
 ) -> HistoryBundle:
+    """The canonical history bundle. With ``pareto`` (a ParetoSaddler run with an archive), the bundle has the
+    research branch's Pareto fields: candidate statuses current/archive/dominated/promoted in creation order, each
+    development-evaluated candidate's ``development_cost`` and ``development_evaluation_id``, the archive and current
+    in the summary and the compatibility history, and each iteration's working candidate, preparation and archive."""
     events = store.events()
     state = RunState.replay(events)
-    all_iterations = _iteration_records(events)
+    all_iterations = _iteration_records(events, pareto)
     iteration_ids = sorted(all_iterations)
     iterations = {iteration: all_iterations[iteration] for iteration in iteration_ids}
     all_lessons = _lessons(events)
@@ -33,11 +40,20 @@ def build_history_bundle(
     current_case_ids = set(all_current_case_ids)
     all_candidate_ids = list(state.candidates)
     candidate_ids = all_candidate_ids
-    development_scores = {
-        evaluation.candidate_id: evaluation.aggregate_score
+    development: dict[str, Mapping[str, JsonValue]] = {
+        evaluation.candidate_id: {"development_aggregate": evaluation.aggregate_score}
         for evaluation in state.evaluations.values()
         if evaluation.split == "development" and evaluation.aggregate_score is not None
     }
+    pareto_state: dict[str, JsonValue] = {}
+    if pareto is not None:
+        development = dict(pareto.development)
+        pareto_state = {
+            "objective_mode": "pareto",
+            "repetitions": pareto.repetitions,
+            "archive_candidate_ids": list(pareto.archive_candidate_ids),
+            "current_candidate_id": pareto.current_candidate_id,
+        }
     accepted_ids = set(state.accepted_candidate_ids)
     evolution_status = {
         candidate_id: "accepted" if event.payload.get("accepted") is True else "declined"
@@ -51,11 +67,20 @@ def build_history_bundle(
     edge_paths: list[str] = []
     omitted_diffs = 0
     included_diff_bytes = 0
-    for candidate_id in sorted(candidate_ids):
+    for candidate_id in candidate_ids if pareto is not None else sorted(candidate_ids):
         candidate = state.candidates[candidate_id]
         status = "accepted" if candidate_id in accepted_ids else evolution_status.get(candidate_id, "proposed")
+        if pareto is not None:
+            status = "promoted" if candidate_id in accepted_ids else evolution_status.get(candidate_id, "proposed")
+            if candidate_id in development:
+                status = "dominated"
+            if candidate_id in pareto.archive_candidate_ids:
+                status = "archive"
+            if candidate_id == pareto.current_candidate_id:
+                status = "current"
         if state.selected_candidate_id == candidate_id:
             status = "selected"
+        development_fields = development.get(candidate_id, {"development_aggregate": None})
         candidate_path = f"{HISTORY_ROOT}/candidates/{_digest_name(candidate_id)}.json"
         changed_units = list(candidate.change.changed_units) if candidate.change is not None else []
         detail: dict[str, JsonValue] = {
@@ -65,7 +90,7 @@ def build_history_bundle(
             "space": candidate.space,
             "status": status,
             "accepted": candidate_id in accepted_ids,
-            "development_aggregate": development_scores.get(candidate_id),
+            **development_fields,
             "changed_units": changed_units,
             "change": to_json_value(candidate.change),
         }
@@ -93,7 +118,7 @@ def build_history_bundle(
                 "parent_ids": list(candidate.parent_ids),
                 "status": status,
                 "changed_units": changed_units,
-                "development_aggregate": development_scores.get(candidate_id),
+                **development_fields,
                 "detail_path": candidate_path,
             }
         )
@@ -164,6 +189,7 @@ def build_history_bundle(
                 "schema_version": "autosaddler-history-summary/v1",
                 "accepted_candidate_ids": list(state.accepted_candidate_ids),
                 "selected_candidate_id": state.selected_candidate_id,
+                **pareto_state,
                 "candidates": candidate_summaries,
                 "edge_paths": edge_paths,
                 "iteration_paths": iteration_paths,
@@ -227,7 +253,7 @@ def build_history_bundle(
 
     summaries_by_id = {item["candidate_id"]: item for item in candidate_summaries}
     compatibility_candidates = []
-    for candidate_id in state.accepted_candidate_ids:
+    for candidate_id in candidate_ids if pareto is not None else state.accepted_candidate_ids:
         if candidate_id not in summaries_by_id:
             continue
         item = summaries_by_id[candidate_id]
@@ -237,10 +263,12 @@ def build_history_bundle(
                 "parent_ids": item["parent_ids"],
                 "changed_components": item["changed_units"],
                 "development_aggregate": item["development_aggregate"],
+                **({"status": item["status"], **development.get(candidate_id, {})} if pareto is not None else {}),
             }
         )
     compatibility: dict[str, JsonValue] = {
         "schema_version": "autosaddler-optimization-history/v1",
+        **pareto_state,
         "candidates": compatibility_candidates,
         "lessons": lessons,
         "prior_iterations": [iterations[index] for index in sorted(iterations)],
@@ -259,10 +287,22 @@ def build_history_bundle(
     return HistoryBundle(workspace_files=files, compatibility_history=compatibility)
 
 
-def _iteration_records(events: tuple[RunEvent, ...]) -> dict[int, dict[str, JsonValue]]:
+def _iteration_records(
+    events: tuple[RunEvent, ...], pareto: ParetoHistory | None = None
+) -> dict[int, dict[str, JsonValue]]:
     records: dict[int, dict[str, JsonValue]] = {}
     for event in events:
-        if event.event_type not in {
+        if pareto is not None and event.event_type == "IterationStarted":
+            # The research branch recorded the working candidate (the archive's current) when an iteration started.
+            iteration = event.payload.get("iteration")
+            if isinstance(iteration, int) and iteration in pareto.working_candidate_ids:
+                record = records.setdefault(iteration, {"iteration": iteration})
+                record["working_candidate_id"] = pareto.working_candidate_ids[iteration]
+            continue
+        if event.event_type == "ExtensionStateChanged":
+            if pareto is None or event.payload.get("namespace") != "autosaddler.preparation":
+                continue
+        elif event.event_type not in {
             "BatchSampled",
             "MutationRejected",
             "AcceptanceDecided",
@@ -278,7 +318,9 @@ def _iteration_records(events: tuple[RunEvent, ...]) -> dict[int, dict[str, Json
         if isinstance(iteration, bool) or not isinstance(iteration, int):
             raise TypeError(f"{event.event_type} event must contain an integer iteration")
         record = records.setdefault(iteration, {"iteration": iteration})
-        if event.event_type == "BatchSampled":
+        if event.event_type == "ExtensionStateChanged":
+            record["preparation"] = dict(payload)
+        elif event.event_type == "BatchSampled":
             record["train_case_ids"] = to_json_value(payload.get("case_ids", []))
         elif event.event_type == "MutationRejected":
             record["mutation_rejected"] = True
@@ -286,6 +328,8 @@ def _iteration_records(events: tuple[RunEvent, ...]) -> dict[int, dict[str, Json
         elif event.event_type == "AcceptanceDecided":
             record["verdict"] = to_json_value(payload.get("verdict"))
         elif event.event_type == "DeferredWorkScheduled":
+            if pareto is not None and "preparation" in payload:
+                record["preparation"] = to_json_value(payload["preparation"])
             for key in (
                 "candidate_id",
                 "parent_candidate_id",
@@ -317,6 +361,9 @@ def _iteration_records(events: tuple[RunEvent, ...]) -> dict[int, dict[str, Json
             record["outcome"] = to_json_value(payload.get("outcome"))
             record["resulting_candidate_id"] = to_json_value(payload.get("resulting_candidate_id"))
             record["evaluated_candidate_ids"] = to_json_value(payload.get("evaluated_candidate_ids", []))
+            if pareto is not None and "archive_candidate_ids" in payload:
+                for key in ("promoted_candidate_id", "archive_candidate_ids", "current_candidate_id"):
+                    record[key] = to_json_value(payload[key])
     return records
 
 

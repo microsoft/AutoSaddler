@@ -1,0 +1,3038 @@
+{
+ "description": "Final selection by development cost.",
+ "events": [
+  {
+   "event_type": "RunStarted",
+   "operation_id": "pareto-final-cost:run:start",
+   "payload": {
+    "scenario": {
+     "name": "fake",
+     "version": "1"
+    },
+    "seed_candidate": {
+     "artifact": {
+      "bytes": 27,
+      "kind": "component-map",
+      "sha256": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+      "uri": "candidates/226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57/candidate.json"
+     },
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "change": null,
+     "parent_ids": [],
+     "space": "component-map"
+    }
+   },
+   "sequence": 1
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "pareto-final-cost:seed:development",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_ids": [
+     "dev-a",
+     "dev-b"
+    ],
+    "iteration": 0,
+    "purpose": "development",
+    "split": "development"
+   },
+   "sequence": 2
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:2384e9b3764820845b6e2a82607da504b013911a815633b0a3160f3aea7dd06c",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "repetition": 0
+   },
+   "sequence": 3
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:2384e9b3764820845b6e2a82607da504b013911a815633b0a3160f3aea7dd06c:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:2384e9b3764820845b6e2a82607da504b013911a815633b0a3160f3aea7dd06c",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "evaluation_purpose": "development",
+    "iteration": 0,
+    "repetition": 0,
+    "split": "development",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 4,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 4,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 4,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 4
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:2384e9b3764820845b6e2a82607da504b013911a815633b0a3160f3aea7dd06c",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-a",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 4.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "dev-a",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 4.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:958e6e74fc57e43b4fdc1fd50271670ae8fa99781b87c21b01f9d1950c536851",
+     "output": null,
+     "repetition": 0,
+     "score": 1.0,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 5
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:de8c16a20e828e0c65c14e5376af0dc63679229149f5f7fc52bffe6727e8ef54",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "repetition": 1
+   },
+   "sequence": 6
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:de8c16a20e828e0c65c14e5376af0dc63679229149f5f7fc52bffe6727e8ef54:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:de8c16a20e828e0c65c14e5376af0dc63679229149f5f7fc52bffe6727e8ef54",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "evaluation_purpose": "development",
+    "iteration": 0,
+    "repetition": 1,
+    "split": "development",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 4,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 4,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 4,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 7
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:de8c16a20e828e0c65c14e5376af0dc63679229149f5f7fc52bffe6727e8ef54",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-a",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 4.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "dev-a",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 4.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:5e04405b27bdc55124882d66d5a6c81d366bdf5469da6af6ec8a11fe177ea0eb",
+     "output": null,
+     "repetition": 1,
+     "score": 1.0,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 1,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 8
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:6e7c54bfecc1e07e37ab2a87feec1ec7c7a82cfa1fcad8a125e282890a5bdc8f",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-b",
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "repetition": 0
+   },
+   "sequence": 9
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:6e7c54bfecc1e07e37ab2a87feec1ec7c7a82cfa1fcad8a125e282890a5bdc8f:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:6e7c54bfecc1e07e37ab2a87feec1ec7c7a82cfa1fcad8a125e282890a5bdc8f",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-b",
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "evaluation_purpose": "development",
+    "iteration": 0,
+    "repetition": 0,
+    "split": "development",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 4,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 4,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 4,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 10
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:6e7c54bfecc1e07e37ab2a87feec1ec7c7a82cfa1fcad8a125e282890a5bdc8f",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-b",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 4.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "dev-b",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 4.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:afd688692c548ef83a9f6eeed410e5df4f0ac8a599842d321f14086a10ca6dd8",
+     "output": null,
+     "repetition": 0,
+     "score": 1.0,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 11
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:3d5770f187384ea8ba57f9b96dc03afe62c0f0dbdcdb25fedf079bad0c91ded5",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-b",
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "repetition": 1
+   },
+   "sequence": 12
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:3d5770f187384ea8ba57f9b96dc03afe62c0f0dbdcdb25fedf079bad0c91ded5:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:3d5770f187384ea8ba57f9b96dc03afe62c0f0dbdcdb25fedf079bad0c91ded5",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-b",
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "evaluation_purpose": "development",
+    "iteration": 0,
+    "repetition": 1,
+    "split": "development",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 4,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 4,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 4,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 13
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:3d5770f187384ea8ba57f9b96dc03afe62c0f0dbdcdb25fedf079bad0c91ded5",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-b",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 4.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:seed:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "dev-b",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 4.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:444448c64a3cd98d4cfac6fd4b339f1e9741bc556a183b9624ed510d6964ba4e",
+     "output": null,
+     "repetition": 1,
+     "score": 1.0,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 1,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 14
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "pareto-final-cost:seed:development",
+   "payload": {
+    "artifact": {
+     "bytes": 2623,
+     "kind": "evaluation",
+     "sha256": "sha256:d75968dbf77d1b66d48a85adce0b92640836a60cc86f64eb1efe4e565e8407d9",
+     "uri": "quarantine/dev/1f904bc10d4f6ab611a52406f8b2fe34ae5539a101a8f6c9bc12b93222671f6d/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "quarantine/dev/1f904bc10d4f6ab611a52406f8b2fe34ae5539a101a8f6c9bc12b93222671f6d"
+     },
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "evaluation_id": "sha256:1f904bc10d4f6ab611a52406f8b2fe34ae5539a101a8f6c9bc12b93222671f6d",
+     "iteration": 0,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "dev-a",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 4.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:958e6e74fc57e43b4fdc1fd50271670ae8fa99781b87c21b01f9d1950c536851",
+       "output": null,
+       "repetition": 0,
+       "score": 1.0,
+       "split": "development",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "dev-a",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 4.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:5e04405b27bdc55124882d66d5a6c81d366bdf5469da6af6ec8a11fe177ea0eb",
+       "output": null,
+       "repetition": 1,
+       "score": 1.0,
+       "split": "development",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "dev-b",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 4.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:afd688692c548ef83a9f6eeed410e5df4f0ac8a599842d321f14086a10ca6dd8",
+       "output": null,
+       "repetition": 0,
+       "score": 1.0,
+       "split": "development",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "dev-b",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 4.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:444448c64a3cd98d4cfac6fd4b339f1e9741bc556a183b9624ed510d6964ba4e",
+       "output": null,
+       "repetition": 1,
+       "score": 1.0,
+       "split": "development",
+       "trace": null
+      }
+     ],
+     "purpose": "development",
+     "requested_case_ids": [
+      "dev-a",
+      "dev-b"
+     ],
+     "split": "development"
+    }
+   },
+   "sequence": 15
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "pareto-final-cost:seed:development:budget",
+   "payload": {
+    "attempted_rollouts": 4,
+    "logical_operation_id": "pareto-final-cost:seed:development",
+    "source": "evaluation",
+    "valid_rollouts": 4
+   },
+   "sequence": 16
+  },
+  {
+   "event_type": "ParetoArchiveUpdated",
+   "operation_id": "pareto-final-cost:seed:development:archive",
+   "payload": {
+    "archive_candidate_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    ],
+    "current_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "evaluation_ids": [
+     "sha256:1f904bc10d4f6ab611a52406f8b2fe34ae5539a101a8f6c9bc12b93222671f6d"
+    ],
+    "iteration": 0,
+    "repetitions": 2,
+    "schema_version": "autosaddler-pareto-decision/v1"
+   },
+   "sequence": 17
+  },
+  {
+   "event_type": "IterationStarted",
+   "operation_id": "pareto-final-cost:iteration:0",
+   "payload": {
+    "iteration": 0,
+    "working_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+   },
+   "sequence": 18
+  },
+  {
+   "event_type": "BatchSampled",
+   "operation_id": "pareto-final-cost:iteration:0:batch",
+   "payload": {
+    "case_ids": [
+     "train-a",
+     "train-b"
+    ],
+    "iteration": 0,
+    "provenance": {
+     "iteration": 0,
+     "policy": "fixed",
+     "start": 0
+    }
+   },
+   "sequence": 19
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "pareto-final-cost:iteration:0:train-before",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_ids": [
+     "train-a",
+     "train-b"
+    ],
+    "iteration": 0,
+    "purpose": "train_before",
+    "split": "train"
+   },
+   "sequence": 20
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:baaa2c1d89574336aa05dbcf29c4f86c591b3f1fb338628e30100dc2839843f7",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "repetition": 0
+   },
+   "sequence": 21
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:baaa2c1d89574336aa05dbcf29c4f86c591b3f1fb338628e30100dc2839843f7:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:baaa2c1d89574336aa05dbcf29c4f86c591b3f1fb338628e30100dc2839843f7",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "evaluation_purpose": "train_before",
+    "iteration": 0,
+    "repetition": 0,
+    "split": "train",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 4,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 4,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 4,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 22
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:baaa2c1d89574336aa05dbcf29c4f86c591b3f1fb338628e30100dc2839843f7",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-a",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 4.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "train-a",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 4.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:f0df951c07f771ba8661138c160784a7a3d8f073e74f8b42bc701cabbb529b3c",
+     "output": null,
+     "repetition": 0,
+     "score": 1.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 23
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:8b60b4c03c8139a904d55632d777ce1f219d7a0d57ad649060774df61aea1da0",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "repetition": 1
+   },
+   "sequence": 24
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:8b60b4c03c8139a904d55632d777ce1f219d7a0d57ad649060774df61aea1da0:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:8b60b4c03c8139a904d55632d777ce1f219d7a0d57ad649060774df61aea1da0",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "evaluation_purpose": "train_before",
+    "iteration": 0,
+    "repetition": 1,
+    "split": "train",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 4,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 4,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 4,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 25
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:8b60b4c03c8139a904d55632d777ce1f219d7a0d57ad649060774df61aea1da0",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-a",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 4.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "train-a",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 4.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:97bfa1959e4c2bb44f1c44d471a2252d6a3f8766318875313c2e6b5a48bf245d",
+     "output": null,
+     "repetition": 1,
+     "score": 1.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 1,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 26
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:c6385bcb2533c0939b399272b046380d519f10cca3465d651f74a3baa594be19",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "repetition": 0
+   },
+   "sequence": 27
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:c6385bcb2533c0939b399272b046380d519f10cca3465d651f74a3baa594be19:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:c6385bcb2533c0939b399272b046380d519f10cca3465d651f74a3baa594be19",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "evaluation_purpose": "train_before",
+    "iteration": 0,
+    "repetition": 0,
+    "split": "train",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 4,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 4,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 4,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 28
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:c6385bcb2533c0939b399272b046380d519f10cca3465d651f74a3baa594be19",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-b",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 4.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "train-b",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 4.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:416a00cc5b564c19868c9b67f0dd6c461e33da3ae70f5f550d4fa4abd29ce497",
+     "output": null,
+     "repetition": 0,
+     "score": 1.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 29
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:bd20574e2be9bb47787649b0445553b8922975558c605e06058c9f5dada91356",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "repetition": 1
+   },
+   "sequence": 30
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:bd20574e2be9bb47787649b0445553b8922975558c605e06058c9f5dada91356:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:bd20574e2be9bb47787649b0445553b8922975558c605e06058c9f5dada91356",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "evaluation_purpose": "train_before",
+    "iteration": 0,
+    "repetition": 1,
+    "split": "train",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 4,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 4,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 4,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 31
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:bd20574e2be9bb47787649b0445553b8922975558c605e06058c9f5dada91356",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "train-b",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 4.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "train-b",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 4.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:db37d6ab466c85307dd87830021c49de27f9558f86d02d9bed773058de5d6b62",
+     "output": null,
+     "repetition": 1,
+     "score": 1.0,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 1,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 32
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "pareto-final-cost:iteration:0:train-before",
+   "payload": {
+    "artifact": {
+     "bytes": 2603,
+     "kind": "evaluation",
+     "sha256": "sha256:6d8d2b86fb75ec34aee67cf2ef2c2a9f542883f490c09b216a0619829732df6c",
+     "uri": "evaluations/c1bc6f951e85c49acbece5fb30d2ad4d3de1b0d3d5dc2c9b7e61e5e176e8a478/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "evaluations/c1bc6f951e85c49acbece5fb30d2ad4d3de1b0d3d5dc2c9b7e61e5e176e8a478"
+     },
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "evaluation_id": "sha256:c1bc6f951e85c49acbece5fb30d2ad4d3de1b0d3d5dc2c9b7e61e5e176e8a478",
+     "iteration": 0,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "train-a",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 4.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:f0df951c07f771ba8661138c160784a7a3d8f073e74f8b42bc701cabbb529b3c",
+       "output": null,
+       "repetition": 0,
+       "score": 1.0,
+       "split": "train",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "train-a",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 4.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:97bfa1959e4c2bb44f1c44d471a2252d6a3f8766318875313c2e6b5a48bf245d",
+       "output": null,
+       "repetition": 1,
+       "score": 1.0,
+       "split": "train",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "train-b",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 4.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:416a00cc5b564c19868c9b67f0dd6c461e33da3ae70f5f550d4fa4abd29ce497",
+       "output": null,
+       "repetition": 0,
+       "score": 1.0,
+       "split": "train",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "train-b",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 4.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:db37d6ab466c85307dd87830021c49de27f9558f86d02d9bed773058de5d6b62",
+       "output": null,
+       "repetition": 1,
+       "score": 1.0,
+       "split": "train",
+       "trace": null
+      }
+     ],
+     "purpose": "train_before",
+     "requested_case_ids": [
+      "train-a",
+      "train-b"
+     ],
+     "split": "train"
+    }
+   },
+   "sequence": 33
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "pareto-final-cost:iteration:0:train-before:budget",
+   "payload": {
+    "attempted_rollouts": 4,
+    "logical_operation_id": "pareto-final-cost:iteration:0:train-before",
+    "source": "evaluation",
+    "valid_rollouts": 4
+   },
+   "sequence": 34
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "pareto-final-cost:iteration:0:diagnose-patch:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 0,
+    "logical_operation_id": "pareto-final-cost:iteration:0:diagnose-patch",
+    "request": {
+     "bytes": 1606,
+     "kind": "session-request",
+     "sha256": "sha256:86dff4c70ce7ee571b2cab59bcacb4cd2c6e70b2c7ad30841bedd1aa348135bd",
+     "uri": "sessions/41175eee2a4bb6c12c4f37092dbd63b98a35158fa74eca1974102c6cdc6bd528/request.json"
+    },
+    "session_id": "sha256:41175eee2a4bb6c12c4f37092dbd63b98a35158fa74eca1974102c6cdc6bd528",
+    "stage": "proposal.patch"
+   },
+   "sequence": 35
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "pareto-final-cost:iteration:0:diagnose-patch:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "pareto-final-cost:iteration:0:diagnose-patch:attempt:1",
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 0,
+    "logical_operation_id": "pareto-final-cost:iteration:0:diagnose-patch",
+    "provider": "FakeAgentProvider",
+    "session_id": "sha256:41175eee2a4bb6c12c4f37092dbd63b98a35158fa74eca1974102c6cdc6bd528",
+    "session_kind": "diagnose_patch",
+    "stage": "proposal.patch",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 5,
+     "model": "fake-deterministic-v1",
+     "output_tokens": 3,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "success",
+     "total_tokens": 8,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 5,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 36
+  },
+  {
+   "event_type": "SessionCompleted",
+   "operation_id": "pareto-final-cost:iteration:0:diagnose-patch:attempt:1",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "iteration": 0,
+    "logical_operation_id": "pareto-final-cost:iteration:0:diagnose-patch",
+    "result": {
+     "cost": {
+      "cached_input_tokens": 0,
+      "currency_amount": null,
+      "input_tokens": 5,
+      "output_tokens": 3,
+      "rollouts": 0,
+      "sessions": 1,
+      "uncached_input_tokens": 5
+     },
+     "error": null,
+     "raw_response": "{\"diagnosis\":\"The baseline instruction is intentionally incomplete.\",\"schema_version\":\"autosaddler-diagnosis-patch/v1\",\"updates\":{\"instruction\":\"improved\"}}",
+     "status": "completed",
+     "structured_output": {
+      "diagnosis": "The baseline instruction is intentionally incomplete.",
+      "schema_version": "autosaddler-diagnosis-patch/v1",
+      "updates": {
+       "instruction": "improved"
+      }
+     },
+     "tool_calls": [],
+     "usage": [
+      {
+       "agent_id": null,
+       "agent_scope": "unknown",
+       "cached_input_tokens": 0,
+       "configured_settings": {},
+       "duration_seconds": null,
+       "error_type": null,
+       "input_token_semantics": "unknown",
+       "input_tokens": 5,
+       "model": "fake-deterministic-v1",
+       "output_tokens": 3,
+       "provider_ai_credits": null,
+       "provider_correlation_id": null,
+       "provider_cost": null,
+       "provider_cost_unit": null,
+       "provider_metadata": {},
+       "provider_nano_aiu": null,
+       "provider_reported_input_tokens": null,
+       "provider_reported_total_tokens": null,
+       "reasoning_tokens": 0,
+       "reported_settings": {},
+       "role": "optimizer",
+       "status": "success",
+       "total_tokens": 8,
+       "total_tokens_is_inferred": false,
+       "uncached_input_tokens": 5,
+       "usage_incomplete": false
+      }
+     ]
+    },
+    "result_artifact": {
+     "bytes": 1235,
+     "kind": "session-result",
+     "sha256": "sha256:f2fea0b6fc28ecc676f2fd09f6fcf53cb2038fe947a33bdffe9760b6860bf907",
+     "uri": "sessions/41175eee2a4bb6c12c4f37092dbd63b98a35158fa74eca1974102c6cdc6bd528/result.json"
+    },
+    "session_id": "sha256:41175eee2a4bb6c12c4f37092dbd63b98a35158fa74eca1974102c6cdc6bd528",
+    "stage": "proposal.patch"
+   },
+   "sequence": 37
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "pareto-final-cost:iteration:0:diagnose-patch:budget",
+   "payload": {
+    "delta": {
+     "cached_input_tokens": 0,
+     "currency_amount": null,
+     "input_tokens": 5,
+     "output_tokens": 3,
+     "rollouts": 0,
+     "sessions": 1,
+     "uncached_input_tokens": 5
+    },
+    "logical_operation_id": "pareto-final-cost:iteration:0:diagnose-patch",
+    "source": "session"
+   },
+   "sequence": 38
+  },
+  {
+   "event_type": "CandidateFinalized",
+   "operation_id": "pareto-final-cost:iteration:0:candidate",
+   "payload": {
+    "candidate": {
+     "artifact": {
+      "bytes": 27,
+      "kind": "component-map",
+      "sha256": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+      "uri": "candidates/5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3/candidate.json"
+     },
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "change": {
+      "added": 1,
+      "changed_units": [
+       "instruction"
+      ],
+      "diff": null,
+      "labels": [],
+      "removed": 1
+     },
+     "parent_ids": [
+      "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+     ],
+     "space": "component-map"
+    },
+    "iteration": 0
+   },
+   "sequence": 39
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "pareto-final-cost:iteration:0:train-after",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_ids": [
+     "train-a",
+     "train-b"
+    ],
+    "iteration": 0,
+    "purpose": "train_after",
+    "split": "train"
+   },
+   "sequence": 40
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:8f48eea4f36f4f9f52d77b4f3eb68b33685a846df1cb695121df2f0ca3afa9b4",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "repetition": 0
+   },
+   "sequence": 41
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:8f48eea4f36f4f9f52d77b4f3eb68b33685a846df1cb695121df2f0ca3afa9b4:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:8f48eea4f36f4f9f52d77b4f3eb68b33685a846df1cb695121df2f0ca3afa9b4",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "evaluation_purpose": "train_after",
+    "iteration": 0,
+    "repetition": 0,
+    "split": "train",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 2,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 2,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 2,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 42
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:8f48eea4f36f4f9f52d77b4f3eb68b33685a846df1cb695121df2f0ca3afa9b4",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-a",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 2.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "train-a",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 2.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:ef27914a8b6cb8cb6d935457f52d7beb605707dc3f5a1f23bb4d2c624f1835ba",
+     "output": null,
+     "repetition": 0,
+     "score": 0.95,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 43
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:f9bfe4307871991602be7318f37c65a102f7ef574152494f99bc9c168e5be7a8",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "repetition": 1
+   },
+   "sequence": 44
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:f9bfe4307871991602be7318f37c65a102f7ef574152494f99bc9c168e5be7a8:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:f9bfe4307871991602be7318f37c65a102f7ef574152494f99bc9c168e5be7a8",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "evaluation_purpose": "train_after",
+    "iteration": 0,
+    "repetition": 1,
+    "split": "train",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 2,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 2,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 2,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 45
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:f9bfe4307871991602be7318f37c65a102f7ef574152494f99bc9c168e5be7a8",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-a",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 2.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "train-a",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 2.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:e80634f2517ae3e391b27a934ffb0067bf690c2c6ed72b13e3eff377f19ac97d",
+     "output": null,
+     "repetition": 1,
+     "score": 0.95,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 1,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 46
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:e348552da05a9c185dfc6d4bf2822bc9a182392072b888e8a0234fc269f15d69",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "repetition": 0
+   },
+   "sequence": 47
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:e348552da05a9c185dfc6d4bf2822bc9a182392072b888e8a0234fc269f15d69:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:e348552da05a9c185dfc6d4bf2822bc9a182392072b888e8a0234fc269f15d69",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "evaluation_purpose": "train_after",
+    "iteration": 0,
+    "repetition": 0,
+    "split": "train",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 2,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 2,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 2,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 48
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:e348552da05a9c185dfc6d4bf2822bc9a182392072b888e8a0234fc269f15d69",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-b",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 2.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "train-b",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 2.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:ef3976d0837d33169eb2192b3d8323ab1cfd8f8ca3e61b39a869eaad79448a7b",
+     "output": null,
+     "repetition": 0,
+     "score": 0.95,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 49
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:a84fa01a97eefef32a85c07ded355821c87c0507ea99a36aa864e9c7d508cd4f",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "repetition": 1
+   },
+   "sequence": 50
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:a84fa01a97eefef32a85c07ded355821c87c0507ea99a36aa864e9c7d508cd4f:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:a84fa01a97eefef32a85c07ded355821c87c0507ea99a36aa864e9c7d508cd4f",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "evaluation_purpose": "train_after",
+    "iteration": 0,
+    "repetition": 1,
+    "split": "train",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 2,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 2,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 2,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 51
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:a84fa01a97eefef32a85c07ded355821c87c0507ea99a36aa864e9c7d508cd4f",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "train-b",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 2.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "train-b",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 2.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:a6316346bac5d7fd6d2880618204c96f8f42a37ddf402f1417b848e6418dffc1",
+     "output": null,
+     "repetition": 1,
+     "score": 0.95,
+     "split": "train",
+     "trace": null
+    },
+    "repetition": 1,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 52
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "pareto-final-cost:iteration:0:train-after",
+   "payload": {
+    "artifact": {
+     "bytes": 2606,
+     "kind": "evaluation",
+     "sha256": "sha256:f84076d45c728a9199025eb42bbf24c9653c27440a6d6165a7a8b48b36cc8761",
+     "uri": "evaluations/23ea93b781e743271977de4ecd387adb8b9fc7f07442c02065e3ce8f6aa16a23/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "evaluations/23ea93b781e743271977de4ecd387adb8b9fc7f07442c02065e3ce8f6aa16a23"
+     },
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "evaluation_id": "sha256:23ea93b781e743271977de4ecd387adb8b9fc7f07442c02065e3ce8f6aa16a23",
+     "iteration": 0,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "train-a",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 2.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:ef27914a8b6cb8cb6d935457f52d7beb605707dc3f5a1f23bb4d2c624f1835ba",
+       "output": null,
+       "repetition": 0,
+       "score": 0.95,
+       "split": "train",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "train-a",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 2.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:e80634f2517ae3e391b27a934ffb0067bf690c2c6ed72b13e3eff377f19ac97d",
+       "output": null,
+       "repetition": 1,
+       "score": 0.95,
+       "split": "train",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "train-b",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 2.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:ef3976d0837d33169eb2192b3d8323ab1cfd8f8ca3e61b39a869eaad79448a7b",
+       "output": null,
+       "repetition": 0,
+       "score": 0.95,
+       "split": "train",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "train-b",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 2.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:a6316346bac5d7fd6d2880618204c96f8f42a37ddf402f1417b848e6418dffc1",
+       "output": null,
+       "repetition": 1,
+       "score": 0.95,
+       "split": "train",
+       "trace": null
+      }
+     ],
+     "purpose": "train_after",
+     "requested_case_ids": [
+      "train-a",
+      "train-b"
+     ],
+     "split": "train"
+    }
+   },
+   "sequence": 53
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "pareto-final-cost:iteration:0:train-after:budget",
+   "payload": {
+    "attempted_rollouts": 4,
+    "logical_operation_id": "pareto-final-cost:iteration:0:train-after",
+    "source": "evaluation",
+    "valid_rollouts": 4
+   },
+   "sequence": 54
+  },
+  {
+   "event_type": "AcceptanceDecided",
+   "operation_id": "pareto-final-cost:iteration:0:acceptance",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "child_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "child_evaluation_id": "sha256:23ea93b781e743271977de4ecd387adb8b9fc7f07442c02065e3ce8f6aa16a23",
+    "iteration": 0,
+    "parent_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "parent_evaluation_id": "sha256:c1bc6f951e85c49acbece5fb30d2ad4d3de1b0d3d5dc2c9b7e61e5e176e8a478",
+    "parent_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    ],
+    "schema_version": "autosaddler-pareto-decision/v1",
+    "verdict": {
+     "accepted": true,
+     "after_cost": 2.0,
+     "after_score": 0.95,
+     "before_cost": 4.0,
+     "before_score": 1.0,
+     "compared_case_ids": [
+      "train-a",
+      "train-b"
+     ],
+     "joint_support": 1.0,
+     "parameters": {
+      "draws": 10000,
+      "joint_support_threshold": 0.7,
+      "max_accuracy_drop": 0.1,
+      "repetitions": 2,
+      "rng_seed": 42
+     },
+     "reason": "joint support 1.0000 meets threshold 0.7000 for promising movement with max accuracy drop 0.1000",
+     "samples_per_arm": 4
+    }
+   },
+   "sequence": 55
+  },
+  {
+   "event_type": "DevelopmentGateDecided",
+   "operation_id": "pareto-final-cost:iteration:0:development-gate",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "evaluate": true,
+    "iteration": 0,
+    "reason": "candidate accepted on training"
+   },
+   "sequence": 56
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "pareto-final-cost:iteration:0:development",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_ids": [
+     "dev-a",
+     "dev-b"
+    ],
+    "iteration": 0,
+    "purpose": "development",
+    "split": "development"
+   },
+   "sequence": 57
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:7ffda36d3c0bc4b29981c217fff0c08cf4837e72d070ca969a0405957a6cb337",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "repetition": 0
+   },
+   "sequence": 58
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:7ffda36d3c0bc4b29981c217fff0c08cf4837e72d070ca969a0405957a6cb337:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:7ffda36d3c0bc4b29981c217fff0c08cf4837e72d070ca969a0405957a6cb337",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "evaluation_purpose": "development",
+    "iteration": 0,
+    "repetition": 0,
+    "split": "development",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 2,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 2,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 2,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 59
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:7ffda36d3c0bc4b29981c217fff0c08cf4837e72d070ca969a0405957a6cb337",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-a",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 2.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "dev-a",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 2.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:2f854b2ee8f1dc2c89b1768343171dc0aac46b442c8116cbab47a0711c213944",
+     "output": null,
+     "repetition": 0,
+     "score": 0.95,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 60
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:51af36fdfbd3cd5e40c06f40ea1060b34789943b8117ec252dd8323562509ab8",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "repetition": 1
+   },
+   "sequence": 61
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:51af36fdfbd3cd5e40c06f40ea1060b34789943b8117ec252dd8323562509ab8:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:51af36fdfbd3cd5e40c06f40ea1060b34789943b8117ec252dd8323562509ab8",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "evaluation_purpose": "development",
+    "iteration": 0,
+    "repetition": 1,
+    "split": "development",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 2,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 2,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 2,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 62
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:51af36fdfbd3cd5e40c06f40ea1060b34789943b8117ec252dd8323562509ab8",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-a",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 2.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "dev-a",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 2.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:42e74e25d6481c52bac3c43b08b2e4ba0a24bc22f38045477cbebd35dc5bb817",
+     "output": null,
+     "repetition": 1,
+     "score": 0.95,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 1,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 63
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:193fecd3d7d2437752e00989d38ca18dd737febdd301f47326a28039fbf1a8d9",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "repetition": 0
+   },
+   "sequence": 64
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:193fecd3d7d2437752e00989d38ca18dd737febdd301f47326a28039fbf1a8d9:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:193fecd3d7d2437752e00989d38ca18dd737febdd301f47326a28039fbf1a8d9",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "evaluation_purpose": "development",
+    "iteration": 0,
+    "repetition": 0,
+    "split": "development",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 2,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 2,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 2,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 65
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:193fecd3d7d2437752e00989d38ca18dd737febdd301f47326a28039fbf1a8d9",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-b",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 2.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "dev-b",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 2.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:ffe87b65d60ad4346ce1dd3f906a73d2af00a8e7c5bd0990dcc69abb028346a9",
+     "output": null,
+     "repetition": 0,
+     "score": 0.95,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 66
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:db76a53952ae8fda6b644a18a317d8fd85d3c1b11098d561379d7cea11afa5a2",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "repetition": 1
+   },
+   "sequence": 67
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "sha256:db76a53952ae8fda6b644a18a317d8fd85d3c1b11098d561379d7cea11afa5a2:model-usage:0",
+   "payload": {
+    "attempt_number": 1,
+    "attempt_operation_id": "sha256:db76a53952ae8fda6b644a18a317d8fd85d3c1b11098d561379d7cea11afa5a2",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-b",
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "evaluation_purpose": "development",
+    "iteration": 0,
+    "repetition": 1,
+    "split": "development",
+    "stage": "evaluation.task_agent",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 2,
+     "model": "fake-task-agent",
+     "output_tokens": 0,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "task_agent",
+     "status": "success",
+     "total_tokens": 2,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 2,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 68
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:db76a53952ae8fda6b644a18a317d8fd85d3c1b11098d561379d7cea11afa5a2",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "case_id": "dev-b",
+    "cost": {
+     "cached_input_tokens": null,
+     "currency_amount": 2.0,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0,
+     "uncached_input_tokens": null
+    },
+    "evaluation_operation_id": "pareto-final-cost:iteration:0:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "case_id": "dev-b",
+     "cost": {
+      "cached_input_tokens": null,
+      "currency_amount": 2.0,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0,
+      "uncached_input_tokens": null
+     },
+     "disposition": "success",
+     "metadata": {
+      "evaluator": "pareto-fixture/v1"
+     },
+     "objectives": {},
+     "observation_id": "sha256:90e20db741bcd590e3b0a43887580a1a6aaa43f4f4d617cdc045d4dbf2a30af3",
+     "output": null,
+     "repetition": 1,
+     "score": 0.95,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 1,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 69
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "pareto-final-cost:iteration:0:development",
+   "payload": {
+    "artifact": {
+     "bytes": 2627,
+     "kind": "evaluation",
+     "sha256": "sha256:de2bbfd9ec7192808152f20983da1ba2b03d2905d15e7b6a94350dfd367327f6",
+     "uri": "quarantine/dev/2ccdff6c73907b8e0b0d2f66fe0cee4936b0cacf47350e37abda0d8f8fb98a2a/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "quarantine/dev/2ccdff6c73907b8e0b0d2f66fe0cee4936b0cacf47350e37abda0d8f8fb98a2a"
+     },
+     "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+     "evaluation_id": "sha256:2ccdff6c73907b8e0b0d2f66fe0cee4936b0cacf47350e37abda0d8f8fb98a2a",
+     "iteration": 0,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "dev-a",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 2.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:2f854b2ee8f1dc2c89b1768343171dc0aac46b442c8116cbab47a0711c213944",
+       "output": null,
+       "repetition": 0,
+       "score": 0.95,
+       "split": "development",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "dev-a",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 2.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:42e74e25d6481c52bac3c43b08b2e4ba0a24bc22f38045477cbebd35dc5bb817",
+       "output": null,
+       "repetition": 1,
+       "score": 0.95,
+       "split": "development",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "dev-b",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 2.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:ffe87b65d60ad4346ce1dd3f906a73d2af00a8e7c5bd0990dcc69abb028346a9",
+       "output": null,
+       "repetition": 0,
+       "score": 0.95,
+       "split": "development",
+       "trace": null
+      },
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+       "case_id": "dev-b",
+       "cost": {
+        "cached_input_tokens": null,
+        "currency_amount": 2.0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0,
+        "uncached_input_tokens": null
+       },
+       "disposition": "success",
+       "metadata": {
+        "evaluator": "pareto-fixture/v1"
+       },
+       "objectives": {},
+       "observation_id": "sha256:90e20db741bcd590e3b0a43887580a1a6aaa43f4f4d617cdc045d4dbf2a30af3",
+       "output": null,
+       "repetition": 1,
+       "score": 0.95,
+       "split": "development",
+       "trace": null
+      }
+     ],
+     "purpose": "development",
+     "requested_case_ids": [
+      "dev-a",
+      "dev-b"
+     ],
+     "split": "development"
+    }
+   },
+   "sequence": 70
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "pareto-final-cost:iteration:0:development:budget",
+   "payload": {
+    "attempted_rollouts": 4,
+    "logical_operation_id": "pareto-final-cost:iteration:0:development",
+    "source": "evaluation",
+    "valid_rollouts": 4
+   },
+   "sequence": 71
+  },
+  {
+   "event_type": "ParetoArchiveUpdated",
+   "operation_id": "pareto-final-cost:iteration:0:archive",
+   "payload": {
+    "archive_candidate_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+    ],
+    "current_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "evaluation_ids": [
+     "sha256:1f904bc10d4f6ab611a52406f8b2fe34ae5539a101a8f6c9bc12b93222671f6d",
+     "sha256:2ccdff6c73907b8e0b0d2f66fe0cee4936b0cacf47350e37abda0d8f8fb98a2a"
+    ],
+    "iteration": 0,
+    "repetitions": 2,
+    "schema_version": "autosaddler-pareto-decision/v1"
+   },
+   "sequence": 72
+  },
+  {
+   "event_type": "EvolutionRecorded",
+   "operation_id": "pareto-final-cost:iteration:0:evolution",
+   "payload": {
+    "accepted": true,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "development_aggregate": 0.95,
+    "iteration": 0,
+    "parent_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    ],
+    "train_after_evaluation_id": "sha256:23ea93b781e743271977de4ecd387adb8b9fc7f07442c02065e3ce8f6aa16a23",
+    "train_before_evaluation_id": "sha256:c1bc6f951e85c49acbece5fb30d2ad4d3de1b0d3d5dc2c9b7e61e5e176e8a478"
+   },
+   "sequence": 73
+  },
+  {
+   "event_type": "DeferredWorkScheduled",
+   "operation_id": "pareto-final-cost:iteration:0:deferred-reflect",
+   "payload": {
+    "acceptance_reason": "joint support 1.0000 meets threshold 0.7000 for promising movement with max accuracy drop 0.1000",
+    "accepted_by_minibatch_gate": true,
+    "candidate_development_aggregate": 0.95,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "changed_components": [
+     "instruction"
+    ],
+    "component_sources": {},
+    "diagnosis": "The baseline instruction is intentionally incomplete.",
+    "obligation_id": "sha256:e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02",
+    "owning_iteration": 0,
+    "parent_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "parent_development_aggregate": 1.0,
+    "patch_phase": "diagnosis-patch",
+    "selection_parent_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+    ],
+    "selection_rationale": "Continue from the recorded Pareto current candidate.",
+    "session_kind": "reflect",
+    "train_after_aggregate": 0.95,
+    "train_after_case_scores": {
+     "train-a": 0.95,
+     "train-b": 0.95
+    },
+    "train_before_aggregate": 1.0,
+    "train_before_case_scores": {
+     "train-a": 1.0,
+     "train-b": 1.0
+    },
+    "train_case_ids": [
+     "train-a",
+     "train-b"
+    ],
+    "updates": {
+     "instruction": "improved"
+    },
+    "working_parent_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+   },
+   "sequence": 74
+  },
+  {
+   "event_type": "IterationCompleted",
+   "operation_id": "pareto-final-cost:iteration:0",
+   "payload": {
+    "accepted": true,
+    "archive_candidate_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+    ],
+    "current_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "evaluated_candidate_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+    ],
+    "iteration": 0,
+    "outcome": "accepted",
+    "promoted_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "resulting_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "schema_version": "autosaddler-iteration-completion/v1"
+   },
+   "sequence": 75
+  },
+  {
+   "event_type": "SessionStarted",
+   "operation_id": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:attempt:1",
+   "payload": {
+    "attempt": 1,
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 0,
+    "logical_operation_id": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect",
+    "request": {
+     "bytes": 2424,
+     "kind": "session-request",
+     "sha256": "sha256:a8a370cbbea47fb9b2084f7031a8a922d964488373e898a3c8548056c9cf74bb",
+     "uri": "sessions/259b6653d2faa93a086f277fd02ce8e6d79b1516da964276714e8b61501e3009/request.json"
+    },
+    "session_id": "sha256:259b6653d2faa93a086f277fd02ce8e6d79b1516da964276714e8b61501e3009",
+    "stage": "proposal.reflection"
+   },
+   "sequence": 76
+  },
+  {
+   "event_type": "ModelUsageObserved",
+   "operation_id": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:attempt:1:model-usage:0",
+   "payload": {
+    "attempt": 1,
+    "attempt_operation_id": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:attempt:1",
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 0,
+    "logical_operation_id": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect",
+    "provider": "FakeAgentProvider",
+    "session_id": "sha256:259b6653d2faa93a086f277fd02ce8e6d79b1516da964276714e8b61501e3009",
+    "session_kind": "reflect",
+    "stage": "proposal.reflection",
+    "usage": {
+     "agent_id": null,
+     "agent_scope": "unknown",
+     "cached_input_tokens": 0,
+     "configured_settings": {},
+     "duration_seconds": null,
+     "error_type": null,
+     "input_token_semantics": "unknown",
+     "input_tokens": 5,
+     "model": "fake-deterministic-v1",
+     "output_tokens": 3,
+     "provider_ai_credits": null,
+     "provider_correlation_id": null,
+     "provider_cost": null,
+     "provider_cost_unit": null,
+     "provider_metadata": {},
+     "provider_nano_aiu": null,
+     "provider_reported_input_tokens": null,
+     "provider_reported_total_tokens": null,
+     "reasoning_tokens": 0,
+     "reported_settings": {},
+     "role": "optimizer",
+     "status": "success",
+     "total_tokens": 8,
+     "total_tokens_is_inferred": false,
+     "uncached_input_tokens": 5,
+     "usage_incomplete": false
+    },
+    "usage_sequence": 0
+   },
+   "sequence": 77
+  },
+  {
+   "event_type": "SessionCompleted",
+   "operation_id": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:attempt:1",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "iteration": 0,
+    "logical_operation_id": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect",
+    "result": {
+     "cost": {
+      "cached_input_tokens": 0,
+      "currency_amount": null,
+      "input_tokens": 5,
+      "output_tokens": 3,
+      "rollouts": 0,
+      "sessions": 1,
+      "uncached_input_tokens": 5
+     },
+     "error": null,
+     "raw_response": "{\"lessons\":[{\"evidence_case_ids\":[\"train-a\",\"train-b\"],\"scope\":\"component\",\"statement\":\"Precise instructions improved every matched training case.\"}],\"schema_version\":\"autosaddler-reflection/v1\"}",
+     "status": "completed",
+     "structured_output": {
+      "lessons": [
+       {
+        "evidence_case_ids": [
+         "train-a",
+         "train-b"
+        ],
+        "scope": "component",
+        "statement": "Precise instructions improved every matched training case."
+       }
+      ],
+      "schema_version": "autosaddler-reflection/v1"
+     },
+     "tool_calls": [],
+     "usage": [
+      {
+       "agent_id": null,
+       "agent_scope": "unknown",
+       "cached_input_tokens": 0,
+       "configured_settings": {},
+       "duration_seconds": null,
+       "error_type": null,
+       "input_token_semantics": "unknown",
+       "input_tokens": 5,
+       "model": "fake-deterministic-v1",
+       "output_tokens": 3,
+       "provider_ai_credits": null,
+       "provider_correlation_id": null,
+       "provider_cost": null,
+       "provider_cost_unit": null,
+       "provider_metadata": {},
+       "provider_nano_aiu": null,
+       "provider_reported_input_tokens": null,
+       "provider_reported_total_tokens": null,
+       "reasoning_tokens": 0,
+       "reported_settings": {},
+       "role": "optimizer",
+       "status": "success",
+       "total_tokens": 8,
+       "total_tokens_is_inferred": false,
+       "uncached_input_tokens": 5,
+       "usage_incomplete": false
+      }
+     ]
+    },
+    "result_artifact": {
+     "bytes": 1319,
+     "kind": "session-result",
+     "sha256": "sha256:74d2ab9e80c5740bb0844a74e19d0fdce2484b26191d313c5e37021a37ccab72",
+     "uri": "sessions/259b6653d2faa93a086f277fd02ce8e6d79b1516da964276714e8b61501e3009/result.json"
+    },
+    "session_id": "sha256:259b6653d2faa93a086f277fd02ce8e6d79b1516da964276714e8b61501e3009",
+    "stage": "proposal.reflection"
+   },
+   "sequence": 78
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:budget",
+   "payload": {
+    "delta": {
+     "cached_input_tokens": 0,
+     "currency_amount": null,
+     "input_tokens": 5,
+     "output_tokens": 3,
+     "rollouts": 0,
+     "sessions": 1,
+     "uncached_input_tokens": 5
+    },
+    "logical_operation_id": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect",
+    "source": "session"
+   },
+   "sequence": 79
+  },
+  {
+   "event_type": "ExtensionStateChanged",
+   "operation_id": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:lessons",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "lessons": [
+     {
+      "evidence_case_ids": [
+       "train-a",
+       "train-b"
+      ],
+      "scope": "component",
+      "statement": "Precise instructions improved every matched training case."
+     }
+    ],
+    "namespace": "autosaddler.lessons",
+    "owning_iteration": 0,
+    "schema_version": "autosaddler-lessons/v1"
+   },
+   "sequence": 80
+  },
+  {
+   "event_type": "DeferredWorkCompleted",
+   "operation_id": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:complete",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "obligation_id": "sha256:e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02"
+   },
+   "sequence": 81
+  },
+  {
+   "event_type": "BestCandidateSelected",
+   "operation_id": "pareto-final-cost:best-candidate",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "development_aggregate": 0.95,
+    "evaluation_id": "sha256:2ccdff6c73907b8e0b0d2f66fe0cee4936b0cacf47350e37abda0d8f8fb98a2a"
+   },
+   "sequence": 82
+  },
+  {
+   "event_type": "OptimizationCompleted",
+   "operation_id": "pareto-final-cost:optimization:complete",
+   "payload": {
+    "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+   },
+   "sequence": 83
+  },
+  {
+   "event_type": "RunCompleted",
+   "operation_id": "pareto-final-cost:run:complete",
+   "payload": {
+    "archive": [
+     {
+      "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+      "development_aggregate": 1.0,
+      "development_cost": 4.0,
+      "development_evaluation_id": "sha256:1f904bc10d4f6ab611a52406f8b2fe34ae5539a101a8f6c9bc12b93222671f6d"
+     },
+     {
+      "candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+      "development_aggregate": 0.95,
+      "development_cost": 2.0,
+      "development_evaluation_id": "sha256:2ccdff6c73907b8e0b0d2f66fe0cee4936b0cacf47350e37abda0d8f8fb98a2a"
+     }
+    ],
+    "archive_candidate_ids": [
+     "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+    ],
+    "current_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3",
+    "development_score": 0.95,
+    "iterations": 1,
+    "run_id": "pareto-final-cost",
+    "selected_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+   },
+   "sequence": 84
+  }
+ ],
+ "invocations": [
+  {
+   "result": {
+    "development_score": 0.95,
+    "iterations": 1,
+    "run_id": "pareto-final-cost",
+    "selected_candidate_id": "sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3"
+   },
+   "status": "completed"
+  }
+ ],
+ "paid_work": [
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"dev-a\",\"operation_id\":\"pareto-final-cost:seed:development\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"dev-a\",\"operation_id\":\"pareto-final-cost:seed:development\",\"repetition\":1}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"dev-b\",\"operation_id\":\"pareto-final-cost:seed:development\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"dev-b\",\"operation_id\":\"pareto-final-cost:seed:development\",\"repetition\":1}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"train-a\",\"operation_id\":\"pareto-final-cost:iteration:0:train-before\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"train-a\",\"operation_id\":\"pareto-final-cost:iteration:0:train-before\",\"repetition\":1}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"train-b\",\"operation_id\":\"pareto-final-cost:iteration:0:train-before\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"train-b\",\"operation_id\":\"pareto-final-cost:iteration:0:train-before\",\"repetition\":1}",
+   "kind": "rollout"
+  },
+  {
+   "key": "pareto-final-cost:iteration:0:diagnose-patch:attempt:1",
+   "kind": "session"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"train-a\",\"operation_id\":\"pareto-final-cost:iteration:0:train-after\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"train-a\",\"operation_id\":\"pareto-final-cost:iteration:0:train-after\",\"repetition\":1}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"train-b\",\"operation_id\":\"pareto-final-cost:iteration:0:train-after\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"train-b\",\"operation_id\":\"pareto-final-cost:iteration:0:train-after\",\"repetition\":1}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"dev-a\",\"operation_id\":\"pareto-final-cost:iteration:0:development\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"dev-a\",\"operation_id\":\"pareto-final-cost:iteration:0:development\",\"repetition\":1}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"dev-b\",\"operation_id\":\"pareto-final-cost:iteration:0:development\",\"repetition\":0}",
+   "kind": "rollout"
+  },
+  {
+   "key": "{\"candidate_id\":\"sha256:5d0e7a13ddb80fcc79da12351da558001a94c120b8cf4fc1036327ae1139b4b3\",\"case_id\":\"dev-b\",\"operation_id\":\"pareto-final-cost:iteration:0:development\",\"repetition\":1}",
+   "kind": "rollout"
+  },
+  {
+   "key": "pareto-final-cost:deferred:sha256_e77e1e1588d45496517e4f0b426417224563dd5e796f9e9594125fa552981d02:reflect:attempt:1",
+   "kind": "session"
+  }
+ ],
+ "scenario": "final_selection_cost",
+ "schema_version": "autosaddler-v3-regression-golden/v1"
+}

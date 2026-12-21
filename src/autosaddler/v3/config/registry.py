@@ -205,6 +205,11 @@ def default_registry() -> Registry:
         gates=frozenset({"strict_improvement"}),
         final_selections=frozenset({"best_on_development"}),
     )
+    # ParetoSaddler registers its objective, gate, final selection and method; imported here, as the package
+    # imports the components and orchestrator (it imports numpy only when its screen runs).
+    from autosaddler.v3.methods.paretosaddler.policies import register as register_paretosaddler
+
+    register_paretosaddler(registry)
     return registry
 
 

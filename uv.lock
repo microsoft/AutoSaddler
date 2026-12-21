@@ -187,12 +187,16 @@ dependencies = [
 
 [package.optional-dependencies]
 dev = [
+    { name = "numpy" },
     { name = "pytest" },
     { name = "ruff" },
 ]
 meta-are-setup = [
     { name = "datasets" },
     { name = "huggingface-hub", extra = ["hf-xet"] },
+]
+pareto = [
+    { name = "numpy" },
 ]
 
 [package.metadata]
@@ -205,12 +209,14 @@ requires-dist = [
     { name = "huggingface-hub", extras = ["hf-xet"], marker = "extra == 'meta-are-setup'", specifier = ">=1.20.1" },
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "litellm", specifier = ">=1.64.0" },
+    { name = "numpy", marker = "extra == 'dev'", specifier = ">=2.0" },
+    { name = "numpy", marker = "extra == 'pareto'", specifier = ">=2.0" },
     { name = "pytest", marker = "extra == 'dev'" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.3.0" },
     { name = "tqdm", specifier = ">=4.66.1" },
 ]
-provides-extras = ["dev", "meta-are-setup"]
+provides-extras = ["dev", "pareto", "meta-are-setup"]
 
 [[package]]
 name = "certifi"

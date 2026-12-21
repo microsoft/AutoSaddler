@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 
-from autosaddler.v3.core.domain import JsonValue
+from autosaddler.v3.core.domain import JsonValue, sha256_digest
 from autosaddler.v3.core.ports import ScenarioComponents
 from autosaddler.v3.harness.git import GitHarnessSpace
 from autosaddler.v3.prompting.assets import prompt_source_entities
 from autosaddler.v3.prompting.curriculum import CurriculumSupport
+from autosaddler.v3.prompting.pareto import ParetoSupport
 from autosaddler.v3.plugins.meta_are.config import MetaARESettings
 from autosaddler.v3.plugins.meta_are.evaluator import MetaAREEvaluator
 from autosaddler.v3.plugins.meta_are.evidence import MetaAREEvidenceBuilder
@@ -22,8 +23,12 @@ from autosaddler.v3.plugins.meta_are.verification import MetaAREVerifier
 from autosaddler.v3.storage.local import LocalRunStore
 
 REQUIRED_CAPABILITIES = frozenset({"read_workspace", "edit_workspace", "run_commands", "load_skills"})
-# The method whose curriculum sessions this plugin renders with its own contracts (as the research branch did).
+# The methods whose sessions this plugin renders with benchmark-specific behaviour (as their research branches did).
 ACTIVESADDLER_METHOD = "activesaddler"
+PARETO_METHOD = "paretosaddler"
+# Plugin prompt folders used only by one method's variant; other runs do not record them.
+_CURRICULUM_PROMPTS = "curriculum"
+_PARETO_PROMPTS = "pareto"
 
 
 def build_meta_are_components(
@@ -70,29 +75,37 @@ def build_meta_are_components(
         process_completion_grace_seconds=resolved.process_completion_grace_seconds,
         max_concurrent=resolved.max_concurrent,
     )
-    evaluator = MetaAREEvaluator(
-        harness_space=harness,
-        runner=runner,
-        evaluator_fingerprint=f"meta-are/v1:{resolved.execution_fingerprint}",
-        artifact_root=run_dir,
-        infrastructure_retries=resolved.infrastructure_retries,
-        timeout_without_complete_usage=resolved.timeout_without_complete_usage,
-    )
-    prompt_pack = MetaAREPromptPack(
-        store=store,
-        writable_paths=resolved.writable_paths,
-        capability_phase_iterations=resolved.capability_phase_iterations,
-        capability_transition_mode=resolved.capability_transition_mode or "iterations",
-        capability_phase_max_iterations=resolved.capability_phase_max_iterations,
-        train_case_ids=tuple(case.case_id for case in train_cases),
-    )
+
+    def evaluator(*, pareto: bool = False) -> MetaAREEvaluator:
+        return MetaAREEvaluator(
+            harness_space=harness,
+            runner=runner,
+            evaluator_fingerprint=f"meta-are/v1:{resolved.execution_fingerprint}",
+            artifact_root=run_dir,
+            infrastructure_retries=resolved.infrastructure_retries,
+            timeout_without_complete_usage=resolved.timeout_without_complete_usage,
+            single_key_retries=pareto,
+            cached_input_summary=pareto,
+        )
+
+    def prompt_pack(pareto: ParetoSupport | None = None) -> MetaAREPromptPack:
+        return MetaAREPromptPack(
+            store=store,
+            writable_paths=resolved.writable_paths,
+            capability_phase_iterations=resolved.capability_phase_iterations,
+            capability_transition_mode=resolved.capability_transition_mode or "iterations",
+            capability_phase_max_iterations=resolved.capability_phase_max_iterations,
+            train_case_ids=tuple(case.case_id for case in train_cases),
+            pareto=pareto,
+        )
+
     components = ScenarioComponents(
         name="meta_are",
         version="1",
         harness_space=harness,
-        evaluator=evaluator,
+        evaluator=evaluator(),
         evidence_builder=MetaAREEvidenceBuilder(store=store),
-        prompt_pack=prompt_pack,
+        prompt_pack=prompt_pack(),
         train_cases=train_cases,
         development_cases=development_cases,
         required_capabilities=REQUIRED_CAPABILITIES,
@@ -100,16 +113,42 @@ def build_meta_are_components(
         resolved_entities=_resolved_entities(resolved, train_cases, development_cases),
         task_agent_usage=True,
     )
-    return with_method_variants(components, store=store)
+    return with_method_variants(
+        components,
+        store=store,
+        pareto_evaluator=lambda: evaluator(pareto=True),
+        pareto_prompt_pack=prompt_pack,
+    )
 
 
-def with_method_variants(components: ScenarioComponents, *, store: LocalRunStore) -> ScenarioComponents:
-    """Add Meta-ARE's variants for the methods it renders with benchmark-specific behaviour.
+def with_method_variants(
+    components: ScenarioComponents,
+    *,
+    store: LocalRunStore,
+    pareto_evaluator: Callable[[], object] | None = None,
+    pareto_prompt_pack: Callable[[ParetoSupport], MetaAREPromptPack] | None = None,
+) -> ScenarioComponents:
+    """Add Meta-ARE's variants for the methods it renders with benchmark-specific behaviour, as their research
+    branches did. Runs of other methods keep the components unchanged.
 
-    ActiveSaddler: the curriculum sessions (``extract_patterns``, ``decide_arm``, ``score_arms``) end with Meta-ARE's
-    own response contracts (``curriculum/prompts/``) and use the research branch's Meta-ARE output schema versions;
-    the run records those contracts with the curriculum's provenance. The method's ``CurriculumSupport`` builds the
-    prompt pack and the provenance from them. Runs of other methods keep the components unchanged.
+    ActiveSaddler (with the method's ``CurriculumSupport``): the curriculum sessions (``extract_patterns``,
+    ``decide_arm``, ``score_arms``) end with Meta-ARE's own response contracts (``curriculum/prompts/``) and use the
+    research branch's Meta-ARE output schema versions; the run records those contracts with the curriculum's
+    provenance. The support builds the prompt pack and the provenance from them.
+
+    ParetoSaddler (with the method's ``ParetoSupport``), Meta-ARE as the ParetoSaddler research branch ran it:
+
+    * The prompt pack renders the Pareto methodology and the Meta-ARE Pareto prompts, the preparation session, the
+      Pareto history fields and an ``objective_mode`` (see ``MetaAREPromptPack``).
+    * The training evidence reports each repetition's priced cost and task-agent model usage, the observed and the
+      requested repetitions.
+    * The evaluator reruns each invalid (case, repetition) alone after the first runner attempt, and the normalized
+      traces total cached input tokens.
+    * The provenance records the Pareto prompt sources and compositions.
+
+    The research branch made the evidence, retry and trace changes for every run; V3 makes them only for
+    ParetoSaddler. ``pareto_evaluator`` and ``pareto_prompt_pack`` build the variant's evaluator and prompt pack;
+    without them the components have no ParetoSaddler variant.
     """
 
     def variant(method: str, support: object) -> ScenarioComponents | None:
@@ -124,20 +163,61 @@ def with_method_variants(components: ScenarioComponents, *, store: LocalRunStore
                 prompt_pack=support.prompt_pack(components.prompt_pack, store, contracts),
                 resolved_entities={**components.resolved_entities, **provenance},
             )
+        if (
+            method == PARETO_METHOD
+            and isinstance(support, ParetoSupport)
+            and pareto_evaluator is not None
+            and pareto_prompt_pack is not None
+        ):
+            return replace(
+                components,
+                evaluator=pareto_evaluator(),  # type: ignore[arg-type]
+                evidence_builder=MetaAREEvidenceBuilder(
+                    store=store, pareto=support, repetitions=components.evaluation_repetitions
+                ),
+                prompt_pack=pareto_prompt_pack(support),
+                resolved_entities=_pareto_entities(components.resolved_entities, support),
+            )
         return None
 
     return replace(components, method_variant=variant)
 
 
+def _prompt_entities(*, exclude: tuple[str, ...]) -> dict[str, str | Mapping[str, JsonValue]]:
+    return prompt_source_entities(plugin_root=Path(__file__).parent, plugin_name="meta_are", exclude=exclude)
+
+
+def _pareto_entities(
+    entities: Mapping[str, object], support: ParetoSupport
+) -> dict[str, object]:
+    """The provenance of the ParetoSaddler variant: every prompt source it renders, and its compositions."""
+    all_sources = _prompt_entities(exclude=(_CURRICULUM_PROMPTS,))
+    result = dict(entities)
+    inventory = dict(all_sources["resolved/prompts/assets.json"])  # type: ignore[arg-type]
+    assets = list(inventory["assets"])  # type: ignore[arg-type]
+    for source, text in support.methodology_sources().items():
+        resolved_path = f"resolved/prompts/sources/{source}"
+        result[resolved_path] = text
+        assets.append(
+            {
+                "source": source,
+                "resolved_path": resolved_path,
+                "sha256": sha256_digest(text),
+                "bytes": len(text.encode("utf-8")),
+            }
+        )
+    inventory["assets"] = sorted(assets, key=lambda asset: asset["source"])
+    result.update({key: value for key, value in all_sources.items() if key.startswith("resolved/prompts/sources/")})
+    result["resolved/prompts/assets.json"] = inventory
+    result["resolved/prompts/compositions.json"] = meta_are_prompt_composition_entity(support)
+    return result
+
+
 def _resolved_entities(settings, train_cases, development_cases):
     return {
-        # The curriculum/ contracts are recorded only by the ActiveSaddler variant (see with_method_variants), so
-        # the prompt provenance of every other run stays as it was.
-        **prompt_source_entities(
-            plugin_root=Path(__file__).parent,
-            plugin_name="meta_are",
-            exclude=("curriculum",),
-        ),
+        # The curriculum/ and pareto/ prompts are recorded only by the ActiveSaddler and ParetoSaddler variants (see
+        # with_method_variants), so the prompt provenance of every other run stays as it was.
+        **_prompt_entities(exclude=(_CURRICULUM_PROMPTS, _PARETO_PROMPTS)),
         "resolved/prompts/compositions.json": meta_are_prompt_composition_entity(),
         "resolved/sources/harness.json": {
             "type": "git",

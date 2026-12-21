@@ -256,3 +256,21 @@ def test_settings_reject_mutation_scope_expansion(tmp_path: Path) -> None:
             {**mapping, "writable_paths": writable_paths},
             base_dir=tmp_path,
         )
+
+def test_settings_accept_the_research_scope_but_not_a_mix_of_scopes(tmp_path: Path) -> None:
+    """ParetoSaddler's research configs widened the agent user interface module to the whole apps package."""
+    from autosaddler.v3.plugins.meta_are.config import MetaARESettings
+
+    mapping, _ = _settings_mapping(tmp_path)
+    research = [
+        "are/simulation/apps" if path == "are/simulation/apps/agent_user_interface.py" else path
+        for path in mapping["writable_paths"]
+    ]
+    settings = MetaARESettings.from_mapping({**mapping, "writable_paths": research}, base_dir=tmp_path)
+    assert "are/simulation/apps" in [path.as_posix() for path in settings.writable_paths]
+
+    with pytest.raises(ValueError, match="writable|mutation scope"):
+        MetaARESettings.from_mapping(
+            {**mapping, "writable_paths": [*mapping["writable_paths"], "are/simulation/apps"]},
+            base_dir=tmp_path,
+        )

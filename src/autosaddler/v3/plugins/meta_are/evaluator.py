@@ -26,13 +26,22 @@ class IncompleteMetaAREResultsError(ValueError):
 
 
 class MetaAREResultNormalizer:
-    def __init__(self, *, evaluator_fingerprint: str, timeout_without_complete_usage: str = "task_failure") -> None:
+    def __init__(
+        self,
+        *,
+        evaluator_fingerprint: str,
+        timeout_without_complete_usage: str = "task_failure",
+        cached_input_summary: bool = False,
+    ) -> None:
+        """``cached_input_summary``: the normalized trace's usage summaries also total the cached input tokens
+        (``None`` when a call did not report them), as the ParetoSaddler research branch recorded them."""
         if not evaluator_fingerprint:
             raise ValueError("Meta-ARE evaluator fingerprint must be non-empty")
         if timeout_without_complete_usage not in {"task_failure", "execution_error"}:
             raise ValueError("timeout_without_complete_usage must be task_failure or execution_error")
         self.evaluator_fingerprint = evaluator_fingerprint
         self.timeout_without_complete_usage = timeout_without_complete_usage
+        self.cached_input_summary = cached_input_summary
 
     def normalize(
         self,
@@ -117,11 +126,12 @@ class MetaAREResultNormalizer:
             model_usage = _model_usage_records(hf_value, lite_value)
             task_agent_usage = [item for item in model_usage if item["role"] == "task_agent"]
             judge_usage = [item for item in model_usage if item["role"] == "judge"]
-            if (
+            timeout_missing_cost = (
                 scenario_timed_out
                 and self.timeout_without_complete_usage == "execution_error"
                 and not _complete_task_agent_usage(task_agent_usage)
-            ):
+            )
+            if timeout_missing_cost:
                 # The timeout cannot count as a valid result whose cost is unaccounted; the bounded infrastructure
                 # retries rerun it.
                 disposition = "execution_error"
@@ -143,8 +153,8 @@ class MetaAREResultNormalizer:
                             ),
                             "interactions": _interactions(lite_value),
                             "usage": {
-                                "task_agent": _usage_summary(task_agent_usage),
-                                "judge": _usage_summary(judge_usage),
+                                "task_agent": _usage_summary(task_agent_usage, self.cached_input_summary),
+                                "judge": _usage_summary(judge_usage, self.cached_input_summary),
                             },
                             "trace_digests": {
                                 "hf": sha256_digest(hf_path.read_bytes()),
@@ -177,6 +187,7 @@ class MetaAREResultNormalizer:
                     attempts=1,
                     cost=Cost(rollouts=1),
                     metadata={
+                        **({"incomplete_reason": "scenario_timeout_incomplete_cost"} if timeout_missing_cost else {}),
                         "producer_status": str(status),
                         "has_exception": has_exception,
                         "producer_run_number": metadata.get("run_number"),
@@ -206,9 +217,15 @@ class MetaAREEvaluator:
         artifact_root: Path,
         infrastructure_retries: int,
         timeout_without_complete_usage: str = "task_failure",
+        single_key_retries: bool = False,
+        cached_input_summary: bool = False,
     ) -> None:
+        """``single_key_retries``: after the first runner attempt, rerun each invalid (case, repetition) alone, with
+        one repetition, concurrency 1 and its own attempt counter under ``single-retries/<key digest>/``, as the
+        ParetoSaddler research branch did. Off by default (the whole affected cases are rerun together)."""
         if infrastructure_retries < 0:
             raise ValueError("Meta-ARE infrastructure retries cannot be negative")
+        self.single_key_retries = single_key_retries
         self.harness_space = harness_space
         self.runner = runner
         self.artifact_root = artifact_root.resolve()
@@ -216,6 +233,7 @@ class MetaAREEvaluator:
         self.normalizer = MetaAREResultNormalizer(
             evaluator_fingerprint=evaluator_fingerprint,
             timeout_without_complete_usage=timeout_without_complete_usage,
+            cached_input_summary=cached_input_summary,
         )
         self.fingerprint = evaluator_fingerprint
 
@@ -251,22 +269,44 @@ class MetaAREEvaluator:
                 context.repetitions,
                 latest,
             )
+            retry_key: tuple[str, int] | None = None
+            runner_repetitions = context.repetitions
+            attempt_root = context.artifact_dir
+            if self.single_key_retries and runner_attempt_number > 1:
+                runner_attempt_number, retry_key, attempt_root = _single_retry_request(
+                    context.artifact_dir, invalid_keys, case_by_id, latest, runner_attempt_number
+                )
+                current_retry_cases = (case_by_id[retry_key[0]],)
+                runner_repetitions = 1
             if runner_attempt_number > maximum_attempts:
+                if self.single_key_retries:
+                    raise RuntimeError(
+                        f"Meta-ARE evaluation retained invalid keys after bounded retries: {sorted(invalid_keys)}"
+                    )
                 raise RuntimeError(
                     f"Meta-ARE evaluation exhausted infrastructure retries for keys: {sorted(invalid_keys)}"
                 )
-            attempt_dir = context.artifact_dir / f"runner-attempt-{runner_attempt_number:03d}"
+            attempt_dir = attempt_root / f"runner-attempt-{runner_attempt_number:03d}"
             retry_cases = _runner_request_cases(
                 attempt_dir,
                 case_by_id,
                 current_retry_cases,
-                context.repetitions,
+                runner_repetitions,
             )
-            runner_keys = {
-                (case.case_id, repetition) for case in retry_cases for repetition in range(context.repetitions)
-            }
+            runner_keys = (
+                {retry_key}
+                if retry_key is not None
+                else {(case.case_id, repetition) for case in retry_cases for repetition in range(context.repetitions)}
+            )
             durable_completion = (attempt_dir / "completion.json").is_file()
-            accounting_keys = runner_keys - latest.keys() if durable_completion else runner_keys
+            if not durable_completion:
+                accounting_keys = runner_keys
+            elif self.single_key_retries:
+                accounting_keys = {
+                    key for key in runner_keys if key not in latest or latest[key].attempts < runner_attempt_number
+                }
+            else:
+                accounting_keys = runner_keys - latest.keys()
             active_attempts: dict[tuple[str, int], tuple[str, int]] = {}
             for case_id, repetition in sorted(accounting_keys):
                 pending = context.attempt_sink.pending(
@@ -287,13 +327,14 @@ class MetaAREEvaluator:
                 run_result = self.runner.run(
                     materialized=materialized,
                     cases=retry_cases,
-                    repetitions=context.repetitions,
+                    repetitions=runner_repetitions,
                     attempt_dir=attempt_dir,
+                    **({"max_concurrent": 1} if retry_key is not None else {}),
                 )
             except (subprocess.TimeoutExpired, RuntimeError) as error:
                 _write_infrastructure_error(attempt_dir, error)
                 _fail_attempts(context, active_attempts, type(error).__name__)
-                if runner_attempt_number >= maximum_attempts:
+                if retry_key is None and runner_attempt_number >= maximum_attempts:
                     raise RuntimeError("Meta-ARE benchmark failed after bounded infrastructure retries") from error
                 continue
             except Exception:
@@ -306,15 +347,23 @@ class MetaAREEvaluator:
                     lite_trace_dir=run_result.lite_trace_dir,
                     candidate_id=candidate.candidate_id,
                     requested_cases=retry_cases,
-                    repetitions=context.repetitions,
-                    artifact_dir=(context.artifact_dir / f"normalized/attempt-{runner_attempt_number:03d}"),
+                    repetitions=runner_repetitions,
+                    artifact_dir=(
+                        attempt_dir / "normalized"
+                        if retry_key is not None
+                        else context.artifact_dir / f"normalized/attempt-{runner_attempt_number:03d}"
+                    ),
                     artifact_root=self.artifact_root,
                     allow_incomplete=True,
                 )
             except Exception:
                 _fail_attempts(context, active_attempts, "invalid_result")
                 raise
-            by_key = {(observation.case_id, observation.repetition): observation for observation in normalized}
+            # A single retry runs its key as repetition 0; it is recorded under the key's own repetition.
+            by_key = {
+                (observation.case_id, retry_key[1] if retry_key is not None else observation.repetition): observation
+                for observation in normalized
+            }
             returned_keys = active_attempts.keys() & by_key.keys()
             missing_keys = active_attempts.keys() - by_key.keys()
             for key in sorted(returned_keys):
@@ -329,7 +378,7 @@ class MetaAREEvaluator:
                     candidate_id=observation.candidate_id,
                     case_id=observation.case_id,
                     split=observation.split,
-                    repetition=observation.repetition,
+                    repetition=key[1],
                     disposition=observation.disposition,
                     score=observation.score,
                     evaluator_fingerprint=self.fingerprint,
@@ -352,12 +401,12 @@ class MetaAREEvaluator:
                     {key: active_attempts[key] for key in missing_keys},
                     "incomplete_result",
                 )
-                if runner_attempt_number >= maximum_attempts:
+                if retry_key is None and runner_attempt_number >= maximum_attempts:
                     raise RuntimeError(
                         "Meta-ARE benchmark returned incomplete results after bounded retries"
                     ) from error
                 continue
-            if runner_attempt_number >= maximum_attempts:
+            if retry_key is None and runner_attempt_number >= maximum_attempts:
                 remaining = _invalid_keys(cases, context.repetitions, latest)
                 if remaining:
                     raise RuntimeError(
@@ -377,6 +426,24 @@ class MetaAREEvaluator:
                 kind="meta-are-evaluation-directory",
             ),
         )
+
+
+def _single_retry_request(
+    artifact_dir: Path,
+    invalid_keys: set[tuple[str, int]],
+    case_by_id: Mapping[str, Case],
+    latest: Mapping[tuple[str, int], Observation],
+    minimum_attempt: int,
+) -> tuple[int, tuple[str, int], Path]:
+    """The next single retry: the invalid key with the fewest attempts (then the smallest key), its attempt number
+    and its own attempt root."""
+    requests = []
+    for key in sorted(invalid_keys):
+        root = artifact_dir / "single-retries" / sha256_digest(canonical_json(list(key))).removeprefix("sha256:")
+        mapped_latest = {(key[0], 0): latest[key]} if key in latest else {}
+        number = max(minimum_attempt, _runner_attempt_number(root, (case_by_id[key[0]],), 1, mapped_latest))
+        requests.append((number, key, root))
+    return min(requests, key=lambda request: (request[0], request[1]))
 
 
 def _runner_request_cases(
@@ -669,14 +736,21 @@ def _complete_task_agent_usage(records: Sequence[Mapping[str, object]]) -> bool:
     )
 
 
-def _usage_summary(records: Sequence[Mapping[str, object]]) -> dict[str, int]:
-    return {
+def _usage_summary(records: Sequence[Mapping[str, object]], cached_input: bool = False) -> dict[str, int | None]:
+    summary: dict[str, int | None] = {
         "calls": len(records),
         "input_tokens": sum(int(item["input_tokens"]) for item in records),
         "output_tokens": sum(int(item["output_tokens"]) for item in records),
         "reasoning_tokens": sum(int(item["reasoning_tokens"]) for item in records),
         "total_tokens": sum(int(item["input_tokens"]) + int(item["output_tokens"]) for item in records),
     }
+    if cached_input and any("cached_input_tokens" in item for item in records):
+        summary["cached_input_tokens"] = (
+            sum(int(item["cached_input_tokens"]) for item in records)
+            if all(item.get("cached_input_tokens") is not None for item in records)
+            else None
+        )
+    return summary
 
 
 def _usage_from_record(value: object) -> Usage:

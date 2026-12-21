@@ -695,6 +695,82 @@ def test_meta_are_uses_its_activesaddler_variant_only_for_activesaddler(tmp_path
         assert (active.store.run_dir / name).read_text() == (default.store.run_dir / name).read_text()
 
 
+def _paretosaddler_config(config_path: Path) -> Path:
+    """The integration fixture with ParetoSaddler and the research branch's mutation scope."""
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config["method"] = {"type": "paretosaddler"}
+    settings = config["scenario"]["settings"]
+    settings["writable_paths"][3] = "are/simulation/apps"
+    settings["timeout_without_complete_usage"] = "execution_error"
+    config["optimization"].update(
+        {
+            "objective": {
+                "type": "score_and_cost",
+                "settings": {
+                    "pricing": {
+                        "input_usd_per_million": 5.0,
+                        "cached_input_usd_per_million": 0.5,
+                        "output_usd_per_million": 30.0,
+                    }
+                },
+            },
+            "gate": {"type": "pareto_screen"},
+            "final_selection": {"type": "pareto", "settings": {"mode": "pareto"}},
+        }
+    )
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return config_path
+
+
+def test_meta_are_uses_its_paretosaddler_variant_only_for_paretosaddler(tmp_path: Path) -> None:
+    """ParetoSaddler runs get the research branch's Meta-ARE behaviour; other methods keep the plugin unchanged."""
+    pytest.importorskip("numpy")
+    registry = default_registry()
+    registry.providers["scripted_meta_are"] = lambda **_kwargs: ScriptedMetaAREProvider()
+
+    (tmp_path / "default").mkdir()
+    (tmp_path / "pareto").mkdir()
+    default = build_runtime(_write_integration_fixture(tmp_path / "default"), run_id="default", registry=registry)
+    assert default.scenario.method is None
+    assert default.scenario.method_variant is not None
+    assert not default.scenario.evaluator.single_key_retries
+    assert not default.scenario.evaluator.normalizer.cached_input_summary
+    assert default.scenario.prompt_pack.pareto is None
+    assert default.scenario.evidence_builder.pareto is None
+    default_sources = json.loads((default.store.run_dir / "resolved/prompts/assets.json").read_text())["assets"]
+    assert not [item for item in default_sources if "pareto" in item["source"]]
+    compositions = json.loads((default.store.run_dir / "resolved/prompts/compositions.json").read_text())
+    assert sorted(compositions["compositions"]) == [
+        "diagnose_patch.capability",
+        "diagnose_patch.steering",
+        "evolve",
+        "reflect",
+    ]
+
+    config_path = _paretosaddler_config(_write_integration_fixture(tmp_path / "pareto"))
+    pareto = build_runtime(config_path, run_id="pareto", registry=registry)
+    assert pareto.scenario.method == "paretosaddler"
+    assert pareto.scenario.evaluator.single_key_retries
+    assert pareto.scenario.evaluator.normalizer.cached_input_summary
+    assert pareto.scenario.evaluator.normalizer.timeout_without_complete_usage == "execution_error"
+    assert pareto.scenario.prompt_pack.pareto is pareto.recipe.method_support
+    assert pareto.scenario.evidence_builder.pareto is pareto.recipe.method_support
+    assert pareto.scenario.evidence_builder.repetitions == 1
+    # The Meta-ARE variant renders the method's sessions; the generic prompt overlay does not wrap it.
+    assert pareto.orchestrator.scenario.prompt_pack is pareto.scenario.prompt_pack
+    sources = {
+        item["source"]
+        for item in json.loads((pareto.store.run_dir / "resolved/prompts/assets.json").read_text())["assets"]
+    }
+    assert {
+        "plugins/meta_are/pareto/prompts/evolve.md",
+        "methods/paretosaddler/methodology/system/optimizer-invariants.md",
+        "methods/paretosaddler/methodology/skills/history-analysis/SKILL.md",
+    } <= sources
+    compositions = json.loads((pareto.store.run_dir / "resolved/prompts/compositions.json").read_text())
+    assert "pareto.evolve.steering" in compositions["compositions"]
+
+
 def _write_integration_fixture(
     tmp_path: Path,
     *,
