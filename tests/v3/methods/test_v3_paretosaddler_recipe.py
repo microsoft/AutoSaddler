@@ -533,6 +533,21 @@ def test_registry_runs_paretosaddler_and_records_its_recipe(tmp_path: Path) -> N
     assert result.selected_candidate_id == runtime.store.read_json("result.json")["current_candidate_id"]
 
 
+def test_resuming_a_completed_run_keeps_its_pareto_projections(tmp_path: Path) -> None:
+    config = _config(tmp_path)
+    build_runtime(config, run_id="pareto-completed", registry=_registry()).orchestrator.run()
+    run_dir = tmp_path / "runs/pareto-completed"
+    snapshot = json.loads((run_dir / "snapshot.json").read_text())
+    dag = json.loads((run_dir / "evolution_dag.json").read_text())
+    assert "pareto" in snapshot and "archive_candidate_ids" in dag
+
+    resumed = build_runtime(config, run_id="pareto-completed", registry=_registry())
+    resumed.orchestrator.run()
+
+    assert json.loads((run_dir / "snapshot.json").read_text()) == snapshot
+    assert json.loads((run_dir / "evolution_dag.json").read_text()) == dag
+
+
 def test_registry_rejects_scenarios_without_task_agent_usage(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match=r"needs scenario features \['task_agent_usage'\]"):
         build_runtime(_config(tmp_path, scenario="fake"), run_id="no-usage", registry=_registry())
