@@ -273,8 +273,16 @@ class MetaAREEvaluator:
             runner_repetitions = context.repetitions
             attempt_root = context.artifact_dir
             if self.single_key_retries and runner_attempt_number > 1:
-                runner_attempt_number, retry_key, attempt_root = _single_retry_request(
+                requests = _single_retry_requests(
                     context.artifact_dir, invalid_keys, case_by_id, latest, runner_attempt_number
+                )
+                # A key without attempts left fails the evaluation now, before other keys' retries are paid for.
+                if any(request[0] > maximum_attempts for request in requests):
+                    raise RuntimeError(
+                        f"Meta-ARE evaluation retained invalid keys after bounded retries: {sorted(invalid_keys)}"
+                    )
+                runner_attempt_number, retry_key, attempt_root = min(
+                    requests, key=lambda request: (request[0], request[1])
                 )
                 current_retry_cases = (case_by_id[retry_key[0]],)
                 runner_repetitions = 1
@@ -428,22 +436,22 @@ class MetaAREEvaluator:
         )
 
 
-def _single_retry_request(
+def _single_retry_requests(
     artifact_dir: Path,
     invalid_keys: set[tuple[str, int]],
     case_by_id: Mapping[str, Case],
     latest: Mapping[tuple[str, int], Observation],
     minimum_attempt: int,
-) -> tuple[int, tuple[str, int], Path]:
-    """The next single retry: the invalid key with the fewest attempts (then the smallest key), its attempt number
-    and its own attempt root."""
+) -> list[tuple[int, tuple[str, int], Path]]:
+    """The next single retry of each invalid key: its attempt number, the key and its own attempt root. The next
+    retry is that of the key with the fewest attempts (then the smallest key)."""
     requests = []
     for key in sorted(invalid_keys):
         root = artifact_dir / "single-retries" / sha256_digest(canonical_json(list(key))).removeprefix("sha256:")
         mapped_latest = {(key[0], 0): latest[key]} if key in latest else {}
         number = max(minimum_attempt, _runner_attempt_number(root, (case_by_id[key[0]],), 1, mapped_latest))
         requests.append((number, key, root))
-    return min(requests, key=lambda request: (request[0], request[1]))
+    return requests
 
 
 def _runner_request_cases(

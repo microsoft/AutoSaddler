@@ -939,6 +939,34 @@ def test_meta_are_single_retries_preserve_success_across_retry_rounds(tmp_path: 
         assert recovered[-1]["disposition"] == "task_failure"
 
 
+def test_meta_are_single_retries_stop_when_a_key_has_no_attempts_left(tmp_path: Path) -> None:
+    """Once one invalid key has used its attempts the evaluation fails, without paying for the other keys'
+    retries."""
+    pytest.importorskip("numpy")
+    config_path = _single_retry_config(tmp_path, infrastructure_retries=1)
+
+    class SecondRunInvalid(ScriptedMetaARERunner):
+        def run(self, **kwargs):
+            result = super().run(**kwargs)
+            if len(self.calls) == 2:
+                rows = [json.loads(line) for line in result.raw_results.read_text().splitlines()]
+                for row in rows:
+                    row["metadata"]["has_exception"] = True
+                result.raw_results.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            return result
+
+    runner = SecondRunInvalid(invalid_attempts=1, cached_input_tokens=3)
+    registry = default_registry()
+    registry.providers["scripted_meta_are"] = lambda **_kwargs: ScriptedMetaAREProvider()
+    runtime = build_runtime(config_path, run_id="single-retry-exhausted", registry=registry)
+    runtime.scenario.evaluator.runner = runner
+    with pytest.raises(RuntimeError, match="retained invalid keys after bounded retries"):
+        runtime.orchestrator.run()
+    # Repetition 0 failed its single retry, its last attempt; repetitions 1 and 2 are not retried.
+    assert runner.execution_settings == [(3, None), (1, 1)]
+    assert _attempt_keys(runtime.store) == [(0, 1), (1, 1), (2, 1), (0, 2)]
+
+
 def _write_integration_fixture(
     tmp_path: Path,
     *,
