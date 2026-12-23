@@ -93,7 +93,8 @@ candidate, and every iteration starts from it. `configs/v3/meta_are_paretosaddle
 GAIA2 example and `configs/v3/meta_are_paretosaddler_full.yaml` mirrors the research branch's full GAIA2 run;
 prepare and run them as in the [GAIA2 section](#gaia2-meta-are). Both pin the Meta-ARE revision that reports
 cached input tokens and use the research branch's mutation scope (`are/simulation/apps` instead of only its
-`agent_user_interface.py`).
+`agent_user_interface.py`). That scope is for ParetoSaddler runs only: a Meta-ARE config of another method that uses
+it is rejected.
 
 Install the optional numpy dependency, which the screen uses:
 
@@ -233,7 +234,7 @@ It differs by design in these ways:
 | Meta-ARE's Pareto methodology was shared (`prompting/methodology/pareto`) | It belongs to the method (`methods/paretosaddler/methodology`); its texts are the same except that the system invariants put "use the fixed current" before "sample training cases" |
 | A `ParetoArchiveUpdated` event | An `ExtensionStateChanged` event (namespace `autosaddler.pareto.archive`) |
 | `final_selection: pareto` selected no single candidate | `final_selection` mode `pareto` selects the current member (so `evolution_dag.json` marks it `selected` rather than `current`); the archive is recorded either way |
-| Pareto mode was detected from the acceptance policy or from Pareto events, and some changes (single-key retries, the evidence cost fields, cached input in the usage summary, rejecting a failed preparation that changed its workspace) applied to every run | The method is chosen by `method.type`, and its objective, gate and final selection are named in `optimization`; all of the research branch's Pareto behaviour applies only to ParetoSaddler runs, through the recipe and the plugin's variant |
+| Pareto mode was detected from the acceptance policy or from Pareto events, and some changes (single-key retries, the evidence cost fields, cached input in the usage summary, rejecting a failed preparation that changed its workspace, the wider Meta-ARE mutation scope) applied to every run | The method is chosen by `method.type`, and its objective, gate and final selection are named in `optimization`; all of the research branch's Pareto behaviour applies only to ParetoSaddler runs, through the recipe and the plugin's variant (the Meta-ARE mutation scope `are/simulation/apps` is rejected for other methods) |
 | `Cost` records gained `cached_input_tokens` and `uncached_input_tokens` (for every method; set only on Meta-ARE observations the plugin priced) | `Cost` is unchanged; the split is kept in the task agent's usage records and in ParetoSaddler's training evidence |
 | A candidate finalized again (for example a preparation that reproduced a declined child) replaced its node in `evolution_dag.json`, dropping its iteration and development aggregate | The node keeps the fields it was first recorded with |
 | A batch run of the working harness with an observation without a positive task-agent cost failed the run at the screen, after the diagnosis session and the child's batch run (an iteration whose diagnosis changed nothing went on) | The run fails right after that batch run, before the diagnosis session; `.autosaddler/pareto/training_costs.json` always lists every observation |

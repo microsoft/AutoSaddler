@@ -176,6 +176,9 @@ class ScenarioComponents:
     # The method these components were adapted to, by ``method_variant`` or by the method's prompt overlay (``None``:
     # not adapted).
     method: str | None = None
+    # The only method these components may run with (``None``: any). A benchmark sets it for settings that only that
+    # method's research branch used (for example Meta-ARE's wider ParetoSaddler mutation scope).
+    required_method: str | None = None
 
     def __post_init__(self) -> None:
         if not self.name or not self.version:

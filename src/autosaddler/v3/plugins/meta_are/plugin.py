@@ -10,7 +10,7 @@ from autosaddler.v3.harness.git import GitHarnessSpace
 from autosaddler.v3.prompting.assets import prompt_source_entities
 from autosaddler.v3.prompting.curriculum import CurriculumSupport
 from autosaddler.v3.prompting.pareto import ParetoSupport
-from autosaddler.v3.plugins.meta_are.config import MetaARESettings
+from autosaddler.v3.plugins.meta_are.config import RESEARCH_WRITABLE_PATHS, MetaARESettings
 from autosaddler.v3.plugins.meta_are.evaluator import MetaAREEvaluator
 from autosaddler.v3.plugins.meta_are.evidence import MetaAREEvidenceBuilder
 from autosaddler.v3.plugins.meta_are.prompt_pack import (
@@ -112,6 +112,8 @@ def build_meta_are_components(
         evaluation_repetitions=resolved.repetitions,
         resolved_entities=_resolved_entities(resolved, train_cases, development_cases),
         task_agent_usage=True,
+        # The ParetoSaddler research branch's mutation scope (every app) is for ParetoSaddler runs only.
+        required_method=PARETO_METHOD if resolved.writable_paths == RESEARCH_WRITABLE_PATHS else None,
     )
     return with_method_variants(
         components,

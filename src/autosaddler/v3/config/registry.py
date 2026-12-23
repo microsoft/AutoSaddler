@@ -437,6 +437,11 @@ def build_runtime(
     provider = provider_factory(ledger=ledger, settings=config.provider.settings)
     # A benchmark with its own variant for the method uses it; record the variant's provenance. The features the
     # method needs are those of the components the run uses.
+    if scenario.required_method is not None and scenario.required_method != recipe.method:
+        raise ValueError(
+            f"{scenario.name!r} with these settings runs only with method {scenario.required_method!r}, "
+            f"not {config.method.type!r}"
+        )
     scenario = adapt_scenario(scenario, recipe)
     missing_features = sorted(feature for feature in recipe.scenario_features if not getattr(scenario, feature))
     if missing_features:

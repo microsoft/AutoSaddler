@@ -799,6 +799,23 @@ def test_meta_are_uses_its_paretosaddler_variant_only_for_paretosaddler(tmp_path
     assert "pareto.evolve.steering" in compositions["compositions"]
 
 
+@pytest.mark.parametrize("method", ["autosaddler", "activesaddler"])
+def test_meta_are_research_mutation_scope_is_for_paretosaddler_only(tmp_path: Path, method: str) -> None:
+    """The ParetoSaddler research branch's mutation scope (every app under ``are/simulation/apps``) is rejected for
+    the other methods, which keep the approved scope."""
+    config_path = _write_integration_fixture(tmp_path)
+    if method == "activesaddler":
+        config_path = _activesaddler_config(config_path)
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config["scenario"]["settings"]["writable_paths"][3] = "are/simulation/apps"
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    registry = default_registry()
+    registry.providers["scripted_meta_are"] = lambda **_kwargs: ScriptedMetaAREProvider()
+
+    with pytest.raises(ValueError, match="runs only with method 'paretosaddler', not '" + method):
+        build_runtime(config_path, run_id="research-scope", registry=registry)
+
+
 def _single_retry_config(tmp_path: Path, *, infrastructure_retries: int) -> Path:
     """A ParetoSaddler run (single-key retries) that stops after the seed's development evaluation of three
     repetitions."""
