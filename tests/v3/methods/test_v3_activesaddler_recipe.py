@@ -379,6 +379,111 @@ def test_resume_reaches_the_same_curriculum_state(tmp_path: Path) -> None:
     assert changes(resumed.store) == changes(complete.store)
 
 
+_RESUME_OPTIONS = {
+    "session_timeouts": {"evolve": 30, "select": 30, "diagnose_patch": 30, "reflect": 30},
+    "session_retries": 0,
+}
+_RUN_LIFECYCLE = {"RunStarted", "RunResumed", "RunInterrupted", "RunFailed"}
+
+
+def _crash_then_resume(config: Path, crash_at: int):
+    def crash(event) -> None:
+        if event.sequence == crash_at:
+            raise KeyboardInterrupt
+
+    runtime = build_runtime(config, run_id="activesaddler", transition_hook=crash)
+    with pytest.raises(KeyboardInterrupt):
+        Orchestrator(
+            store=runtime.store,
+            scenario=_scenario(runtime),
+            provider=CurriculumAnswers(FakeAgentProvider(runtime.ledger)),
+            recipe=runtime.recipe,
+            budget=runtime.policies.budget,
+            **_RESUME_OPTIONS,
+        ).run()
+    resumed = build_runtime(config, run_id="activesaddler")
+    Orchestrator(
+        store=resumed.store,
+        scenario=_scenario(resumed),
+        provider=CurriculumAnswers(FakeAgentProvider(resumed.ledger)),
+        recipe=resumed.recipe,
+        budget=resumed.policies.budget,
+        **_RESUME_OPTIONS,
+    ).run()
+    return resumed
+
+
+def _comparable_log(store) -> list[tuple[str, str, str]]:
+    """The event log without run lifecycle events and the values that depend on the process invocation."""
+    volatile = {"wall_seconds", "run_invocation_id"}
+    return [
+        (
+            event.event_type,
+            event.operation_id.split(":run:")[0],
+            canonical_json({key: value for key, value in event.payload.items() if key not in volatile}),
+        )
+        for event in store.events()
+        if event.event_type not in _RUN_LIFECYCLE
+    ]
+
+
+def _first_sequence(store, predicate) -> int:
+    return next(event.sequence for event in store.events() if predicate(event))
+
+
+_CRASH_POINTS = {
+    # Between the reflection's lessons and the extraction it schedules (the lessons hook has not run).
+    "lessons_recorded": lambda event: (
+        event.event_type == "ExtensionStateChanged" and event.payload.get("namespace") == "autosaddler.lessons"
+    ),
+    # After the lessons hook scheduled the extraction and before the reflection completes: the hook runs again.
+    "extraction_scheduled": lambda event: (
+        event.event_type == "DeferredWorkScheduled" and event.payload.get("session_kind") == "extract_patterns"
+    ),
+    # After the extraction recorded its patterns and before its observations: the extraction runs again.
+    "patterns_recorded": lambda event: (
+        event.event_type == "ExtensionStateChanged" and event.payload.get("change") == "patterns_extracted"
+    ),
+}
+
+
+@pytest.mark.parametrize("point", sorted(_CRASH_POINTS))
+def test_a_run_stopped_around_pattern_extraction_resumes_to_the_same_log(
+    tmp_path: Path, point: str, monkeypatch
+) -> None:
+    complete, _ = _run(tmp_path / "complete")
+    crash_at = _first_sequence(complete.store, _CRASH_POINTS[point])
+
+    from autosaddler.v3.methods.activesaddler.prompts import CurriculumPromptPack
+
+    rendered: list = []
+    session = CurriculumPromptPack.session
+
+    def recording(self, kind, context):
+        spec = session(self, kind, context)
+        if kind == "extract_patterns":
+            rendered.append(spec)
+        return spec
+
+    monkeypatch.setattr(CurriculumPromptPack, "session", recording)
+    resumed = _crash_then_resume(_config(tmp_path / "crash"), crash_at)
+
+    assert _comparable_log(resumed.store) == _comparable_log(complete.store)
+    # Every extraction session, rendered again on resume, is the session the run first asked for: the curriculum
+    # files do not include the patterns the extraction itself recorded.
+    from autosaddler.v3.core.serde import record
+
+    recorded = {
+        started.payload["iteration"]: resumed.store.read_json(started.payload["request"]["uri"])["spec"]
+        for started in resumed.store.events_of_type("SessionStarted")
+        if str(started.payload["logical_operation_id"]).endswith(":extract_patterns")
+    }
+    assert rendered
+    for spec in rendered:
+        iteration = json.loads(spec.workspace_files["session_context.json"])["iteration"]
+        assert json.loads(canonical_json(record(spec))) == recorded[iteration]
+
+
 # --- the failure rule (intentional change I-01) ---------------------------------------------------------------------
 
 
