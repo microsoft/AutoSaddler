@@ -846,11 +846,13 @@ def test_without_a_variant_for_the_method_the_components_and_the_prompt_overlay_
     overlay = TaggingOverlay()
     with_variant = _with_variant(scenario, log, for_method="other")
 
-    # A variant for another method keeps the components.
+    # A variant for another method keeps the components; the variant is asked once.
     recipe = dataclasses.replace(_recipe(Log()), method_support="support", prompt_overlay=overlay)
-    assert adapt_scenario(with_variant, recipe) is with_variant
+    declined = adapt_scenario(with_variant, recipe)
+    assert declined == dataclasses.replace(with_variant, method_variant=None) and declined.method is None
+    assert adapt_scenario(declined, recipe) is declined
     assert log.calls == [("toy", "support")]
-    assert uses_prompt_overlay(with_variant, recipe)
+    assert uses_prompt_overlay(declined, recipe)
 
     # A recipe without method_support never asks for a variant.
     plain = dataclasses.replace(_recipe(Log()), prompt_overlay=overlay)
