@@ -452,10 +452,6 @@ class ActiveSaddlerCurriculum:
     reflection; every decision is a pure function of the replayed events.
     """
 
-    namespace = CURRICULUM_NAMESPACE
-    prompt_overlay = CURRICULUM_PROMPT_OVERLAY
-    required_session_kinds: frozenset[str] = CURRICULUM_SESSION_KINDS
-
     def __init__(
         self,
         *,
