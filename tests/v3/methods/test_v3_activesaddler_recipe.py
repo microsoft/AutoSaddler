@@ -575,6 +575,56 @@ def test_pattern_extraction_includes_cases_with_any_failed_repetition() -> None:
     assert curriculum("mean_score_below_half").after_reflection(events, feedback, []) is None
 
 
+def test_the_curriculum_files_judge_split_repetitions_by_the_failure_rule() -> None:
+    """The per-case outcomes the curriculum shows come from the recorded evaluations under the configured rule."""
+    from autosaddler.v3.core.events import RunEvent
+    from autosaddler.v3.core.serde import record
+    from autosaddler.v3.methods.activesaddler.prompts import build_curriculum_bundle
+
+    def with_id(evaluation: Evaluation, digit: str) -> Evaluation:
+        values = {field: getattr(evaluation, field) for field in evaluation.__slots__}
+        return Evaluation(**{**values, "evaluation_id": "sha256:" + digit * 64})
+
+    # Two of three repetitions agree with the mean; one does not.
+    before = with_id(_evaluation({"mixed": [1.0, 1.0, 0.0], "steady": [1.0, 1.0, 1.0]}), "4")
+    after = with_id(_evaluation({"mixed": [1.0, 1.0, 1.0], "steady": [1.0, 0.0, 1.0]}), "5")
+    payloads = [
+        ("EvaluationCompleted", {"evaluation": record(before)}),
+        ("EvaluationCompleted", {"evaluation": record(after)}),
+        ("BatchSampled", {"iteration": 0, "case_ids": ["mixed", "steady"], "provenance": {"action": "unseen_draw"}}),
+        (
+            "DeferredWorkScheduled",
+            {
+                "owning_iteration": 0,
+                "session_kind": "reflect",
+                "candidate_id": "sha256:" + "3" * 64,
+                "train_before_case_scores": {"mixed": 2 / 3, "steady": 1.0},
+                "train_after_case_scores": {"mixed": 1.0, "steady": 2 / 3},
+                "task_selection_feedback": {
+                    "train_before_evaluation_id": before.evaluation_id,
+                    "train_after_evaluation_id": after.evaluation_id,
+                },
+            },
+        ),
+        ("IterationCompleted", {"iteration": 0, "outcome": "accepted"}),
+    ]
+    events = tuple(
+        RunEvent.create(
+            sequence=index + 1, run_id="run", event_type=event_type, operation_id=f"run:{index}", payload=payload
+        )
+        for index, (event_type, payload) in enumerate(payloads)
+    )
+    context = {"task_selection": {"ema_eta": 0.9}}
+
+    def statuses(rule: str) -> dict[str, str]:
+        files = build_curriculum_bundle(events, context, failure_rule=rule)
+        cases = json.loads(files[f"{CURRICULUM_ROOT}/cases.json"])["case_history_paths"]
+        return {case_id: json.loads(files[path])["evaluations"][0]["status"] for case_id, path in sorted(cases.items())}
+
+    assert statuses("any_unsuccessful") == {"mixed": "fixed", "steady": "regressed"}
+    assert statuses("mean_score_below_half") == {"mixed": "still_passing", "steady": "still_passing"}
+
+
 # --- no selectable cases --------------------------------------------------------------------------------------------
 
 

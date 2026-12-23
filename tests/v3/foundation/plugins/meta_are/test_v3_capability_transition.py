@@ -117,3 +117,50 @@ def test_full_coverage_requires_training_case_ids(tmp_path: Path) -> None:
             capability_phase_iterations=0,
             capability_transition_mode="full_coverage",
         )
+
+
+@pytest.mark.parametrize("max_iterations", [0, 30])
+def test_the_built_components_use_the_configured_transition(tmp_path: Path, max_iterations: int) -> None:
+    """The settings reach the prompt pack (with the training case IDs) and the recorded mutation scope."""
+    from autosaddler.v3.plugins.meta_are.plugin import build_meta_are_components
+
+    mapping, _ = _settings_mapping(tmp_path)
+    mapping.update(
+        {
+            "capability_phase_iterations": 0,
+            "capability_transition_mode": "full_coverage",
+            "capability_phase_max_iterations": max_iterations,
+        }
+    )
+    store = _store(tmp_path / "store")
+    components = build_meta_are_components(
+        settings=mapping, base_dir=tmp_path, run_dir=store.run_dir, store=store, ledger=None
+    )
+
+    pack = components.prompt_pack
+    assert pack.capability_transition_mode == "full_coverage"
+    assert pack.capability_phase_max_iterations == max_iterations
+    assert pack.train_case_ids == {"train-a", "train-b"}
+    scope = components.resolved_entities["resolved/mutation_scope.json"]
+    assert scope["capability_phase_iterations"] == 0
+    assert scope["capability_transition_mode"] == "full_coverage"
+    assert scope["capability_phase_max_iterations"] == max_iterations
+    # The transition switches once every training case was sampled in an earlier iteration.
+    _sample(store, 0, "train-a", "train-b")
+    assert pack.patch_phase(0) == "capability"
+    assert pack.patch_phase(1) == "steering"
+
+
+def test_the_built_components_keep_the_iteration_schedule_without_transition_keys(tmp_path: Path) -> None:
+    from autosaddler.v3.plugins.meta_are.plugin import build_meta_are_components
+
+    mapping, _ = _settings_mapping(tmp_path)
+    store = _store(tmp_path / "store")
+    components = build_meta_are_components(
+        settings=mapping, base_dir=tmp_path, run_dir=store.run_dir, store=store, ledger=None
+    )
+
+    assert components.prompt_pack.capability_transition_mode == "iterations"
+    scope = components.resolved_entities["resolved/mutation_scope.json"]
+    assert scope["capability_phase_iterations"] == 2
+    assert "capability_transition_mode" not in scope and "capability_phase_max_iterations" not in scope
