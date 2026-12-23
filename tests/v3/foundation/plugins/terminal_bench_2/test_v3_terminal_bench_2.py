@@ -799,6 +799,8 @@ def test_components_wire_the_harness_scope_and_record_the_benchmark(tmp_path: Pa
     )
 
     assert components.name == "terminal_bench_2"
+    # The evaluator records the task agent's token usage from each Harbor trial result.
+    assert components.selection_session and components.task_agent_usage
     assert components.harness_space.writable_paths == (PROJECT / "agents", PROJECT / "prompt-templates")
     benchmark = components.resolved_entities["resolved/benchmark.json"]
     assert benchmark["harbor_version"] == "0.3.0" and benchmark["model"] == "azure/gpt-5.5-20260424"
