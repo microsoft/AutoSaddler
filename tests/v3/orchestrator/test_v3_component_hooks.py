@@ -106,10 +106,61 @@ def test_hooks_cannot_replace_the_component_context(tmp_path: Path) -> None:
         _run(tmp_path, parent=AgentParentSelection(extra_context=lambda iteration, services: {"candidate_ids": []}))
 
 
-@pytest.mark.parametrize("namespace", ["autosaddler.", "../escape", ".hidden"])
+@pytest.mark.parametrize("namespace", ["autosaddler.", "../escape", ".hidden", "..\\escape", "a\\b", "a/b"])
 def test_extension_projections_reject_unsafe_namespaces(namespace: str) -> None:
     with pytest.raises(ValueError, match="Unsafe extension namespace"):
         _projection_name(namespace)
+
+
+def _plain_store(tmp_path: Path) -> LocalRunStore:
+    store = LocalRunStore(run_dir=tmp_path / "run", run_id="namespaces")
+    store.initialize(resolved_config={"schema_version": "autosaddler/v3"}, resolved_entities={})
+    return store
+
+
+def test_each_extension_namespace_gets_its_own_projection(tmp_path: Path) -> None:
+    store = _plain_store(tmp_path)
+    store.append("ExtensionStateChanged", "op-1", {"namespace": "autosaddler.curriculum", "arm": "a"})
+    store.append("ExtensionStateChanged", "op-2", {"namespace": "my_method", "step": 1})
+    store.append("ExtensionStateChanged", "op-3", {"namespace": "autosaddler.curriculum", "arm": "b"})
+
+    curriculum = json.loads((store.run_dir / "strategy/curriculum.json").read_text())
+    assert curriculum["namespace"] == "autosaddler.curriculum"
+    assert [change["arm"] for change in curriculum["changes"]] == ["a", "b"]
+    assert json.loads((store.run_dir / "strategy/my_method.json").read_text())["changes"] == [
+        {"namespace": "my_method", "step": 1}
+    ]
+    assert json.loads((store.run_dir / "strategy/lessons.json").read_text())["changes"] == []
+
+
+@pytest.mark.parametrize(
+    ("recorded", "namespace", "error"),
+    [
+        ((), "..\\escape", "Unsafe extension namespace"),
+        ((), "autosaddler.", "Unsafe extension namespace"),
+        ((), None, "string namespace"),
+        # The store's own lessons projection, and two namespaces that project to the same file.
+        ((), "lessons", "collides with autosaddler.lessons"),
+        (("autosaddler.curriculum",), "curriculum", "collides with autosaddler.curriculum"),
+        (("curriculum",), "autosaddler.curriculum", "collides with curriculum"),
+    ],
+)
+def test_an_unusable_extension_namespace_is_rejected_before_it_is_recorded(
+    tmp_path: Path, recorded: tuple[str, ...], namespace: str | None, error: str
+) -> None:
+    store = _plain_store(tmp_path)
+    for index, other in enumerate(recorded):
+        store.append("ExtensionStateChanged", f"recorded-{index}", {"namespace": other})
+    before = store.events()
+
+    with pytest.raises((TypeError, ValueError), match=error):
+        store.append("ExtensionStateChanged", "bad", {"namespace": namespace, "value": 1})
+
+    # Nothing was recorded, and the run can go on.
+    assert store.events() == before
+    store.append("ExtensionStateChanged", "lesson", {"namespace": "autosaddler.lessons", "lessons": []})
+    assert len(json.loads((store.run_dir / "strategy/lessons.json").read_text())["changes"]) == 1
+    assert not list((store.run_dir).rglob("escape*"))
 
 
 def test_extension_projections_are_named_after_the_namespace() -> None:
