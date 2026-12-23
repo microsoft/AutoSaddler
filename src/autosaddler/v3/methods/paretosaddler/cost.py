@@ -34,6 +34,10 @@ class Pricing:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
                 raise ValueError(f"Pareto pricing {name} must be a finite nonnegative number")
+        # With every rate zero no observation has a positive cost, and the archive update after the seed's
+        # development evaluation would fail the run.
+        if not any(getattr(self, name) > 0 for name in PRICE_KEYS):
+            raise ValueError(f"Pareto pricing needs at least one positive rate among {list(PRICE_KEYS)}")
 
     @classmethod
     def from_mapping(cls, value: object) -> "Pricing":
@@ -43,15 +47,10 @@ class Pricing:
 
     def price(self, usage: Mapping[str, JsonValue]) -> float:
         """The price of one complete usage record."""
-        cached = _tokens(usage, "cached_input_tokens")
-        uncached = usage.get("uncached_input_tokens")
-        uncached_tokens = (
-            _tokens(usage, "input_tokens") - cached if uncached is None else _tokens(usage, "uncached_input_tokens")
-        )
         output_tokens = _tokens(usage, "output_tokens")
         return (
-            uncached_tokens * self.input_usd_per_million
-            + cached * self.cached_input_usd_per_million
+            uncached_input_tokens(usage) * self.input_usd_per_million
+            + _tokens(usage, "cached_input_tokens") * self.cached_input_usd_per_million
             + output_tokens * self.output_usd_per_million
         ) / 1_000_000
 
@@ -112,6 +111,8 @@ def cost_record(usages: Sequence[Mapping[str, JsonValue]], pricing: Pricing) -> 
         }
     input_tokens = sum(_tokens(usage, "input_tokens") for usage in usages)
     cached_input_tokens = sum(_tokens(usage, "cached_input_tokens") for usage in usages)
+    # The input the rates price as uncached, counted as ``Pricing.price`` counts it.
+    uncached = sum(uncached_input_tokens(usage) for usage in usages)
     return {
         "rollouts": 1,
         "sessions": 0,
@@ -120,8 +121,19 @@ def cost_record(usages: Sequence[Mapping[str, JsonValue]], pricing: Pricing) -> 
         "wall_seconds": 0.0,
         "currency_amount": math.fsum(pricing.price(usage) for usage in usages),
         "cached_input_tokens": cached_input_tokens,
-        "uncached_input_tokens": input_tokens - cached_input_tokens,
+        "uncached_input_tokens": uncached,
     }
+
+
+def uncached_input_tokens(usage: Mapping[str, JsonValue]) -> int:
+    """The uncached input of one usage record: its ``uncached_input_tokens`` when recorded, otherwise its input
+    tokens less its cached input tokens."""
+    if usage.get("uncached_input_tokens") is not None:
+        return _tokens(usage, "uncached_input_tokens")
+    uncached = _tokens(usage, "input_tokens") - _tokens(usage, "cached_input_tokens")
+    if uncached < 0:
+        raise ValueError("Model usage cached_input_tokens cannot exceed input_tokens")
+    return uncached
 
 
 def _complete(usages: Sequence[Mapping[str, JsonValue]]) -> bool:

@@ -33,7 +33,7 @@ from autosaddler.v3.methods.paretosaddler.policies import (  # noqa: E402
     ScoreAndCostObjective,
 )
 from autosaddler.v3.methods.paretosaddler.components import ARCHIVE_NAMESPACE, PREPARATION_NAMESPACE  # noqa: E402
-from autosaddler.v3.methods.paretosaddler.cost import Pricing, observation_costs  # noqa: E402
+from autosaddler.v3.methods.paretosaddler.cost import PRICE_KEYS, Pricing, cost_record, observation_costs  # noqa: E402
 from autosaddler.v3.methods.paretosaddler.screen import (  # noqa: E402
     ParetoScreenParameters,
     dominates,
@@ -147,6 +147,26 @@ def test_pricing_prices_cached_input_separately() -> None:
         Pricing.from_mapping({"input_usd_per_million": 1.0})
     with pytest.raises(ValueError, match="finite nonnegative"):
         Pricing(input_usd_per_million=-1.0, cached_input_usd_per_million=0.0, output_usd_per_million=0.0)
+
+
+def test_pricing_needs_a_positive_rate() -> None:
+    """With every rate zero no observation has a positive cost; the configuration is rejected before any paid work."""
+    with pytest.raises(ValueError, match="at least one positive rate"):
+        Pricing(input_usd_per_million=0.0, cached_input_usd_per_million=0.0, output_usd_per_million=0.0)
+    with pytest.raises(ValueError, match="at least one positive rate"):
+        Pricing.from_mapping({key: 0 for key in PRICE_KEYS})
+    assert Pricing(input_usd_per_million=0.0, cached_input_usd_per_million=0.0, output_usd_per_million=1.0)
+
+
+def test_an_observation_cost_counts_uncached_input_as_its_price_does() -> None:
+    pricing = Pricing(input_usd_per_million=1.0, cached_input_usd_per_million=0.0, output_usd_per_million=0.0)
+    recorded = {"role": "task_agent", "input_tokens": 10, "cached_input_tokens": 3, "uncached_input_tokens": 5}
+    derived = {"role": "task_agent", "input_tokens": 10, "cached_input_tokens": 3}
+    record = cost_record([recorded, derived], pricing)
+    assert record["uncached_input_tokens"] == 5 + 7
+    assert math.isclose(record["currency_amount"], (5 + 7) / 1_000_000)
+    with pytest.raises(ValueError, match="cannot exceed input_tokens"):
+        pricing.price({"input_tokens": 2, "cached_input_tokens": 3})
 
 
 def _event(sequence: int, event_type: str, operation_id: str, payload: dict) -> RunEvent:

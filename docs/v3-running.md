@@ -142,7 +142,7 @@ optimization:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `objective.settings.pricing` | required | `input_usd_per_million`, `cached_input_usd_per_million` and `output_usd_per_million` for the task model |
+| `objective.settings.pricing` | required | `input_usd_per_million`, `cached_input_usd_per_million` and `output_usd_per_million` for the task model; each a finite nonnegative number, and at least one positive |
 | `gate.settings.draws` | `10000` | Bootstrap draws per arm |
 | `gate.settings.rng_seed` | `42` | Seed of the bootstrap's random numbers |
 | `gate.settings.max_accuracy_drop` | `0.10` | Largest accuracy loss a promoted child may have |
@@ -228,6 +228,7 @@ It differs by design in these ways:
 |---|---|
 | The Meta-ARE plugin priced `cost.currency_amount` from its own `task_agent_pricing` | The method prices recorded task-agent usage with the `score_and_cost` objective's `pricing`, for any plugin that records usage; the completeness rule is the same |
 | With pricing configured, Meta-ARE turned an unpriced scenario timeout into an execution error | The same rule is the opt-in Meta-ARE setting `timeout_without_complete_usage: execution_error` |
+| Any `task_agent_pricing` with the three rates was accepted; with every rate zero the run failed after the seed's development evaluation, when no observation had a positive cost | Pricing must have finite nonnegative rates with at least one positive; all-zero pricing is rejected when the configuration is built |
 | Preparation ran as an `evolve` session | Preparation is its own `prepare` session kind, with the selection timeout |
 | Meta-ARE's Pareto methodology was shared (`prompting/methodology/pareto`) | It belongs to the method (`methods/paretosaddler/methodology`); its texts are the same except that the system invariants put "use the fixed current" before "sample training cases" |
 | A `ParetoArchiveUpdated` event | An `ExtensionStateChanged` event (namespace `autosaddler.pareto.archive`) |
