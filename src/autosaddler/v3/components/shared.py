@@ -50,7 +50,10 @@ from autosaddler.v3.prompting.models import SessionResult
 ContextHook = Callable[[Iteration, Services], Mapping[str, JsonValue]]
 # Adds keys to the context of a deferred session from its obligation.
 ObligationContextHook = Callable[[Mapping[str, object], Services], Mapping[str, JsonValue]]
-# Acts on a reflection's lessons before the reflection is recorded as complete.
+# Acts on a reflection's lessons before the reflection is recorded as complete. A run stopped after the hook and
+# before the reflection completes runs the hook again when it resumes, so the hook must be idempotent: it records
+# its effects as store events with stable operation IDs and the same payloads (``LocalRunStore.append`` keeps the
+# first), and has no other side effects.
 LessonsHook = Callable[[str, Mapping[str, object], Sequence[JsonValue], Services], None]
 
 
@@ -572,6 +575,10 @@ class FailureDrivenPatch:
                 child = services.scenario.harness_space.finalize(mutation_session)
                 if self.keep_recorded_candidate:
                     child = services.state().candidates.get(child.candidate_id, child)
+                # The built-in harness spaces refuse an empty change; a candidate is identified by its content, so a
+                # harness space that does not would make the child the working harness itself.
+                if child.candidate_id == working.candidate_id:
+                    raise ValueError("The patch reproduces the working harness")
             except (FileNotFoundError, TypeError, ValueError) as error:
                 self._reject(iteration, services, candidate_operation, diagnosis_operation, case_ids,
                              f"{type(error).__name__}: {error}")
@@ -755,7 +762,8 @@ class AcceptedPool:
 class Reflection:
     """State: schedule a reflection on every evaluated child; it runs before the next iteration.
 
-    The reflection session writes lessons that later selection, diagnosis and reflection sessions read.
+    The reflection session writes lessons that later selection, diagnosis and reflection sessions read. An
+    ``after_lessons`` hook may run more than once for a reflection (see ``LessonsHook``).
     """
 
     name = "reflection"
