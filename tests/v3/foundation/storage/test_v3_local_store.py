@@ -32,6 +32,34 @@ def test_event_append_is_flushed_idempotent_and_projected(tmp_path: Path) -> Non
     store.validate_integrity()
 
 
+def test_a_candidate_finalized_again_keeps_its_recorded_node(tmp_path: Path) -> None:
+    """The same content finalized by a later mutation (for example a ParetoSaddler preparation reproducing a
+    declined child) keeps the node's status, iteration and development aggregate in evolution_dag.json."""
+    store = initialized_store(tmp_path)
+    store.append("RunStarted", "run-1:start", {"seed_candidate": {"candidate_id": "sha256:seed", "parent_ids": []}})
+    child = {"candidate_id": "sha256:child", "parent_ids": ["sha256:seed"], "change": {"paths": ["a"]}}
+    store.append("CandidateFinalized", "run-1:iteration:1:candidate", {"iteration": 1, "candidate": child})
+    store.append(
+        "EvolutionRecorded",
+        "run-1:iteration:1:evolution",
+        {"candidate_id": "sha256:child", "accepted": False, "development_aggregate": 0.5, "iteration": 1},
+    )
+    seed_again = {"candidate_id": "sha256:seed", "parent_ids": ["sha256:seed"], "change": None}
+    store.append("CandidateFinalized", "run-1:iteration:2:candidate", {"iteration": 2, "candidate": seed_again})
+    store.append("CandidateFinalized", "run-1:iteration:3:candidate", {"iteration": 3, "candidate": child})
+
+    nodes = {node["candidate_id"]: node for node in store.read_json("evolution_dag.json")["nodes"]}
+    assert nodes["sha256:child"] == {
+        "candidate_id": "sha256:child",
+        "parent_ids": ["sha256:seed"],
+        "status": "declined",
+        "change": {"paths": ["a"]},
+        "development_aggregate": 0.5,
+        "iteration": 1,
+    }
+    assert nodes["sha256:seed"] == {"candidate_id": "sha256:seed", "parent_ids": [], "status": "evaluated"}
+
+
 def test_event_idempotency_conflict_fails_closed(tmp_path: Path) -> None:
     store = initialized_store(tmp_path)
     store.append("BatchSampled", "run-1:batch", {"case_ids": ["a"]})

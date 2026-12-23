@@ -451,7 +451,13 @@ def _evolution_dag(
                 }
         elif event.event_type == "CandidateFinalized":
             candidate = event.payload.get("candidate")
-            if isinstance(candidate, dict) and isinstance(candidate.get("candidate_id"), str):
+            # A candidate finalized again (the same content, from another mutation) keeps its recorded node: its
+            # status, iteration and development aggregate.
+            if (
+                isinstance(candidate, dict)
+                and isinstance(candidate.get("candidate_id"), str)
+                and candidate["candidate_id"] not in nodes
+            ):
                 nodes[candidate["candidate_id"]] = {
                     "candidate_id": candidate["candidate_id"],
                     "parent_ids": candidate.get("parent_ids", []),
