@@ -10,6 +10,8 @@ import pytest
 
 from autosaddler.v3.core.domain import canonical_json, sha256_digest
 from autosaddler.v3.core.policies import BudgetPolicy
+from autosaddler.v3.core.ports import CompositionPlan
+from autosaddler.v3.core.serde import record
 from autosaddler.v3.orchestrator import FinalChoice, Iteration, Orchestrator, Outcome, Recipe, RecipeError, Services
 from autosaddler.v3.orchestrator.recipe import adapt_scenario, uses_prompt_overlay
 from autosaddler.v3.plugins.fake import FakeScenarioSettings, build_fake_components
@@ -587,6 +589,32 @@ def test_deferred_work_scheduled_by_deferred_work_runs_in_the_same_drain(tmp_pat
     ]
 
 
+@dataclass
+class EndlessDeferred(ChainedDeferred):
+    """``first`` schedules ``second``, which schedules ``first`` again: the deferred work never settles."""
+
+    name: str = "endless"
+
+    async def _second(self, obligation_id, obligation, services: Services) -> None:
+        number = int(obligation["owning_iteration"]) + 1
+        self._schedule(services, "first", number, services.op("deferred", obligation_id, "schedule"))
+        services.store.append(
+            "DeferredWorkCompleted", services.op("deferred", obligation_id, "complete"), {"obligation_id": obligation_id}
+        )
+
+
+def test_deferred_work_that_keeps_scheduling_more_work_stops_the_run(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("autosaddler.v3.orchestrator.orchestrator._MAX_DEFERRED_PER_DRAIN", 7)
+    log = Log()
+    recipe = dataclasses.replace(_recipe(log), state=(EndlessDeferred(log),))
+    orchestrator, store, _ = _orchestrator(tmp_path, recipe, max_iterations=2)
+
+    with pytest.raises(RuntimeError, match="did not settle after 7 obligations"):
+        orchestrator.run()
+    assert len(store.events_of_type("DeferredWorkCompleted")) == 7
+    assert store.events_of_type("RunFailed")
+
+
 def test_deferred_handler_must_settle_its_obligation(tmp_path: Path) -> None:
     log = Log()
     recorder = StateRecorder("recorder", log, schedule_deferred=True)
@@ -632,6 +660,64 @@ def test_iteration_details_cannot_override_reserved_fields(tmp_path: Path) -> No
         orchestrator.run()
 
 
+def _accept_seed_after_a_child(*, from_state: bool):
+    """Evaluates the seed and a new child, then accepts and carries forward the seed (an optimizer state's choice)."""
+
+    def action(iteration: Iteration, services: Services) -> None:
+        state = services.state()
+        seed = state.candidates[state.accepted_candidate_ids[0]]
+        child = services.scenario.harness_space.compose(
+            CompositionPlan(
+                parents=(seed.candidate_id,),
+                selections={},
+                overrides={"instruction": f"child-{iteration.number}"},
+                rationale="toy",
+            )
+        )
+        services.store.append(
+            "CandidateFinalized",
+            services.op("iteration", iteration.number, "candidate"),
+            {"iteration": iteration.number, "candidate": record(child)},
+        )
+        iteration.record_evaluated(seed)
+        iteration.record_evaluated(child)
+        iteration.finish(
+            Outcome(label="accepted", accepted=True, resulting_candidate=seed, resulting_from_state=from_state)
+        )
+
+    return action
+
+
+@pytest.mark.parametrize("from_state", [False, True])
+def test_an_accepted_iteration_carries_forward_another_candidate_only_from_the_state(
+    tmp_path: Path, from_state: bool
+) -> None:
+    log = Log()
+    pick, _, after = _recipe(log).iteration
+    decide = Step(
+        "decide",
+        "gate",
+        log,
+        requires=frozenset({"working"}),
+        provides=frozenset({"outcome"}),
+        action=_accept_seed_after_a_child(from_state=from_state),
+    )
+    recipe = dataclasses.replace(_recipe(log), iteration=(pick, decide, after))
+    orchestrator, store, _ = _orchestrator(tmp_path, recipe, max_iterations=1)
+
+    if not from_state:
+        with pytest.raises(ValueError, match="must carry forward its final evaluated candidate"):
+            orchestrator.run()
+        return
+    orchestrator.run()
+    completed = store.events_of_type("IterationCompleted")[0].payload
+    seed_id = store.events_of_type("RunStarted")[0].payload["seed_candidate"]["candidate_id"]
+    child_id = store.events_of_type("CandidateFinalized")[0].payload["candidate"]["candidate_id"]
+    assert completed["accepted"] is True
+    assert completed["resulting_candidate_id"] == seed_id
+    assert completed["evaluated_candidate_ids"] == [seed_id, child_id]
+
+
 def test_iteration_details_are_set_once() -> None:
     iteration = Iteration(0)
     iteration.add_details({"a": 1})
@@ -660,14 +746,17 @@ def test_final_choice_details_are_recorded_in_the_result(tmp_path: Path) -> None
 @dataclass
 class ForgingSelection(BestSeed):
     name: str = "forging"
+    field_name: str = "run_id"
 
     def select(self, services: Services) -> FinalChoice:
         choice = super().select(services)
-        return dataclasses.replace(choice, result_details={"run_id": "forged"})
+        return dataclasses.replace(choice, result_details={self.field_name: "forged"})
 
 
-def test_final_choice_details_cannot_override_result_fields(tmp_path: Path) -> None:
-    recipe = dataclasses.replace(_recipe(Log()), final=ForgingSelection())
+# result.json's fields, and those RunCompleted adds to them.
+@pytest.mark.parametrize("field_name", ["run_id", "selected_candidate_id", "run_invocation_id", "wall_seconds"])
+def test_final_choice_details_cannot_override_result_fields(tmp_path: Path, field_name: str) -> None:
+    recipe = dataclasses.replace(_recipe(Log()), final=ForgingSelection(field_name=field_name))
     orchestrator, _, _ = _orchestrator(tmp_path, recipe, max_iterations=1)
     with pytest.raises(ValueError, match="override result fields"):
         orchestrator.run()

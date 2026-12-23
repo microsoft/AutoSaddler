@@ -5,6 +5,7 @@ It contains no method-specific logic. Every iteration goes through the same life
 1. Run deferred work owned by state components (for example reflection). It runs before the budget check because
    it may spend rollouts. Deferred work runs until none is pending, including work that other deferred work
    schedules; kinds run in the order the recipe's state components declare their handlers, then by obligation ID.
+   Deferred work that keeps scheduling more stops the run instead of running forever.
 2. Start the iteration (budget check).
 3. Run the recipe's steps. A step may end the iteration early; the remaining steps are skipped.
 4. Finalize the outcome.
@@ -45,6 +46,12 @@ _RESERVED_COMPLETION_FIELDS = frozenset(
         "wall_seconds",
     }
 )
+
+# Fields RunCompleted adds to the run's result; a final selection's result details may not set them either.
+_RUN_COMPLETION_FIELDS = frozenset({"run_invocation_id", "wall_seconds"})
+# Deferred work one drain may run. Deferred work may schedule more, but each iteration schedules only a few
+# obligations; a drain that reaches this has handlers that keep scheduling each other.
+_MAX_DEFERRED_PER_DRAIN = 1_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,7 +265,14 @@ class Orchestrator:
 
     async def _drain_deferred(self) -> None:
         order = {kind: position for position, kind in enumerate(self._deferred_handlers)}
+        handled = 0
         while pending := self._state().pending_obligations:
+            if handled >= _MAX_DEFERRED_PER_DRAIN:
+                raise RuntimeError(
+                    f"Deferred work did not settle after {handled} obligations: deferred handlers keep scheduling "
+                    f"more work (pending kinds: {sorted({str(item.get('session_kind', '')) for item in pending.values()})})"
+                )
+            handled += 1
             for obligation in pending.values():
                 kind = str(obligation.get("session_kind", ""))
                 if kind not in order:
@@ -291,7 +305,7 @@ class Orchestrator:
             iterations=len(self.store.events_of_type("IterationStarted")),
         )
         result_record = record(result)
-        conflicts = sorted(result_record.keys() & choice.result_details.keys())
+        conflicts = sorted((result_record.keys() | _RUN_COMPLETION_FIELDS) & choice.result_details.keys())
         if conflicts:
             raise ValueError(f"Final selection details override result fields: {conflicts}")
         result_record.update(record(dict(choice.result_details)))
