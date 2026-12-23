@@ -14,6 +14,12 @@ those replacements before the comparison. With V3's defaults, the only further d
 the agreed ``reflection_context`` change, listed in ``REFLECTION_CONTEXT_DIFFERENCES`` (``failure_rule`` defaults to
 the research branch's rule; the recipe tests cover the optional ``any_unsuccessful``). The sequence of sessions must
 match too. This test never imports V2.
+
+One research-branch bug is fixed and so allowed to differ in every session (``history_fix_explains``): the research
+branch's history bundle (``.autosaddler/history/``) took each iteration's facts from every deferred obligation, so
+the ``extract_patterns`` obligation scheduled after a reflection overwrote them with ``None`` and dropped the
+iteration from the current batch's relevant iterations and cases. V3 reads them from the reflection's obligation only;
+the check allows exactly those ``None`` values to be filled in and those iterations to be added back.
 """
 
 from __future__ import annotations
@@ -234,6 +240,114 @@ def differences(expected: dict[str, Any], actual: dict[str, Any]) -> list[str]:
     return paths
 
 
+HISTORY = ".autosaddler/history/"
+# The iteration facts the history takes from a reflection's obligation (``prompting/history.py``). The research
+# branch's ``extract_patterns`` obligation for the same iteration carries none of them but ``candidate_id``.
+REFLECTION_FACTS = frozenset(
+    {
+        "parent_candidate_id",
+        "working_parent_candidate_id",
+        "selection_parent_ids",
+        "component_sources",
+        "selection_rationale",
+        "train_case_ids",
+        "train_before_aggregate",
+        "train_after_aggregate",
+        "train_before_case_scores",
+        "train_after_case_scores",
+        "accepted_by_minibatch_gate",
+        "parent_development_aggregate",
+        "candidate_development_aggregate",
+        "changed_components",
+        "updates",
+        "diagnosis",
+        "patch_phase",
+        "acceptance_reason",
+    }
+)
+
+
+def _iteration_fixed(want: Any, got: Any) -> bool:
+    """V3's iteration record is the research one with the overwritten facts restored, and it has its batch."""
+    if not isinstance(want, dict) or not isinstance(got, dict) or want.keys() != got.keys():
+        return False
+    changed = {key for key in want if want[key] != got[key]}
+    return (
+        bool(changed)
+        and changed <= REFLECTION_FACTS
+        and all(want[key] is None for key in changed)
+        and isinstance(got.get("train_case_ids"), list)
+        and bool(got["train_case_ids"])
+    )
+
+
+def _same_or_fixed(want: Any, got: Any) -> bool:
+    return want == got or _iteration_fixed(want, got)
+
+
+def history_fix_explains(want: dict[str, Any], got: dict[str, Any], path: str) -> bool:
+    """Whether a difference at ``path`` is exactly the research branch's history bug, fixed (see the docstring)."""
+    name = path.removeprefix("workspace_files/")
+    if not path.startswith("workspace_files/" + HISTORY):
+        return False
+    want_files, got_files = want["workspace_files"], got["workspace_files"]
+    if name not in want_files or name not in got_files:
+        return False
+    research, v3 = want_files[name], got_files[name]
+    relative = name.removeprefix(HISTORY)
+    if relative.startswith("iterations/"):
+        return _iteration_fixed(research, v3)
+    if relative == "current_batch.json":
+        added = [item for item in v3["relevant_iteration_ids"] if item not in research["relevant_iteration_ids"]]
+        return (
+            {**research, "relevant_iteration_ids": None} == {**v3, "relevant_iteration_ids": None}
+            and sorted(research["relevant_iteration_ids"] + added) == v3["relevant_iteration_ids"]
+            and bool(added)
+        )
+    if relative.startswith("relevant_cases/"):
+        case_id = research["case_id"]
+        by_iteration = {record["iteration"]: record for record in v3["prior_iterations"]}
+        kept = all(
+            record["iteration"] in by_iteration and _same_or_fixed(record, by_iteration[record["iteration"]])
+            for record in research["prior_iterations"]
+        )
+        added = [
+            record
+            for record in v3["prior_iterations"]
+            if record["iteration"] not in {item["iteration"] for item in research["prior_iterations"]}
+        ]
+        return (
+            {**research, "prior_iterations": None} == {**v3, "prior_iterations": None}
+            and kept
+            and bool(added)
+            and all(case_id in record["train_case_ids"] for record in added)
+            and [record["iteration"] for record in v3["prior_iterations"]]
+            == sorted(record["iteration"] for record in v3["prior_iterations"])
+        )
+    if relative == "manifest.json":
+        # Only the digests of the history files that differ (each checked on its own) may change.
+        changed = {item for item in research["files"] if research["files"][item] != v3["files"].get(item)}
+        return (
+            {**research, "files": None} == {**v3, "files": None}
+            and research["files"].keys() == v3["files"].keys()
+            and all(item.startswith(HISTORY) and want_files.get(item) != got_files.get(item) for item in changed)
+        )
+    return False
+
+
+def assert_history_keeps_iteration_facts(renders: list[dict]) -> None:
+    """Every iteration in every session's history has its batch (the research branch's bug left ``None``)."""
+    records = [
+        text
+        for render in renders
+        if "spec" in render
+        for path, text in render["spec"]["workspace_files"].items()
+        if path.startswith(HISTORY + "iterations/")
+    ]
+    assert records
+    assert all(isinstance(record["train_case_ids"], list) and record["train_case_ids"] for record in records)
+
+
 def assert_same_renders(expected: list[dict], actual: list[dict], allowed=lambda render, path: False) -> None:
     assert [(item["kind"], item["iteration"]) for item in actual] == [
         (item["kind"], item["iteration"]) for item in expected
@@ -243,7 +357,11 @@ def assert_same_renders(expected: list[dict], actual: list[dict], allowed=lambda
         assert got.get("error") == want.get("error"), label
         if "spec" not in want:
             continue
-        unexpected = [path for path in differences(want["spec"], got["spec"]) if not allowed(want, path)]
+        unexpected = [
+            path
+            for path in differences(want["spec"], got["spec"])
+            if not allowed(want, path) and not history_fix_explains(want["spec"], got["spec"], path)
+        ]
         assert unexpected == [], f"{label} differs from the research branch at {unexpected}"
 
 
@@ -255,6 +373,7 @@ def test_sessions_match_the_research_branch_with_its_settings(spec, tmp_path: Pa
 
     assert actual["status"] == expected["status"]
     assert_same_renders(expected_renders(spec.name), json.loads(json.dumps(actual["renders"])))
+    assert_history_keeps_iteration_facts(actual["renders"])
 
 
 @pytest.mark.parametrize("spec", SCENARIOS, ids=[spec.name for spec in SCENARIOS])
@@ -268,6 +387,7 @@ def test_with_the_v3_defaults_only_the_reflection_differs(spec, tmp_path: Path) 
 
     assert actual["status"] == expected["status"]
     assert_same_renders(expected_renders(spec.name), json.loads(json.dumps(actual["renders"])), allowed)
+    assert_history_keeps_iteration_facts(actual["renders"])
     reflections = [item for item in actual["renders"] if item["kind"] == "reflect"]
     assert reflections and all("Reflection Under ActiveSaddler" in item["spec"]["task_prompt"] for item in reflections)
 

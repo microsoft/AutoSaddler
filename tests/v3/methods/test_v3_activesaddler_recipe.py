@@ -271,6 +271,26 @@ def test_default_recipe_runs_the_curriculum_through_the_prompt_overlay(tmp_path:
     assert "shared/curriculum_methodology/system/curriculum-system.md" in {item["source"] for item in assets["assets"]}
 
 
+def test_a_runtime_scenario_gets_the_curriculum_prompts_once(tmp_path: Path) -> None:
+    """The runtime's components are the run's, already wrapped: an orchestrator given them does not wrap them again."""
+    from autosaddler.v3.methods.activesaddler.prompts import CurriculumPromptPack
+    from autosaddler.v3.plugins.fake import FakePromptPack
+
+    runtime = build_runtime(_config(tmp_path), run_id="activesaddler")
+    orchestrator = Orchestrator(
+        store=runtime.store,
+        scenario=_scenario(runtime),
+        provider=CurriculumAnswers(FakeAgentProvider(runtime.ledger)),
+        recipe=runtime.recipe,
+        budget=runtime.policies.budget,
+        session_timeouts={"evolve": 30, "select": 30, "diagnose_patch": 30, "reflect": 30},
+    )
+
+    assert runtime.scenario.method == "activesaddler"
+    pack = orchestrator.services.scenario.prompt_pack
+    assert isinstance(pack, CurriculumPromptPack) and isinstance(pack.base, FakePromptPack)
+
+
 def test_reflection_sees_how_the_batch_was_chosen(tmp_path: Path) -> None:
     runtime, _ = _run(tmp_path)
     reflect = _spec(runtime.store, ":reflect")
@@ -357,6 +377,190 @@ def test_resume_reaches_the_same_curriculum_state(tmp_path: Path) -> None:
         ]
 
     assert changes(resumed.store) == changes(complete.store)
+
+
+_RESUME_OPTIONS = {
+    "session_timeouts": {"evolve": 30, "select": 30, "diagnose_patch": 30, "reflect": 30},
+    "session_retries": 0,
+}
+_RUN_LIFECYCLE = {"RunStarted", "RunResumed", "RunInterrupted", "RunFailed"}
+
+
+def _crash_then_resume(config: Path, crash_at: int):
+    def crash(event) -> None:
+        if event.sequence == crash_at:
+            raise KeyboardInterrupt
+
+    runtime = build_runtime(config, run_id="activesaddler", transition_hook=crash)
+    with pytest.raises(KeyboardInterrupt):
+        Orchestrator(
+            store=runtime.store,
+            scenario=_scenario(runtime),
+            provider=CurriculumAnswers(FakeAgentProvider(runtime.ledger)),
+            recipe=runtime.recipe,
+            budget=runtime.policies.budget,
+            **_RESUME_OPTIONS,
+        ).run()
+    resumed = build_runtime(config, run_id="activesaddler")
+    Orchestrator(
+        store=resumed.store,
+        scenario=_scenario(resumed),
+        provider=CurriculumAnswers(FakeAgentProvider(resumed.ledger)),
+        recipe=resumed.recipe,
+        budget=resumed.policies.budget,
+        **_RESUME_OPTIONS,
+    ).run()
+    return resumed
+
+
+def _comparable_log(store) -> list[tuple[str, str, str]]:
+    """The event log without run lifecycle events and the values that depend on the process invocation."""
+    volatile = {"wall_seconds", "run_invocation_id"}
+    return [
+        (
+            event.event_type,
+            event.operation_id.split(":run:")[0],
+            canonical_json({key: value for key, value in event.payload.items() if key not in volatile}),
+        )
+        for event in store.events()
+        if event.event_type not in _RUN_LIFECYCLE
+    ]
+
+
+def _first_sequence(store, predicate) -> int:
+    return next(event.sequence for event in store.events() if predicate(event))
+
+
+_CRASH_POINTS = {
+    # Between the reflection's lessons and the extraction it schedules (the lessons hook has not run).
+    "lessons_recorded": lambda event: (
+        event.event_type == "ExtensionStateChanged" and event.payload.get("namespace") == "autosaddler.lessons"
+    ),
+    # After the lessons hook scheduled the extraction and before the reflection completes: the hook runs again.
+    "extraction_scheduled": lambda event: (
+        event.event_type == "DeferredWorkScheduled" and event.payload.get("session_kind") == "extract_patterns"
+    ),
+    # After the extraction recorded its patterns and before its observations: the extraction runs again.
+    "patterns_recorded": lambda event: (
+        event.event_type == "ExtensionStateChanged" and event.payload.get("change") == "patterns_extracted"
+    ),
+}
+
+
+@pytest.mark.parametrize("point", sorted(_CRASH_POINTS))
+def test_a_run_stopped_around_pattern_extraction_resumes_to_the_same_log(
+    tmp_path: Path, point: str, monkeypatch
+) -> None:
+    complete, _ = _run(tmp_path / "complete")
+    crash_at = _first_sequence(complete.store, _CRASH_POINTS[point])
+
+    from autosaddler.v3.methods.activesaddler.prompts import CurriculumPromptPack
+
+    rendered: list = []
+    session = CurriculumPromptPack.session
+
+    def recording(self, kind, context):
+        spec = session(self, kind, context)
+        if kind == "extract_patterns":
+            rendered.append(spec)
+        return spec
+
+    monkeypatch.setattr(CurriculumPromptPack, "session", recording)
+    resumed = _crash_then_resume(_config(tmp_path / "crash"), crash_at)
+
+    assert _comparable_log(resumed.store) == _comparable_log(complete.store)
+    # Every extraction session, rendered again on resume, is the session the run first asked for: the curriculum
+    # files do not include the patterns the extraction itself recorded.
+    from autosaddler.v3.core.serde import record
+
+    recorded = {
+        started.payload["iteration"]: resumed.store.read_json(started.payload["request"]["uri"])["spec"]
+        for started in resumed.store.events_of_type("SessionStarted")
+        if str(started.payload["logical_operation_id"]).endswith(":extract_patterns")
+    }
+    assert rendered
+    for spec in rendered:
+        iteration = json.loads(spec.workspace_files["session_context.json"])["iteration"]
+        assert json.loads(canonical_json(record(spec))) == recorded[iteration]
+
+
+class FailingReflections(CurriculumAnswers):
+    """The curriculum answers, with every reflection session failing."""
+
+    async def run(self, request):
+        if request.spec.kind == "reflect":
+            raise RuntimeError("reflection provider outage")
+        return await super().run(request)
+
+
+def _run_without_reflections(tmp_path: Path, transition_hook=None):
+    runtime = build_runtime(_config(tmp_path), run_id="activesaddler", transition_hook=transition_hook)
+    Orchestrator(
+        store=runtime.store,
+        scenario=_scenario(runtime),
+        provider=FailingReflections(FakeAgentProvider(runtime.ledger)),
+        recipe=runtime.recipe,
+        budget=runtime.policies.budget,
+        **_RESUME_OPTIONS,
+    ).run()
+    return runtime
+
+
+def test_an_abandoned_reflection_still_extracts_the_iterations_patterns(tmp_path: Path) -> None:
+    runtime = _run_without_reflections(tmp_path / "abandoned")
+    store = runtime.store
+    complete, _ = _run(tmp_path / "complete")
+
+    abandoned = store.events_of_type("DeferredWorkAbandoned")
+    assert len(abandoned) == 2 and store.events_of_type("SessionFailed")
+    assert not [event for event in store.events_of_type("ExtensionStateChanged") if "lessons" in event.operation_id]
+    # Each iteration's extraction is scheduled as after a reflection, without lessons, and the curriculum records
+    # the same patterns and arm observations as with the reflections.
+    extractions = [
+        event.payload
+        for event in store.events_of_type("DeferredWorkScheduled")
+        if event.payload["session_kind"] == "extract_patterns"
+    ]
+    assert [payload["owning_iteration"] for payload in extractions] == [0, 1]
+    assert all(payload["task_selection"]["lessons"] == [] for payload in extractions)
+    assert _curriculum_changes(store) == _curriculum_changes(complete.store)
+    assert [
+        (event.payload["iteration"], event.payload.get("observations"))
+        for event in store.events_of_type("ExtensionStateChanged")
+        if event.payload.get("change") == "observations_recorded"
+    ] == [
+        (event.payload["iteration"], event.payload.get("observations"))
+        for event in complete.store.events_of_type("ExtensionStateChanged")
+        if event.payload.get("change") == "observations_recorded"
+    ]
+
+
+def test_a_run_stopped_before_an_abandoned_reflection_is_recorded_resumes_to_the_same_log(tmp_path: Path) -> None:
+    complete = _run_without_reflections(tmp_path / "complete")
+    crash_at = _first_sequence(complete.store, _CRASH_POINTS["extraction_scheduled"])
+
+    def crash(event) -> None:
+        if event.sequence == crash_at:
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        _run_without_reflections(tmp_path / "crash", transition_hook=crash)
+    resumed = _run_without_reflections(tmp_path / "crash")
+
+    # A session whose retries were exhausted before the stop reports "session retry budget exhausted" on resume
+    # rather than its last error (SessionRunner); the abandonment's reason is the only difference.
+    def without_abandon_reason(store) -> list[tuple[str, str, str]]:
+        return [
+            (event_type, operation, canonical_json({**json.loads(payload), "reason": None}))
+            if event_type == "DeferredWorkAbandoned"
+            else (event_type, operation, payload)
+            for event_type, operation, payload in _comparable_log(store)
+        ]
+
+    assert without_abandon_reason(resumed.store) == without_abandon_reason(complete.store)
+    assert [event.payload["reason"] for event in resumed.store.events_of_type("DeferredWorkAbandoned")][0].endswith(
+        "session retry budget exhausted"
+    )
 
 
 # --- the failure rule (intentional change I-01) ---------------------------------------------------------------------
@@ -448,6 +652,56 @@ def test_pattern_extraction_includes_cases_with_any_failed_repetition() -> None:
         {"case_id": "mixed", "train_before_score": 2 / 3, "train_after_score": 1.0, "status": "fixed"}
     ]
     assert curriculum("mean_score_below_half").after_reflection(events, feedback, []) is None
+
+
+def test_the_curriculum_files_judge_split_repetitions_by_the_failure_rule() -> None:
+    """The per-case outcomes the curriculum shows come from the recorded evaluations under the configured rule."""
+    from autosaddler.v3.core.events import RunEvent
+    from autosaddler.v3.core.serde import record
+    from autosaddler.v3.methods.activesaddler.prompts import build_curriculum_bundle
+
+    def with_id(evaluation: Evaluation, digit: str) -> Evaluation:
+        values = {field: getattr(evaluation, field) for field in evaluation.__slots__}
+        return Evaluation(**{**values, "evaluation_id": "sha256:" + digit * 64})
+
+    # Two of three repetitions agree with the mean; one does not.
+    before = with_id(_evaluation({"mixed": [1.0, 1.0, 0.0], "steady": [1.0, 1.0, 1.0]}), "4")
+    after = with_id(_evaluation({"mixed": [1.0, 1.0, 1.0], "steady": [1.0, 0.0, 1.0]}), "5")
+    payloads = [
+        ("EvaluationCompleted", {"evaluation": record(before)}),
+        ("EvaluationCompleted", {"evaluation": record(after)}),
+        ("BatchSampled", {"iteration": 0, "case_ids": ["mixed", "steady"], "provenance": {"action": "unseen_draw"}}),
+        (
+            "DeferredWorkScheduled",
+            {
+                "owning_iteration": 0,
+                "session_kind": "reflect",
+                "candidate_id": "sha256:" + "3" * 64,
+                "train_before_case_scores": {"mixed": 2 / 3, "steady": 1.0},
+                "train_after_case_scores": {"mixed": 1.0, "steady": 2 / 3},
+                "task_selection_feedback": {
+                    "train_before_evaluation_id": before.evaluation_id,
+                    "train_after_evaluation_id": after.evaluation_id,
+                },
+            },
+        ),
+        ("IterationCompleted", {"iteration": 0, "outcome": "accepted"}),
+    ]
+    events = tuple(
+        RunEvent.create(
+            sequence=index + 1, run_id="run", event_type=event_type, operation_id=f"run:{index}", payload=payload
+        )
+        for index, (event_type, payload) in enumerate(payloads)
+    )
+    context = {"task_selection": {"ema_eta": 0.9}}
+
+    def statuses(rule: str) -> dict[str, str]:
+        files = build_curriculum_bundle(events, context, failure_rule=rule)
+        cases = json.loads(files[f"{CURRICULUM_ROOT}/cases.json"])["case_history_paths"]
+        return {case_id: json.loads(files[path])["evaluations"][0]["status"] for case_id, path in sorted(cases.items())}
+
+    assert statuses("any_unsuccessful") == {"mixed": "fixed", "steady": "regressed"}
+    assert statuses("mean_score_below_half") == {"mixed": "still_passing", "steady": "still_passing"}
 
 
 # --- no selectable cases --------------------------------------------------------------------------------------------

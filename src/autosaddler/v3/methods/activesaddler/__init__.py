@@ -90,6 +90,7 @@ def activesaddler_recipe(
                 obligation_context=hooks.reflection_obligation,
                 extra_context=hooks.reflection_session,
                 after_lessons=hooks.after_lessons,
+                after_abandoned=hooks.after_abandoned,
             ),
             CurriculumUpdates(curriculum),
         ),

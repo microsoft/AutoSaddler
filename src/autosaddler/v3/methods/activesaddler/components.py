@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
-from autosaddler.v3.core.domain import ArtifactRef, Candidate, Evaluation, JsonValue, canonical_json, sha256_digest
+from autosaddler.v3.core.domain import ArtifactRef, Candidate, Evaluation, JsonValue
 from autosaddler.v3.core.events import RunEvent
 from autosaddler.v3.core.policies import TaskSelection
 from autosaddler.v3.core.ports import CompositionPlan
@@ -32,6 +32,9 @@ from autosaddler.v3.methods.activesaddler.steps import (
     SessionStep,
     StatePayload,
     StateStep,
+    deferred_obligation_id,
+    deferred_state_parts,
+    events_without_state,
     iteration_feedback_from,
 )
 from autosaddler.v3.orchestrator.context import Iteration, Outcome, Services
@@ -179,8 +182,9 @@ class CurriculumUpdates:
             payload=cast(Mapping[str, JsonValue], payload),
         )
         candidate_id = str(obligation.get("candidate_id", ""))
-        parts = ("deferred", obligation_id, "state")
-        # Exclude this obligation's own state so a partially recorded result replays identically.
+        parts = deferred_state_parts(obligation_id)
+        # Exclude this obligation's own state so a partially recorded result replays identically. The curriculum
+        # prompt pack renders the session's curriculum files from the same events (``CurriculumPromptPack``).
         events = _events_without_state(services, parts)
         spec = services.scenario.prompt_pack.session(
             request.kind, with_overlay(self.curriculum.deferred_context(events, request))
@@ -283,6 +287,17 @@ class ActiveSaddlerHooks:
             }
         return {TASK_SELECTION_CONTEXT_KEY: overlaid(context)}
 
+    def after_abandoned(
+        self, reflection_obligation_id: str, reflection: Mapping[str, object], services: Services
+    ) -> None:
+        """Schedule pattern extraction for an iteration whose reflection was abandoned, without lessons.
+
+        The extraction (or, if it is abandoned too, its fallback) also records the post-patch observations of the
+        arms the batch overlapped, so an abandoned reflection loses only its lessons. The research branch scheduled
+        nothing, and the iteration's failures and arm observations were lost.
+        """
+        self.after_lessons(reflection_obligation_id, reflection, (), services)
+
     def after_lessons(
         self,
         reflection_obligation_id: str,
@@ -299,9 +314,7 @@ class ActiveSaddlerHooks:
             return
         owning_iteration = cast(int, reflection.get("owning_iteration"))
         candidate_id = str(reflection.get("candidate_id", ""))
-        obligation_id = sha256_digest(
-            canonical_json({"iteration": owning_iteration, "candidate_id": candidate_id, "kind": request.kind})
-        )
+        obligation_id = deferred_obligation_id(owning_iteration, candidate_id, request.kind)
         services.store.append(
             "DeferredWorkScheduled",
             services.op("deferred", reflection_obligation_id, "schedule", request.kind),
@@ -353,12 +366,7 @@ def _record_changes(services: Services, parts: tuple[object, ...], changes: Sequ
 
 
 def _events_without_state(services: Services, parts: tuple[object, ...]) -> tuple[RunEvent, ...]:
-    prefix = services.op(*parts) + ":"
-    return tuple(
-        event
-        for event in services.store.events()
-        if not (event.event_type == "ExtensionStateChanged" and event.operation_id.startswith(prefix))
-    )
+    return events_without_state(services.store.events(), services.store.run_id, parts)
 
 
 def _namespaced(state: StatePayload) -> dict[str, Any]:

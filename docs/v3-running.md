@@ -336,7 +336,7 @@ optimization:
 | `ema_eta` | Decay of the pattern-activity average shown to the agent; selection does not use it |
 | `pattern_extraction_timeout_seconds` | Timeout of `extract_patterns` sessions |
 | `arm_scoring_timeout_seconds` | Timeout of `decide_arm` and `score_arms` sessions |
-| `failure_rule` | Optional. `mean_score_below_half` (default, as in the research branch): a task failed if its mean score is below 0.5. `any_unsuccessful`: a task failed if any repetition did not succeed |
+| `failure_rule` | Optional. `mean_score_below_half` (default, as in the research branch): a task failed if its mean score is below 0.5. `any_unsuccessful`: a task failed if any repetition did not succeed. With the default and `repetitions` > 1, an iteration whose tasks all have a mean score of at least 0.5 but some failed repetition is still patched (the all-pass early exit counts every repetition), yet schedules no `extract_patterns`, so the arms its batch overlapped get no observation for it; `any_unsuccessful` covers that case |
 | `reflection_context` | Optional, default `true`. Gives the reflection session the curriculum prompts and a summary of how the batch was chosen (the arm decision and the pulled pattern) |
 
 The five required settings are those of the ActiveSaddler research branch. The method requires
@@ -363,11 +363,20 @@ V3's ActiveSaddler behaves as the research branch (`feat/activesaddler`) does, e
    prompts for Meta-ARE only. On other benchmarks the curriculum sessions use benchmark-agnostic response
    contracts and the output schema versions `autosaddler-pattern-extraction/v1`, `autosaddler-arm-decision/v1`
    and `autosaddler-arm-scoring/v1`. On Meta-ARE they use the research branch's Meta-ARE contracts (below).
+4. **Bug fix: the history keeps each iteration's facts.** In the research branch, the `extract_patterns` work
+   scheduled after a reflection overwrote the iteration's record in `.autosaddler/history/` (its batch, scores,
+   diagnosis and parents) with `null`, and the iteration dropped out of `current_batch.json` and the relevant-case
+   files. V3 takes an iteration's facts from its reflection only, so later sessions see them.
+5. **Bug fix: an abandoned reflection still feeds the curriculum.** When a reflection session failed after all its
+   retries, the research branch abandoned it without scheduling `extract_patterns`, so the iteration's failures were
+   never grouped into patterns and the arms its batch overlapped got no observation. V3 schedules the extraction as
+   after a reflection, with no lessons; if the extraction fails too, the arms are still observed.
 
 `tests/v3/regression/test_v3_activesaddler_matches_research.py` checks that the curriculum makes the research
 branch's decisions. `tests/v3/regression/test_v3_activesaddler_prompt_parity.py` checks that every Meta-ARE
 session gets what the research branch gave it (prompts, skills, output schema and every workspace file),
-allowing only the changes above.
+allowing only the changes above (for the history fix, only the research branch's `null` values filled in and the
+dropped iterations added back).
 
 ### Prompts
 
@@ -435,8 +444,8 @@ Both pin Meta-ARE `dbf3f59`, as `meta_are_smoke.yaml` does, and set the optional
 training task has been sampled in an earlier iteration, instead of after `capability_phase_iterations`. A
 curriculum re-pulls known arms, so an iteration count does not imply that every task was seen. With
 `full_coverage`, `capability_phase_iterations` must be `0`. A nonzero `capability_phase_max_iterations` forces the
-switch after that many iterations. Both keys are optional, and a config without them keeps the iteration-count
-schedule.
+switch after that many iterations. Both keys are optional, but set both or neither: Meta-ARE rejects a config with
+only one of them. A config without them keeps the iteration-count schedule.
 
 ## GAIA2 (Meta-ARE)
 
@@ -520,7 +529,7 @@ custom `provider` block with `type`, `base_url`, `wire_api`, `model_id` and `wir
 
 Task-agent usage records carry `cached_input_tokens` and `uncached_input_tokens` when Meta-ARE reports a cached
 count (revision `dbf3f59` and later). A call whose prompt, completion or cached-input count is missing is marked
-`usage_incomplete`. The optional `scenario.settings.timeout_without_complete_usage` decides what a scenario
+`usage_incomplete` (Meta-ARE records `null` for a call whose model provider reported no cached count). The optional `scenario.settings.timeout_without_complete_usage` decides what a scenario
 timeout without complete task-agent usage means: `task_failure` (the default, as in V2) scores it as the task's
 failure, and `execution_error` makes it an execution error that the infrastructure retries rerun.
 

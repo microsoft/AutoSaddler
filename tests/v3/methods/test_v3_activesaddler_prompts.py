@@ -1,8 +1,8 @@
 """ActiveSaddler's curriculum prompts on the real plugins' prompt packs.
 
 ``tests/v3/regression/test_v3_activesaddler_prompt_parity.py`` compares every Meta-ARE session with the research
-branch. These tests cover what it does not: the generic contracts on a benchmark without its own (ClawMark), and the
-curriculum provenance (``test_v3_meta_are_plugin_integration.py`` checks that only ActiveSaddler's Meta-ARE runs, through
+branch. These tests cover what it does not: the generic contracts on the benchmarks without their own (ClawMark and
+Terminal-Bench 2), and the curriculum provenance (``test_v3_meta_are_plugin_integration.py`` checks that only ActiveSaddler's Meta-ARE runs, through
 the plugin's variant for the method, record the Meta-ARE curriculum contracts).
 """
 
@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path, PurePosixPath
+
+import pytest
 
 from autosaddler.v3.core.domain import sha256_digest
 from autosaddler.v3.methods.activesaddler.prompts import (
@@ -19,6 +21,7 @@ from autosaddler.v3.methods.activesaddler.prompts import (
 )
 from autosaddler.v3.plugins.clawmark.prompt_pack import ClawMarkPromptPack
 from autosaddler.v3.plugins.meta_are.prompt_pack import MetaAREPromptPack, curriculum_contracts
+from autosaddler.v3.plugins.terminal_bench_2.prompt_pack import TerminalBench2PromptPack
 from autosaddler.v3.storage.local import LocalRunStore
 
 CURRICULUM = {
@@ -104,6 +107,113 @@ def test_a_benchmark_without_its_own_contracts_gets_the_generic_ones(tmp_path: P
     ]
     assert manifest["resolved"]["task_prompt_sha256"] == sha256_digest(extraction.task_prompt)
     assert ".autosaddler/curriculum/prompt_assets.json" not in extraction.workspace_files
+
+
+def _terminal_bench_2(store: LocalRunStore) -> TerminalBench2PromptPack:
+    project = PurePosixPath("harness")
+    return TerminalBench2PromptPack(
+        store=store,
+        project_subdir=project,
+        writable_paths=(project / "agents",),
+        agent_import_paths=("agents.terminus",),
+        terminus2_source=None,
+        python_executable=Path("/opt/harbor/.venv/bin/python"),
+        train_case_ids=["train-a", "train-b"],
+        patch_phase_mode="mixed",
+        capability_phase_max_iterations=0,
+    )
+
+
+def _extraction_context(before: dict, after: dict) -> dict:
+    return {
+        "iteration": 0,
+        "candidate_ids": [sha256_digest("parent")],
+        "train_case_ids": ["train-a"],
+        "task_selection": {**CURRICULUM, "train_before_evidence": before, "train_after_evidence": after},
+        "pre_patch_failures": [{"case_id": "train-a"}],
+        "post_patch_failures": [],
+        "existing_pattern_ids": [],
+    }
+
+
+def test_terminal_bench_2_gets_the_generic_contracts_and_reads_its_own_evidence(tmp_path: Path) -> None:
+    from autosaddler.v3.plugins.terminal_bench_2.evidence import EVIDENCE_SCHEMA_VERSION
+
+    store = _store(tmp_path)
+    pack = CurriculumPromptOverlay(failure_rule="any_unsuccessful").wrap(_terminal_bench_2(store), store)
+    before = _evidence(store, "before", EVIDENCE_SCHEMA_VERSION)
+    after = _evidence(store, "after", EVIDENCE_SCHEMA_VERSION)
+
+    extraction = pack.session("extract_patterns", _extraction_context(before, after))
+
+    contract = (ASSET_ROOT / "prompts/extract-patterns-contract.md").read_text()
+    assert extraction.task_prompt.endswith(contract)
+    assert extraction.output_schema["properties"]["schema_version"]["const"] == "autosaddler-pattern-extraction/v1"
+    assert (
+        extraction.workspace_files[".autosaddler/training_evidence_before.json"]
+        == (store.run_dir / before["uri"]).read_text()
+    )
+    assert (
+        extraction.workspace_files[".autosaddler/training_evidence_after.json"]
+        == (store.run_dir / after["uri"]).read_text()
+    )
+    # Composed from Terminal-Bench 2's reflection composition (``composed_session``).
+    manifest = json.loads(extraction.workspace_files[".autosaddler/prompt_assets.json"])
+    assert [asset["asset_id"] for asset in manifest["assets"]] == [
+        "methodology.system.invariants",
+        "terminal_bench_2.system",
+        "methodology.system.curriculum",
+        "methodology.prompt.extract_patterns",
+        "methodology.prompt.extract_patterns.contract",
+        "methodology.skill.history-analysis",
+        "methodology.skill.symptom-extract",
+        "methodology.skill.symptom-normalize",
+    ]
+    assert manifest["resolved"]["task_prompt_sha256"] == sha256_digest(extraction.task_prompt)
+    # The benchmark reads the evidence (``read_evidence``): it checks its own evidence schema.
+    foreign = _evidence(store, "foreign", "autosaddler-clawmark-evidence/v1")
+    with pytest.raises(ValueError, match="Terminal-Bench 2 training evidence schema"):
+        pack.session("extract_patterns", _extraction_context(before, foreign))
+
+
+@pytest.mark.parametrize(
+    ("plugin", "build", "diagnosis_phases"),
+    [
+        ("clawmark", _clawmark, ("capability", "mixed", "steering")),
+        ("terminal_bench_2", _terminal_bench_2, ("capability", "mixed", "steering")),
+    ],
+)
+def test_the_curriculum_extends_every_composition_of_a_benchmark_without_contracts(
+    tmp_path: Path, plugin: str, build, diagnosis_phases: tuple[str, ...]
+) -> None:
+    store = _store(tmp_path)
+    base = build(store)
+
+    entities = CurriculumPromptOverlay(failure_rule="any_unsuccessful").provenance(
+        base, plugin_name=plugin, contracts={}
+    )
+
+    compositions = entities["resolved/prompts/curriculum/compositions.json"]
+    assert compositions["plugin"] == plugin
+    assert set(compositions["compositions"]) == {
+        "evolve.curriculum",
+        *(f"diagnose_patch.{phase}.curriculum" for phase in diagnosis_phases),
+        "reflect.curriculum",
+        "extract_patterns",
+        "decide_arm",
+        "score_arms",
+    }
+    # Each is the benchmark's composition (``prompt_compositions``) with the curriculum assets.
+    reflect = base.prompt_compositions()["reflect"]
+    decide = compositions["compositions"]["decide_arm"]
+    assert [asset["asset_id"] for asset in decide["assets"]] == [
+        *(asset.asset_id for asset in reflect.system_assets),
+        "methodology.system.curriculum",
+        "methodology.prompt.decide_arm",
+        "methodology.prompt.decide_arm.contract",
+        *(asset.asset_id for assets in reflect.skill_assets.values() for asset in assets),
+    ]
+    assert entities["resolved/prompts/curriculum/assets.json"]["plugin"] == plugin
 
 
 def test_meta_are_supplies_the_research_contracts(tmp_path: Path) -> None:

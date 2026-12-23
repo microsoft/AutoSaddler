@@ -271,13 +271,16 @@ def _write_results(
     return raw_results, hf_dir, lite_dir
 
 
-def _normalize(tmp_path: Path, rows, *, cached: list[int] | None, drop_traces: bool = False, **options):
+def _normalize(
+    tmp_path: Path, rows, *, cached: list[int | None] | None, drop_traces: bool = False, stats=None, **options
+):
     from autosaddler.v3.plugins.meta_are.evaluator import MetaAREResultNormalizer
 
     tmp_path.mkdir(parents=True)
     raw_results, hf_dir, lite_dir = _write_results(tmp_path, rows)
     for path in lite_dir.iterdir():
         value = json.loads(path.read_text())
+        value["per_agent_llm_usage_stats"]["default"].update(stats or {})
         if cached is not None:
             value["per_agent_llm_usage_stats"]["default"]["cached_input_tokens"] = cached
         path.write_text(json.dumps(value) + "\n")
@@ -306,6 +309,40 @@ def test_usage_records_carry_cached_input_and_are_incomplete_without_it(tmp_path
     assert with_cache["usage_incomplete"] is False
     without = _normalize(tmp_path / "uncached", [row], cached=None)[0].metadata["model_usage"][0]
     assert without["cached_input_tokens"] is None and without["usage_incomplete"] is True
+
+
+def test_a_call_without_a_cached_input_count_is_incomplete_usage(tmp_path: Path) -> None:
+    """Meta-ARE records None for a call whose provider reported no cached-input count."""
+    row = _row("case-a", run_number=1, status="success", score=1.0)
+    two_calls = {
+        "total_llm_calls": 2,
+        "prompt_tokens": [8, 6],
+        "completion_tokens": [2, 1],
+        "total_tokens": [10, 7],
+        "reasoning_tokens": [0, 0],
+        "completion_duration": [0.1, 0.1],
+    }
+    observation = _normalize(tmp_path / "run", [row], cached=[3, None], stats=two_calls)[0]
+    first, second = observation.metadata["model_usage"][:2]
+    assert (first["cached_input_tokens"], first["uncached_input_tokens"], first["usage_incomplete"]) == (3, 5, False)
+    assert (second["input_tokens"], second["cached_input_tokens"], second["uncached_input_tokens"]) == (6, None, None)
+    assert second["usage_incomplete"] is True
+    assert observation.disposition == "success"
+
+
+@pytest.mark.parametrize("cached", [[-1], ["3"], [True]])
+def test_a_malformed_cached_input_count_is_rejected(tmp_path: Path, cached) -> None:
+    row = _row("case-a", run_number=1, status="success", score=1.0)
+    with pytest.raises(TypeError, match="cached_input_tokens values must be nonnegative numbers"):
+        _normalize(tmp_path / "run", [row], cached=cached)
+
+
+def test_usage_observed_for_an_attempt_carries_the_cached_input_count() -> None:
+    from autosaddler.v3.plugins.meta_are.evaluator import _usage_from_record
+
+    record = {"input_tokens": 8, "cached_input_tokens": 3, "output_tokens": 2, "role": "task_agent"}
+    assert _usage_from_record(record).cached_input_tokens == 3
+    assert _usage_from_record({**record, "cached_input_tokens": None}).cached_input_tokens == 0
 
 
 def _timeout_row():

@@ -43,7 +43,13 @@ from autosaddler.v3.methods.activesaddler.curriculum import (
     failed_cases,
     status_of,
 )
-from autosaddler.v3.methods.activesaddler.steps import PROMPT_OVERLAY_KEY, TASK_SELECTION_CONTEXT_KEY
+from autosaddler.v3.methods.activesaddler.steps import (
+    PROMPT_OVERLAY_KEY,
+    TASK_SELECTION_CONTEXT_KEY,
+    deferred_obligation_id,
+    deferred_state_parts,
+    events_without_state,
+)
 from autosaddler.v3.prompting.assets import (
     PromptAsset,
     PromptComposition,
@@ -165,7 +171,7 @@ class CurriculumPromptPack:
             spec, extension = self.base.session(kind, context), None
         files = dict(spec.workspace_files)
         if kind != "evolve":
-            files.update(self._bundle(context))
+            files.update(self._bundle(kind, context))
         return _rendered(spec, extension, files, system=system, tasks=(task,), append_task=True)
 
     def _curriculum_session(self, kind: str, context: Mapping[str, JsonValue]) -> SessionSpec:
@@ -185,7 +191,7 @@ class CurriculumPromptPack:
             raise ValueError(f"The benchmark's reflect session already has curriculum skills: {overlapping}")
         task_selection = _task_selection(context)
         files = dict(base.workspace_files)
-        files.update(self._bundle(context))
+        files.update(self._bundle(kind, context))
         if kind == "extract_patterns":
             files[EVIDENCE_BEFORE_PATH] = self._evidence(task_selection.get("train_before_evidence"))
             files[EVIDENCE_AFTER_PATH] = self._evidence(task_selection.get("train_after_evidence"))
@@ -202,8 +208,20 @@ class CurriculumPromptPack:
         spec = _rendered(base, extension, files, system=system, tasks=tasks, skills=skills, append_task=False)
         return replace(spec, kind=kind, output_schema=schema, mutation_label=None)
 
-    def _bundle(self, context: Mapping[str, JsonValue]) -> dict[str, str]:
-        return build_curriculum_bundle(self.store.events(), context, failure_rule=self.failure_rule)
+    def _bundle(self, kind: str, context: Mapping[str, JsonValue]) -> dict[str, str]:
+        events = self.store.events()
+        if kind == "extract_patterns":
+            # As ``CurriculumUpdates`` does, leave out the state the extraction itself recorded, so a run stopped
+            # after part of it renders the same session on resume.
+            iteration = context.get("iteration")
+            candidate_ids = context.get("candidate_ids")
+            if isinstance(iteration, bool) or not isinstance(iteration, int):
+                raise TypeError("Pattern extraction context requires an integer iteration")
+            if not isinstance(candidate_ids, list) or len(candidate_ids) != 1 or not isinstance(candidate_ids[0], str):
+                raise TypeError("Pattern extraction context requires one candidate ID")
+            obligation_id = deferred_obligation_id(iteration, candidate_ids[0], kind)
+            events = events_without_state(events, self.store.run_id, deferred_state_parts(obligation_id))
+        return build_curriculum_bundle(events, context, failure_rule=self.failure_rule)
 
     def _evidence(self, raw_artifact: JsonValue | None) -> str:
         if isinstance(self.base, ComposablePromptPack):

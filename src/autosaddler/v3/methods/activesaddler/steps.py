@@ -7,12 +7,20 @@ describes the work as steps, and the method's components execute them durably (`
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TypeAlias
 
-from autosaddler.v3.core.domain import ArtifactRef, Case, JsonValue, freeze_json_mapping
+from autosaddler.v3.core.domain import (
+    ArtifactRef,
+    Case,
+    JsonValue,
+    canonical_json,
+    freeze_json_mapping,
+    sha256_digest,
+)
+from autosaddler.v3.core.events import RunEvent, operation_id
 from autosaddler.v3.core.policies import TaskSelection
 from autosaddler.v3.core.serde import artifact_from
 from autosaddler.v3.prompting.models import SessionKind, SessionResult
@@ -140,6 +148,26 @@ class DeferredRequest:
         if not self.kind or not self.stage:
             raise ValueError("Deferred requests require a session kind and metrics stage")
         object.__setattr__(self, "payload", freeze_json_mapping(self.payload))
+
+
+def deferred_obligation_id(iteration: int, candidate_id: str, kind: str) -> str:
+    """The ID of the deferred ``kind`` work scheduled after the reflection on an iteration's candidate."""
+    return sha256_digest(canonical_json({"iteration": iteration, "candidate_id": candidate_id, "kind": kind}))
+
+
+def deferred_state_parts(obligation_id: str) -> tuple[str, ...]:
+    """The operation ID parts under which a deferred obligation records its curriculum state, one index each."""
+    return ("deferred", obligation_id, "state")
+
+
+def events_without_state(events: Sequence[RunEvent], run_id: str, parts: Sequence[object]) -> tuple[RunEvent, ...]:
+    """``events`` without the state recorded under ``parts``, so a partially recorded result replays identically."""
+    prefix = operation_id(run_id, *parts) + ":"
+    return tuple(
+        event
+        for event in events
+        if not (event.event_type == "ExtensionStateChanged" and event.operation_id.startswith(prefix))
+    )
 
 
 def _optional_mapping(value: object) -> Mapping[str, JsonValue] | None:

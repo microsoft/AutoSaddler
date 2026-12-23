@@ -666,7 +666,8 @@ def _usage_records(
         if isinstance(calls, bool) or not isinstance(calls, int) or calls < 0:
             raise TypeError(f"Meta-ARE {role} total_llm_calls must be nonnegative")
         prompt = _usage_series(stats.get("prompt_tokens"), calls, "prompt_tokens")
-        cached = _usage_series(stats.get("cached_input_tokens"), calls, "cached_input_tokens")
+        # Meta-ARE records a call's cached-input count only when the provider reports one (None otherwise).
+        cached = _usage_series(stats.get("cached_input_tokens"), calls, "cached_input_tokens", optional_items=True)
         completion = _usage_series(stats.get("completion_tokens"), calls, "completion_tokens")
         total = _usage_series(stats.get("total_tokens"), calls, "total_tokens")
         reasoning = _usage_series(stats.get("reasoning_tokens"), calls, "reasoning_tokens")
@@ -714,13 +715,17 @@ def _usage_series(
     label: str,
     *,
     integer: bool = True,
+    optional_items: bool = False,
 ) -> list[int | float | None]:
+    """The per-call values of a usage field; ``optional_items``: a call's value may be ``None`` (not reported)."""
     if value is None:
         return [None] * calls
     values = value if isinstance(value, list) else [value]
     if len(values) != calls:
         raise ValueError(f"Meta-ARE {label} length does not match total_llm_calls")
     for item in values:
+        if item is None and optional_items:
+            continue
         valid = isinstance(item, int) if integer else isinstance(item, (int, float))
         if isinstance(item, bool) or not valid or item < 0:
             raise TypeError(f"Meta-ARE {label} values must be nonnegative numbers")
