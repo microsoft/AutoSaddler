@@ -470,8 +470,10 @@ def test_outcome_label_must_match_acceptance(tmp_path: Path) -> None:
     ("timeouts", "message"),
     [
         ({"reflect": 5.0}, "redefines base session kinds"),
-        ({"toy_kind": 0}, "need positive timeouts"),
-        ({"toy_kind": True}, "need positive timeouts"),
+        ({"toy_kind": 0}, "need positive, finite timeouts"),
+        ({"toy_kind": True}, "need positive, finite timeouts"),
+        ({"toy_kind": float("nan")}, "need positive, finite timeouts"),
+        ({"toy_kind": float("inf")}, "need positive, finite timeouts"),
     ],
 )
 def test_recipe_session_kinds_are_checked(timeouts, message: str) -> None:

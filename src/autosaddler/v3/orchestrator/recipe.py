@@ -12,6 +12,7 @@ optional scenario features it needs (checked when the run is configured).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
@@ -176,10 +177,14 @@ class Recipe:
         invalid = sorted(
             kind
             for kind, timeout in self.session_timeouts.items()
-            if not kind or isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0
+            if not kind
+            or isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout <= 0
         )
         if invalid:
-            raise RecipeError(f"Recipe {self.method!r} session kinds need positive timeouts: {invalid}")
+            raise RecipeError(f"Recipe {self.method!r} session kinds need positive, finite timeouts: {invalid}")
         if self.session_kinds:
             unknown = sorted(set(self.session_kinds) - BASE_SESSION_KINDS - self.session_timeouts.keys())
             if unknown:
