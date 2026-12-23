@@ -271,6 +271,26 @@ def test_default_recipe_runs_the_curriculum_through_the_prompt_overlay(tmp_path:
     assert "shared/curriculum_methodology/system/curriculum-system.md" in {item["source"] for item in assets["assets"]}
 
 
+def test_a_runtime_scenario_gets_the_curriculum_prompts_once(tmp_path: Path) -> None:
+    """The runtime's components are the run's, already wrapped: an orchestrator given them does not wrap them again."""
+    from autosaddler.v3.methods.activesaddler.prompts import CurriculumPromptPack
+    from autosaddler.v3.plugins.fake import FakePromptPack
+
+    runtime = build_runtime(_config(tmp_path), run_id="activesaddler")
+    orchestrator = Orchestrator(
+        store=runtime.store,
+        scenario=_scenario(runtime),
+        provider=CurriculumAnswers(FakeAgentProvider(runtime.ledger)),
+        recipe=runtime.recipe,
+        budget=runtime.policies.budget,
+        session_timeouts={"evolve": 30, "select": 30, "diagnose_patch": 30, "reflect": 30},
+    )
+
+    assert runtime.scenario.method == "activesaddler"
+    pack = orchestrator.services.scenario.prompt_pack
+    assert isinstance(pack, CurriculumPromptPack) and isinstance(pack.base, FakePromptPack)
+
+
 def test_reflection_sees_how_the_batch_was_chosen(tmp_path: Path) -> None:
     runtime, _ = _run(tmp_path)
     reflect = _spec(runtime.store, ":reflect")

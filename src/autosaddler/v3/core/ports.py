@@ -173,7 +173,8 @@ class ScenarioComponents:
     # these components for that method (for example other prompts, evidence or provenance), or ``None`` to keep
     # these. See ``orchestrator.recipe.adapt_scenario``.
     method_variant: Callable[[str, object], "ScenarioComponents | None"] | None = None
-    # The method these components were adapted to by ``method_variant`` (``None``: not adapted).
+    # The method these components were adapted to, by ``method_variant`` or by the method's prompt overlay (``None``:
+    # not adapted).
     method: str | None = None
 
     def __post_init__(self) -> None:

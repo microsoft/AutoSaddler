@@ -81,7 +81,13 @@ class Orchestrator:
             raise ValueError(f"Recipe session kinds already have configured timeouts: {overlapping}")
         scenario = adapt_scenario(scenario, recipe)
         if recipe.prompt_overlay is not None and uses_prompt_overlay(scenario, recipe):
-            scenario = replace(scenario, prompt_pack=recipe.prompt_overlay.wrap(scenario.prompt_pack, store))
+            # The wrapped components are adapted to the method, so an orchestrator given them (a runtime's
+            # components) does not wrap them again.
+            scenario = replace(
+                scenario,
+                prompt_pack=recipe.prompt_overlay.wrap(scenario.prompt_pack, store),
+                method=recipe.method,
+            )
         self.store = store
         self.scenario = scenario
         self.provider = provider
