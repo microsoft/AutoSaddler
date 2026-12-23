@@ -8,7 +8,8 @@ Each iteration (in this order):
 3. ``archive_preparation``: from the second iteration, a ``prepare`` session may edit the current candidate before it
    is measured, using the batch and the other archive members as donors (it uses the batch, so it comes after it).
 4. ``minibatch_run_without_early_exit``: the batch is run even when every task succeeds, because a cheaper harness
-   is an improvement too.
+   is an improvement too. The run fails here if an observation has no positive task-agent cost (the screen needs
+   them all).
 5. ``failure_driven_patch``: the shared diagnosis and patch session (rendered from the Pareto methodology).
 6. ``quality_cost_screen``: the Bayesian bootstrap screen promotes the child when it is promising (more accurate or
    cheaper) and safe (bounded accuracy loss) with enough joint support.
@@ -29,7 +30,6 @@ from collections.abc import Mapping
 from autosaddler.v3.components.shared import (
     AcceptedPool,
     FailureDrivenPatch,
-    MinibatchRun,
     PolicyBatch,
     Reflection,
     SeedDevelopmentEvaluation,
@@ -43,6 +43,7 @@ from autosaddler.v3.methods.paretosaddler.components import (
     ArchiveRecord,
     ArchiveSelection,
     DevelopmentOnPromotion,
+    PricedMinibatchRun,
     QualityCostScreen,
     SeedArchive,
     latest_archive,
@@ -95,7 +96,7 @@ def paretosaddler_recipe(
             ArchiveCurrent(),
             PolicyBatch(policies.task_selection),
             ArchivePreparation(),
-            MinibatchRun(early_exit=False),
+            PricedMinibatchRun(pricing),
             FailureDrivenPatch(keep_recorded_candidate=True),
             QualityCostScreen(screen_parameters, pricing),
             DevelopmentOnPromotion(policies.development, pricing),

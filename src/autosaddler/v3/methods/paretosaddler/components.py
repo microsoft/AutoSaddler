@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import cast
 
 from autosaddler.v3.components.shared import (
+    MinibatchRun,
     _mutation_requested,
     _parent_ids,
     _verdict,
@@ -365,6 +366,30 @@ def preparation_failure_reason(result: SessionResult, current_id: str, donors: S
     if not isinstance(output.get("rationale"), str) or not output.get("rationale"):
         return "Preparation rationale must be a non-empty string"
     return None
+
+
+# --- evidence ---------------------------------------------------------------------------------------------------
+
+
+class PricedMinibatchRun(MinibatchRun):
+    """Evidence: the batch run without early exit, which fails the run at once when an observation of the working
+    harness has no positive task-agent cost.
+
+    The screen needs every cost of the batch run. Without them the research branch paid for the diagnosis session
+    and the child's batch run before it failed at the screen; here the run fails before them."""
+
+    def __init__(self, pricing: Pricing) -> None:
+        super().__init__(early_exit=False)
+        self.pricing = pricing
+
+    async def run(self, iteration: Iteration, services: Services) -> None:
+        await super().run(iteration, services)
+        operation = services.op("iteration", iteration.number, "train-before")
+        objective_runs(
+            iteration.get("before_evaluation"),
+            services.scenario.evaluation_repetitions,
+            observation_costs(services.store.events(), operation, self.pricing),
+        )
 
 
 # --- gate -------------------------------------------------------------------------------------------------------

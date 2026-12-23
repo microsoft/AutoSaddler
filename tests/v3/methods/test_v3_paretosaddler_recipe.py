@@ -500,6 +500,21 @@ def _without_invocation(payload) -> str:
     return json.dumps({key: value for key, value in payload.items() if key not in volatile}, sort_keys=True)
 
 
+def test_a_batch_run_without_every_task_agent_cost_fails_before_the_diagnosis(tmp_path: Path) -> None:
+    """The screen needs a positive cost for every observation of the batch run; without one the run fails right
+    after that run, before it pays for the diagnosis session and the child's batch run."""
+
+    def baseline(case_id, repetition, split):
+        return (1.0, 0 if (split, case_id, repetition) == ("train", "train-a", 1) else 4)
+
+    with pytest.raises(ValueError, match="train-a/1 has no positive task-agent cost"):
+        _run(tmp_path, objectives={"baseline": baseline, "improved": (1.0, 2)})
+    store = LocalRunStore(run_dir=tmp_path / "run", run_id="pareto-unit")
+    purposes = [payload["evaluation"]["purpose"] for payload in _payloads(store, "EvaluationCompleted")]
+    assert purposes == ["development", "train_before"]
+    assert _payloads(store, "SessionStarted") == []
+
+
 def test_preparation_naming_an_ineligible_donor_fails(tmp_path: Path) -> None:
     """Donors must be eligible archive members (the research branch's output schema enumerated them). This fake's
     edits are applied from the output, so the attempts leave their workspaces unchanged and are retried."""
