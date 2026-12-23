@@ -185,7 +185,7 @@ optimization:
 | `ema_eta` | Decay of the pattern-activity average shown to the agent; selection does not use it |
 | `pattern_extraction_timeout_seconds` | Timeout of `extract_patterns` sessions |
 | `arm_scoring_timeout_seconds` | Timeout of `decide_arm` and `score_arms` sessions |
-| `failure_rule` | Optional. `mean_score_below_half` (default, as in the research branch): a task failed if its mean score is below 0.5. `any_unsuccessful`: a task failed if any repetition did not succeed |
+| `failure_rule` | Optional. `mean_score_below_half` (default, as in the research branch): a task failed if its mean score is below 0.5. `any_unsuccessful`: a task failed if any repetition did not succeed. With the default and `repetitions` > 1, an iteration whose tasks all have a mean score of at least 0.5 but some failed repetition is still patched (the all-pass early exit counts every repetition), yet schedules no `extract_patterns`, so the arms its batch overlapped get no observation for it; `any_unsuccessful` covers that case |
 | `reflection_context` | Optional, default `true`. Gives the reflection session the curriculum prompts and a summary of how the batch was chosen (the arm decision and the pulled pattern) |
 
 The five required settings are those of the ActiveSaddler research branch. The method requires
@@ -293,8 +293,8 @@ Both pin Meta-ARE `dbf3f59`, as `meta_are_smoke.yaml` does, and set the optional
 training task has been sampled in an earlier iteration, instead of after `capability_phase_iterations`. A
 curriculum re-pulls known arms, so an iteration count does not imply that every task was seen. With
 `full_coverage`, `capability_phase_iterations` must be `0`. A nonzero `capability_phase_max_iterations` forces the
-switch after that many iterations. Both keys are optional, and a config without them keeps the iteration-count
-schedule.
+switch after that many iterations. Both keys are optional, but set both or neither: Meta-ARE rejects a config with
+only one of them. A config without them keeps the iteration-count schedule.
 
 ## GAIA2 (Meta-ARE)
 
