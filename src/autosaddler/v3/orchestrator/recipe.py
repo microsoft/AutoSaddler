@@ -13,6 +13,7 @@ configured).
 
 from __future__ import annotations
 
+import math
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
@@ -37,6 +38,9 @@ ITERATION_ROLES = (
 
 # Session kinds every benchmark prompt pack renders; a recipe that needs others declares them with their timeouts.
 BASE_SESSION_KINDS = frozenset({"evolve", "select", "diagnose_patch", "reflect"})
+
+# The optional features of ``ScenarioComponents`` (its boolean fields) a recipe can require.
+SCENARIO_FEATURES = frozenset({"selection_session", "task_agent_usage"})
 
 # Slot every recipe must be able to produce: the iteration's outcome (set by a step or by an early exit).
 OUTCOME_SLOT = "outcome"
@@ -186,10 +190,14 @@ class Recipe:
         invalid = sorted(
             kind
             for kind, timeout in self.session_timeouts.items()
-            if not kind or isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0
+            if not kind
+            or isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or timeout <= 0
         )
         if invalid:
-            raise RecipeError(f"Recipe {self.method!r} session kinds need positive timeouts: {invalid}")
+            raise RecipeError(f"Recipe {self.method!r} session kinds need positive, finite timeouts: {invalid}")
         if self.session_kinds:
             unknown = sorted(set(self.session_kinds) - BASE_SESSION_KINDS - self.session_timeouts.keys())
             if unknown:
@@ -199,6 +207,12 @@ class Recipe:
                 raise RecipeError(f"Recipe {self.method!r} does not record its session kinds: {unrecorded}")
             if len(set(self.session_kinds)) != len(self.session_kinds):
                 raise RecipeError(f"Recipe {self.method!r} repeats session kinds")
+        unknown_features = sorted(self.scenario_features - SCENARIO_FEATURES)
+        if unknown_features:
+            raise RecipeError(
+                f"Recipe {self.method!r} needs unknown scenario features {unknown_features}; "
+                f"known: {sorted(SCENARIO_FEATURES)}"
+            )
         handled: dict[str, str] = {}
         for component in self.state:
             for kind in component.deferred_handlers:
@@ -234,15 +248,16 @@ class Recipe:
 def adapt_scenario(scenario: "ScenarioComponents", recipe: Recipe) -> "ScenarioComponents":
     """The benchmark's own variant of its components for the recipe's method, when it has one.
 
-    Idempotent: components already adapted to the method are returned unchanged. A benchmark without a variant (or
-    a recipe without ``method_support``) keeps its components; the recipe's prompt overlay then applies instead
+    Idempotent: the variant is asked for once. Components already adapted to the method are returned unchanged, and
+    components whose variant declined the method are returned without it. A benchmark without a variant (or a
+    recipe without ``method_support``) keeps its components; the recipe's prompt overlay then applies instead
     (see ``uses_prompt_overlay``).
     """
     if scenario.method == recipe.method or recipe.method_support is None or scenario.method_variant is None:
         return scenario
     variant = scenario.method_variant(recipe.method, recipe.method_support)
     if variant is None:
-        return scenario
+        return replace(scenario, method_variant=None)
     return replace(variant, method=recipe.method, method_variant=None)
 
 

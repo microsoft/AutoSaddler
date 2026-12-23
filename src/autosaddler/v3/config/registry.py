@@ -385,26 +385,8 @@ def build_runtime(
     development_factory = registry.resolve("development", config.optimization.development.type)
     method = cast(MethodRegistration, registry.resolve("methods", config.method.type))
     objective, gate, final_selection = _objective_policies(config, registry, method)
-
-    run_dir = config.storage.run_root / run_id
-    store = LocalRunStore(run_dir=run_dir, run_id=run_id, transition_hook=transition_hook)
-    ledger = PaidWorkLedger(run_dir / "audit/fake_paid_work.jsonl")
-    scenario = scenario_factory(
-        settings=config.scenario.settings,
-        base_dir=config_path.parent,
-        run_dir=run_dir,
-        store=store,
-        ledger=ledger,
-    )
-    if scenario.name != scenario_registration.plugin.name:
-        raise ValueError(
-            f"Scenario factory for {scenario_registration.plugin.name!r} "
-            f"returned components named {scenario.name!r}"
-        )
-    missing_capabilities = sorted(scenario.required_capabilities - config.provider.capabilities)
-    if missing_capabilities:
-        raise ValueError(f"Configured provider lacks required capabilities: {missing_capabilities}")
-    provider = provider_factory(ledger=ledger, settings=config.provider.settings)
+    # The method's recipe is built and checked before the run directory and the scenario (which may start processes,
+    # for example ClawMark's router) exist.
     policies = PolicyBundle(
         task_selection=task_selection_factory(
             batch_size=config.optimization.task_selection.batch_size,
@@ -428,7 +410,30 @@ def build_runtime(
     }
     recipe = method.factory(policies, config.method.settings, session_timeouts)
     recipe.validate()
-    missing_features = sorted(feature for feature in recipe.scenario_features if not getattr(scenario, feature, False))
+
+    run_dir = config.storage.run_root / run_id
+    store = LocalRunStore(run_dir=run_dir, run_id=run_id, transition_hook=transition_hook)
+    ledger = PaidWorkLedger(run_dir / "audit/fake_paid_work.jsonl")
+    scenario = scenario_factory(
+        settings=config.scenario.settings,
+        base_dir=config_path.parent,
+        run_dir=run_dir,
+        store=store,
+        ledger=ledger,
+    )
+    if scenario.name != scenario_registration.plugin.name:
+        raise ValueError(
+            f"Scenario factory for {scenario_registration.plugin.name!r} "
+            f"returned components named {scenario.name!r}"
+        )
+    missing_capabilities = sorted(scenario.required_capabilities - config.provider.capabilities)
+    if missing_capabilities:
+        raise ValueError(f"Configured provider lacks required capabilities: {missing_capabilities}")
+    provider = provider_factory(ledger=ledger, settings=config.provider.settings)
+    # A benchmark with its own variant for the method uses it; record the variant's provenance. The features the
+    # method needs are those of the components the run uses.
+    scenario = adapt_scenario(scenario, recipe)
+    missing_features = sorted(feature for feature in recipe.scenario_features if not getattr(scenario, feature))
     if missing_features:
         raise ValueError(
             f"method {config.method.type!r} needs scenario features {missing_features}; "
@@ -439,8 +444,6 @@ def build_runtime(
             "method.settings.parent_selection latest_node needs a scenario with a select session; "
             f"{scenario.name!r} has none, so use accepted_pool"
         )
-    # A benchmark with its own variant for the method uses it; record the variant's provenance.
-    scenario = adapt_scenario(scenario, recipe)
     resolved_entities = _resolved_entities(
         config,
         scenario,
@@ -459,7 +462,8 @@ def build_runtime(
         session_retries=config.optimization.session_retries,
         session_retry_backoff_seconds=config.optimization.session_retry_backoff_seconds,
     )
-    return Runtime(config, store, scenario, provider, policies, recipe, orchestrator, ledger)
+    # The components the run uses: the orchestrator's, with the method's prompt overlay when it applies.
+    return Runtime(config, store, orchestrator.scenario, provider, policies, recipe, orchestrator, ledger)
 
 
 def _fake_settings(value: Mapping[str, JsonValue]) -> FakeScenarioSettings:

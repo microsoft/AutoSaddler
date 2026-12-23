@@ -381,6 +381,23 @@ def test_config_rejects_removed_generic_session_timeout_key(tmp_path: Path) -> N
         RunConfig.load(write_config(tmp_path, conflicting))
 
 
+@pytest.mark.parametrize(
+    "key",
+    [
+        "diagnosis_patch_timeout_seconds",
+        "selection_timeout_seconds",
+        "reflection_timeout_seconds",
+        "session_retry_backoff_seconds",
+    ],
+)
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_config_rejects_timeouts_that_are_not_finite(tmp_path: Path, key: str, value: float) -> None:
+    config = config_value(tmp_path / "runs")
+    config["optimization"][key] = value  # written as YAML's .nan and .inf
+    with pytest.raises(ValueError, match=f"{key} must be (positive|nonnegative) and finite"):
+        RunConfig.load(write_config(tmp_path, config))
+
+
 def test_copilot_tools_setting_defaults_to_base_and_accepts_extended() -> None:
     from autosaddler.v3.config.registry import _copilot_provider
     from autosaddler.v3.providers.workspace_renderer import (

@@ -119,3 +119,102 @@ def test_a_scenario_variant_for_the_method_is_used_and_recorded(tmp_path: Path) 
     assert calls == [("toy", "toy-support")]
     assert plain.scenario.method is None
     assert not (plain.store.run_dir / "resolved/toy_variant.json").exists()
+
+
+# --- the order of the configuration-time checks, and what the run records ------------------------------------------
+
+
+def _counting_scenarios(registry, change=None):
+    """The fake scenario factory, counting its calls; ``change`` adapts the components it returns."""
+    fake = registry.scenarios["fake"]
+    calls: list[str] = []
+
+    def factory(**kwargs):
+        calls.append("scenario")
+        components = fake(**kwargs)
+        return change(components) if change is not None else components
+
+    registry.scenarios["fake"] = factory
+    return calls
+
+
+def test_an_invalid_recipe_is_rejected_before_the_scenario_or_the_run_directory_exist(tmp_path: Path) -> None:
+    from autosaddler.v3.orchestrator import RecipeError
+
+    registry = _registry_with({"session_timeouts": {"reflect": 5.0}})
+    calls = _counting_scenarios(registry)
+    with pytest.raises(RecipeError, match="redefines base session kinds"):
+        build_runtime(_config(tmp_path, "toy"), run_id="toy", registry=registry)
+    assert calls == []
+    assert not (tmp_path / "runs/toy").exists()
+
+
+def test_a_recipe_cannot_need_an_unknown_scenario_feature(tmp_path: Path) -> None:
+    from autosaddler.v3.orchestrator import RecipeError
+
+    # ``harness_space`` is a field of the components but not a feature (getattr would find it truthy).
+    registry = _registry_with({"scenario_features": frozenset({"harness_space"})})
+    with pytest.raises(RecipeError, match="unknown scenario features \\['harness_space'\\]"):
+        build_runtime(_config(tmp_path, "toy"), run_id="toy", registry=registry)
+
+
+def test_the_scenario_variant_for_the_method_can_supply_a_feature_the_method_needs(tmp_path: Path) -> None:
+    registry = _registry_with({"scenario_features": frozenset({"task_agent_usage"}), "method_support": "support"})
+
+    def with_variant(components):
+        assert not components.task_agent_usage
+        return dataclasses.replace(
+            components,
+            method_variant=lambda method, support: dataclasses.replace(components, task_agent_usage=True),
+        )
+
+    _counting_scenarios(registry, with_variant)
+    runtime = build_runtime(_config(tmp_path, "toy"), run_id="toy", registry=registry)
+    assert runtime.scenario.method == "toy" and runtime.scenario.task_agent_usage
+
+
+def test_a_variant_that_declines_the_method_is_asked_once(tmp_path: Path) -> None:
+    registry = _registry_with({"method_support": "support"})
+    asked: list[str] = []
+
+    def with_variant(components):
+        return dataclasses.replace(components, method_variant=lambda method, support: asked.append(method))
+
+    _counting_scenarios(registry, with_variant)
+    runtime = build_runtime(_config(tmp_path, "toy"), run_id="toy", registry=registry)
+    assert asked == ["toy"]
+    assert runtime.scenario.method is None and runtime.scenario.method_variant is None
+
+
+@dataclasses.dataclass
+class _Overlay:
+    name: str = "toy_overlay"
+
+    def wrap(self, prompt_pack, store):
+        return ("wrapped", prompt_pack)
+
+
+def test_the_runtime_scenario_is_the_one_the_orchestrator_runs(tmp_path: Path) -> None:
+    registry = _registry_with({"prompt_overlay": _Overlay()})
+    runtime = build_runtime(_config(tmp_path, "toy"), run_id="toy", registry=registry)
+    assert runtime.scenario is runtime.orchestrator.scenario
+    assert runtime.scenario.prompt_pack[0] == "wrapped"
+    assert runtime.orchestrator.services.scenario is runtime.scenario
+
+
+def test_recipe_provenance_is_recorded_and_cannot_replace_the_common_records(tmp_path: Path) -> None:
+    registry = _registry_with({"resolved_entities": {"resolved/toy/method.json": {"prompts": ["toy.md"]}}})
+    runtime = build_runtime(_config(tmp_path, "toy"), run_id="toy", registry=registry)
+    assert runtime.store.read_json("resolved/toy/method.json") == {"prompts": ["toy.md"]}
+
+    registry = _registry_with({"resolved_entities": {"resolved/policies.json": {"forged": True}}})
+    (tmp_path / "collision").mkdir()
+    with pytest.raises(ValueError, match="Recipe resolved entities collide with common entities"):
+        build_runtime(_config(tmp_path / "collision", "toy"), run_id="toy", registry=registry)
+
+
+def test_recipe_session_kinds_get_their_timeouts(tmp_path: Path) -> None:
+    registry = _registry_with({"session_timeouts": {"extract": 7.0}})
+    runtime = build_runtime(_config(tmp_path, "toy"), run_id="toy", registry=registry)
+    timeouts = runtime.orchestrator.services.sessions.timeouts
+    assert timeouts["extract"] == 7.0 and timeouts["diagnose_patch"] == runtime.config.optimization.diagnosis_patch_timeout_seconds

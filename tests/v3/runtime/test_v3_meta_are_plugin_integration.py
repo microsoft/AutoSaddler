@@ -441,6 +441,24 @@ def test_meta_are_starts_attempt_before_launch_and_resumes_interrupted_start(
     )
 
 
+def test_meta_are_records_task_agent_usage_and_wires_timeout_without_complete_usage(tmp_path: Path) -> None:
+    registry = default_registry()
+    registry.providers["scripted_meta_are"] = lambda **_kwargs: ScriptedMetaAREProvider()
+    (tmp_path / "default").mkdir()
+    (tmp_path / "retried").mkdir()
+
+    default = build_runtime(_write_integration_fixture(tmp_path / "default"), run_id="default", registry=registry)
+    assert default.scenario.task_agent_usage
+    assert default.scenario.evaluator.normalizer.timeout_without_complete_usage == "task_failure"
+
+    config_path = _write_integration_fixture(tmp_path / "retried")
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config["scenario"]["settings"]["timeout_without_complete_usage"] = "execution_error"
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    retried = build_runtime(config_path, run_id="retried", registry=registry)
+    assert retried.scenario.evaluator.normalizer.timeout_without_complete_usage == "execution_error"
+
+
 def test_meta_are_retries_invalid_benchmark_keys_and_recovers(tmp_path: Path) -> None:
     config_path = _write_integration_fixture(tmp_path, infrastructure_retries=1)
     provider = ScriptedMetaAREProvider()
