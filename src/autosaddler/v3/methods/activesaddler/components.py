@@ -287,6 +287,17 @@ class ActiveSaddlerHooks:
             }
         return {TASK_SELECTION_CONTEXT_KEY: overlaid(context)}
 
+    def after_abandoned(
+        self, reflection_obligation_id: str, reflection: Mapping[str, object], services: Services
+    ) -> None:
+        """Schedule pattern extraction for an iteration whose reflection was abandoned, without lessons.
+
+        The extraction (or, if it is abandoned too, its fallback) also records the post-patch observations of the
+        arms the batch overlapped, so an abandoned reflection loses only its lessons. The research branch scheduled
+        nothing, and the iteration's failures and arm observations were lost.
+        """
+        self.after_lessons(reflection_obligation_id, reflection, (), services)
+
     def after_lessons(
         self,
         reflection_obligation_id: str,

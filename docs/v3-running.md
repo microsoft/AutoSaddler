@@ -216,6 +216,10 @@ V3's ActiveSaddler behaves as the research branch (`feat/activesaddler`) does, e
    scheduled after a reflection overwrote the iteration's record in `.autosaddler/history/` (its batch, scores,
    diagnosis and parents) with `null`, and the iteration dropped out of `current_batch.json` and the relevant-case
    files. V3 takes an iteration's facts from its reflection only, so later sessions see them.
+5. **Bug fix: an abandoned reflection still feeds the curriculum.** When a reflection session failed after all its
+   retries, the research branch abandoned it without scheduling `extract_patterns`, so the iteration's failures were
+   never grouped into patterns and the arms its batch overlapped got no observation. V3 schedules the extraction as
+   after a reflection, with no lessons; if the extraction fails too, the arms are still observed.
 
 `tests/v3/regression/test_v3_activesaddler_matches_research.py` checks that the curriculum makes the research
 branch's decisions. `tests/v3/regression/test_v3_activesaddler_prompt_parity.py` checks that every Meta-ARE

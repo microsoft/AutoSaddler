@@ -484,6 +484,85 @@ def test_a_run_stopped_around_pattern_extraction_resumes_to_the_same_log(
         assert json.loads(canonical_json(record(spec))) == recorded[iteration]
 
 
+class FailingReflections(CurriculumAnswers):
+    """The curriculum answers, with every reflection session failing."""
+
+    async def run(self, request):
+        if request.spec.kind == "reflect":
+            raise RuntimeError("reflection provider outage")
+        return await super().run(request)
+
+
+def _run_without_reflections(tmp_path: Path, transition_hook=None):
+    runtime = build_runtime(_config(tmp_path), run_id="activesaddler", transition_hook=transition_hook)
+    Orchestrator(
+        store=runtime.store,
+        scenario=_scenario(runtime),
+        provider=FailingReflections(FakeAgentProvider(runtime.ledger)),
+        recipe=runtime.recipe,
+        budget=runtime.policies.budget,
+        **_RESUME_OPTIONS,
+    ).run()
+    return runtime
+
+
+def test_an_abandoned_reflection_still_extracts_the_iterations_patterns(tmp_path: Path) -> None:
+    runtime = _run_without_reflections(tmp_path / "abandoned")
+    store = runtime.store
+    complete, _ = _run(tmp_path / "complete")
+
+    abandoned = store.events_of_type("DeferredWorkAbandoned")
+    assert len(abandoned) == 2 and store.events_of_type("SessionFailed")
+    assert not [event for event in store.events_of_type("ExtensionStateChanged") if "lessons" in event.operation_id]
+    # Each iteration's extraction is scheduled as after a reflection, without lessons, and the curriculum records
+    # the same patterns and arm observations as with the reflections.
+    extractions = [
+        event.payload
+        for event in store.events_of_type("DeferredWorkScheduled")
+        if event.payload["session_kind"] == "extract_patterns"
+    ]
+    assert [payload["owning_iteration"] for payload in extractions] == [0, 1]
+    assert all(payload["task_selection"]["lessons"] == [] for payload in extractions)
+    assert _curriculum_changes(store) == _curriculum_changes(complete.store)
+    assert [
+        (event.payload["iteration"], event.payload.get("observations"))
+        for event in store.events_of_type("ExtensionStateChanged")
+        if event.payload.get("change") == "observations_recorded"
+    ] == [
+        (event.payload["iteration"], event.payload.get("observations"))
+        for event in complete.store.events_of_type("ExtensionStateChanged")
+        if event.payload.get("change") == "observations_recorded"
+    ]
+
+
+def test_a_run_stopped_before_an_abandoned_reflection_is_recorded_resumes_to_the_same_log(tmp_path: Path) -> None:
+    complete = _run_without_reflections(tmp_path / "complete")
+    crash_at = _first_sequence(complete.store, _CRASH_POINTS["extraction_scheduled"])
+
+    def crash(event) -> None:
+        if event.sequence == crash_at:
+            raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        _run_without_reflections(tmp_path / "crash", transition_hook=crash)
+    resumed = _run_without_reflections(tmp_path / "crash")
+
+    # A session whose retries were exhausted before the stop reports "session retry budget exhausted" on resume
+    # rather than its last error (SessionRunner); the abandonment's reason is the only difference.
+    def without_abandon_reason(store) -> list[tuple[str, str, str]]:
+        return [
+            (event_type, operation, canonical_json({**json.loads(payload), "reason": None}))
+            if event_type == "DeferredWorkAbandoned"
+            else (event_type, operation, payload)
+            for event_type, operation, payload in _comparable_log(store)
+        ]
+
+    assert without_abandon_reason(resumed.store) == without_abandon_reason(complete.store)
+    assert [event.payload["reason"] for event in resumed.store.events_of_type("DeferredWorkAbandoned")][0].endswith(
+        "session retry budget exhausted"
+    )
+
+
 # --- the failure rule (intentional change I-01) ---------------------------------------------------------------------
 
 

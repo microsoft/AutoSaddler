@@ -55,6 +55,9 @@ ObligationContextHook = Callable[[Mapping[str, object], Services], Mapping[str, 
 # its effects as store events with stable operation IDs and the same payloads (``LocalRunStore.append`` keeps the
 # first), and has no other side effects.
 LessonsHook = Callable[[str, Mapping[str, object], Sequence[JsonValue], Services], None]
+# Acts on a reflection abandoned after its session retries, before the abandonment is recorded; idempotent for the
+# same reason as ``LessonsHook``.
+AbandonedHook = Callable[[str, Mapping[str, object], Services], None]
 
 
 def _extended(context: dict[str, JsonValue], extra: Mapping[str, JsonValue], label: str) -> dict[str, JsonValue]:
@@ -763,7 +766,8 @@ class Reflection:
     """State: schedule a reflection on every evaluated child; it runs before the next iteration.
 
     The reflection session writes lessons that later selection, diagnosis and reflection sessions read. An
-    ``after_lessons`` hook may run more than once for a reflection (see ``LessonsHook``).
+    ``after_lessons`` hook may run more than once for a reflection (see ``LessonsHook``). A reflection whose session
+    retries are exhausted is abandoned without lessons; an ``after_abandoned`` hook runs first (see ``AbandonedHook``).
     """
 
     name = "reflection"
@@ -790,6 +794,7 @@ class Reflection:
         obligation_context: ContextHook | None = None,
         extra_context: ObligationContextHook | None = None,
         after_lessons: LessonsHook | None = None,
+        after_abandoned: AbandonedHook | None = None,
     ) -> None:
         self.deferred_handlers = {"reflect": self._reflect}
         self.session_context = dict(session_context or {})
@@ -797,6 +802,7 @@ class Reflection:
         self.obligation_context = obligation_context
         self.extra_context = extra_context
         self.after_lessons = after_lessons
+        self.after_abandoned = after_abandoned
 
     async def update(self, iteration: Iteration, services: Services) -> None:
         if not iteration.has("verdict"):
@@ -871,6 +877,8 @@ class Reflection:
                 },
             )
         except SessionRetriesExhausted as error:
+            if self.after_abandoned is not None:
+                self.after_abandoned(obligation_id, obligation, services)
             services.store.append(
                 "DeferredWorkAbandoned",
                 services.op("deferred", obligation_id, "abandon"),
