@@ -194,15 +194,16 @@ variant restores the research branch's behaviour:
 
 - *Prompts.* The ParetoSaddler methodology (`src/autosaddler/v3/methods/paretosaddler/methodology/`: system
   invariants, method prompts, history-analysis and causal-diagnosis skills) replaces the shared methodology, and
-  the plugin's Pareto prompts (`plugins/meta_are/pareto/prompts/`) replace its `diagnose_patch`, `evolve` and
-  `reflect` prompts. Preparation gets the history-analysis, phase patch (`capability-patch` or
+  the plugin's Pareto prompts (`plugins/meta_are/pareto/prompts/`) replace its `evolve` prompt and are appended to
+  its `diagnose_patch` and `reflect` prompts. Preparation gets the history-analysis, phase patch (`capability-patch` or
   `steering-patch`) and patch-verification skills, the phase as its mutation label, and an output schema whose
   `donor_candidate_ids` enumerates the eligible archive members. The texts are the research branch's, except
   that the invariants list "use the fixed current" before "sample training cases" (every V3 method chooses the
   working harness before sampling the batch).
 - *Evidence and history.* Training evidence adds each repetition's `cost` and `model_usage`, each case's
   `observed_repetitions` and the `requested_repetitions`. The history bundle adds the archive state
-  (`pareto_state`), each candidate's development cost and Pareto status (`current`, `archive`, `promoted`,
+  as top-level fields (`objective_mode`, `repetitions`, `archive_candidate_ids` and `current_candidate_id`), each
+  candidate's development cost and Pareto status (`current`, `archive`, `promoted`,
   `dominated`, `selected`) and each iteration's working candidate and preparation.
 - *Evaluation.* An invalid run is retried alone (one case, one repetition, one worker) instead of rerunning the
   case's whole batch, and the task agent's usage summary includes cached input tokens.
