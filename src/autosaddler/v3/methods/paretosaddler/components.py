@@ -268,8 +268,6 @@ class ArchivePreparation:
                 workspace_root=services.store.run_dir / "workspaces" / f"iteration-{number:04d}-preparation",
             ),
         )
-        status, rationale, used_donors = "unchanged", "", []
-        prepared_id: str | None = base.candidate_id
         try:
             result = await services.sessions.ensure(
                 logical_operation_id=operation,
@@ -284,37 +282,43 @@ class ArchivePreparation:
                     "candidate_id": base.candidate_id,
                 },
             )
+        except ModifiedPreparationFailure as error:
+            # A failed attempt that changed its workspace is abandoned: the iteration ends (research branch).
+            return self._record(services, operation, number, base, None, "rejected", [], str(error))
+        except SessionRetriesExhausted as error:
+            return self._record(
+                services, operation, number, base, base.candidate_id, "failed_unchanged", [], str(error)
+            )
+        output = cast(Mapping[str, JsonValue], result.structured_output)
+        used_donors = list(cast(list[str], output["donor_candidate_ids"]))
+        rationale = str(output["rationale"])
+        status, prepared_id = "unchanged", base.candidate_id
+        # Only the preparation's own change can be rejected (as a patch is in FailureDrivenPatch); errors of the
+        # session runner or the event log fail the run.
+        try:
             outcome = services.sessions.mutation_outcome(logical_operation_id=operation, result=result)
-            output = cast(Mapping[str, JsonValue], result.structured_output)
-            used_donors = list(cast(list[str], output["donor_candidate_ids"]))
-            rationale = str(output["rationale"])
             if _mutation_requested(outcome):
                 harness_space.apply_mutation(mutation_session, outcome)
                 candidate = harness_space.finalize(mutation_session)
                 prepared = services.state().candidates.get(candidate.candidate_id, candidate)
                 prepared_id, status = prepared.candidate_id, "prepared"
-                services.store.append(
-                    "CandidateFinalized",
-                    candidate_operation,
-                    {
-                        "iteration": number,
-                        "kind": "preparation",
-                        "candidate": record(prepared),
-                        "base_candidate_id": base.candidate_id,
-                        "donor_candidate_ids": used_donors,
-                        "preparation_rationale": rationale,
-                    },
-                )
-        except ModifiedPreparationFailure as error:
-            # A failed attempt that changed its workspace is abandoned: the iteration ends (research branch).
-            prepared_id, status, rationale = None, "rejected", str(error)
-        except SessionRetriesExhausted as error:
-            status, rationale = "failed_unchanged", str(error)
         except (FileNotFoundError, TypeError, ValueError) as error:
-            # Fault-injection interruptions must stay resumable, not become rejections.
-            if services.store.transition_hook_error is error:
-                raise
-            prepared_id, status, rationale = None, "rejected", f"{type(error).__name__}: {error}"
+            return self._record(
+                services, operation, number, base, None, "rejected", used_donors, f"{type(error).__name__}: {error}"
+            )
+        if status == "prepared":
+            services.store.append(
+                "CandidateFinalized",
+                candidate_operation,
+                {
+                    "iteration": number,
+                    "kind": "preparation",
+                    "candidate": record(prepared),
+                    "base_candidate_id": base.candidate_id,
+                    "donor_candidate_ids": used_donors,
+                    "preparation_rationale": rationale,
+                },
+            )
         return self._record(services, operation, number, base, prepared_id, status, used_donors, rationale)
 
     @staticmethod

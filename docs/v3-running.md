@@ -234,6 +234,7 @@ It differs by design in these ways:
 | `final_selection: pareto` selected no single candidate | `final_selection` mode `pareto` selects the current member (so `evolution_dag.json` marks it `selected` rather than `current`); the archive is recorded either way |
 | Pareto mode was detected from the acceptance policy or from Pareto events, and some changes (single-key retries, the evidence cost fields, cached input in the usage summary, rejecting a failed preparation that changed its workspace) applied to every run | The method is chosen by `method.type`, and its objective, gate and final selection are named in `optimization`; all of the research branch's Pareto behaviour applies only to ParetoSaddler runs, through the recipe and the plugin's variant |
 | `Cost` records gained `cached_input_tokens` and `uncached_input_tokens` (for every method; set only on Meta-ARE observations the plugin priced) | `Cost` is unchanged; the split is kept in the task agent's usage records and in ParetoSaddler's training evidence |
+| Any `FileNotFoundError`, `TypeError` or `ValueError` during preparation, including one from the session runner (for example a corrupt recorded session) or the event log, recorded the preparation as rejected and the run went on | Only an error of the preparation's change (its recorded workspace delta, applying it, or building the candidate) rejects the preparation; other errors stop the run |
 
 ## Running a benchmark
 

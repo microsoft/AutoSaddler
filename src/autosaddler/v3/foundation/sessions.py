@@ -368,8 +368,16 @@ class SessionRunner:
         if not result_path.is_file():
             interrupted_delta: WorkspaceDelta | None = None
             if reject_changed_failure:
-                request_value = self.store.read_json(str(started.payload["request"]["uri"]))
-                attempt_root = self.store.run_dir / str(request_value["workspace"])
+                request_artifact = started.payload.get("request")
+                if not isinstance(request_artifact, Mapping):
+                    raise TypeError("Session request artifact must be an object")
+                request_value = self.store.read_json(str(request_artifact.get("uri", "")))
+                if not isinstance(request_value, Mapping):
+                    raise TypeError("Session request must be an object")
+                workspace = request_value.get("workspace")
+                if not isinstance(workspace, str) or not workspace:
+                    raise TypeError("Session request workspace must be a relative path")
+                attempt_root = self.store.run_dir / workspace
                 if attempt_root.is_dir():
                     interrupted_delta = self._capture_mutation_delta(
                         mutation_session, attempt_root, started.operation_id

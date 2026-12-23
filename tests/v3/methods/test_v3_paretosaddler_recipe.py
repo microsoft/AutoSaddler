@@ -43,6 +43,7 @@ from autosaddler.v3.methods.paretosaddler.screen import (  # noqa: E402
 )
 from autosaddler.v3.orchestrator import Orchestrator  # noqa: E402
 from autosaddler.v3.plugins.api import SCENARIO_PLUGIN_API_VERSION, ScenarioPlugin  # noqa: E402
+from autosaddler.v3.storage.local import LocalRunStore  # noqa: E402
 
 pytest.importorskip("numpy")
 
@@ -394,6 +395,33 @@ def test_rejected_preparation_ends_the_iteration_with_the_current(tmp_path: Path
     assert completed["resulting_candidate_id"] == preparation["base_candidate_id"]
     assert completed["evaluated_candidate_ids"] == [preparation["base_candidate_id"]]
     assert completed["promoted_candidate_id"] is None
+
+
+_PREPARING = {
+    "objectives": {"baseline": (1.0, 4), "improved": (0.95, 2), "prepared": (0.95, 2), "next": (1.0, 1)},
+    "patches": ("improved", "next"),
+    "train": ("train-a", "train-b", "train-c", "train-d"),
+    "max_iterations": 2,
+}
+
+
+def test_a_session_runner_error_during_preparation_fails_the_run(tmp_path: Path, monkeypatch) -> None:
+    """Only the preparation's change can be rejected; an error of the session runner (here a corrupt record) is not
+    a rejected preparation."""
+    from autosaddler.v3.foundation import sessions
+
+    ensure = sessions.SessionRunner.ensure
+
+    async def corrupt(self, *, logical_operation_id, spec, **options):
+        if spec.kind == "prepare":
+            raise ValueError("Invalid JSON in a recorded session request")
+        return await ensure(self, logical_operation_id=logical_operation_id, spec=spec, **options)
+
+    monkeypatch.setattr(sessions.SessionRunner, "ensure", corrupt)
+    with pytest.raises(ValueError, match="Invalid JSON in a recorded session request"):
+        _run(tmp_path, prompt_overlay=_preparing("prepared"), **_PREPARING)
+    store = LocalRunStore(run_dir=tmp_path / "run", run_id="pareto-unit")
+    assert _payloads(store, "ExtensionStateChanged", PREPARATION_NAMESPACE) == []
 
 
 def test_preparation_naming_an_ineligible_donor_fails(tmp_path: Path) -> None:
