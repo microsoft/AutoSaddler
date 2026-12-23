@@ -212,11 +212,16 @@ V3's ActiveSaddler behaves as the research branch (`feat/activesaddler`) does, e
    prompts for Meta-ARE only. On other benchmarks the curriculum sessions use benchmark-agnostic response
    contracts and the output schema versions `autosaddler-pattern-extraction/v1`, `autosaddler-arm-decision/v1`
    and `autosaddler-arm-scoring/v1`. On Meta-ARE they use the research branch's Meta-ARE contracts (below).
+4. **Bug fix: the history keeps each iteration's facts.** In the research branch, the `extract_patterns` work
+   scheduled after a reflection overwrote the iteration's record in `.autosaddler/history/` (its batch, scores,
+   diagnosis and parents) with `null`, and the iteration dropped out of `current_batch.json` and the relevant-case
+   files. V3 takes an iteration's facts from its reflection only, so later sessions see them.
 
 `tests/v3/regression/test_v3_activesaddler_matches_research.py` checks that the curriculum makes the research
 branch's decisions. `tests/v3/regression/test_v3_activesaddler_prompt_parity.py` checks that every Meta-ARE
 session gets what the research branch gave it (prompts, skills, output schema and every workspace file),
-allowing only the changes above.
+allowing only the changes above (for the history fix, only the research branch's `null` values filled in and the
+dropped iterations added back).
 
 ### Prompts
 
