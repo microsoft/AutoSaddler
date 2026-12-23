@@ -222,9 +222,9 @@ def test_observation_without_complete_task_agent_usage_has_no_price() -> None:
 # --- the recipe on the fake scenario ----------------------------------------------------------------------------
 
 
-def _run(tmp_path: Path, *, final_selection: str = "score", prompt_overlay=None, **options):
+def _run(tmp_path: Path, *, final_selection: str = "score", prompt_overlay=None, hook=None, **options):
     m = Modules.load("v3")
-    run = _pareto(m, tmp_path / "run", "pareto-unit", None, final_selection=final_selection, **options)
+    run = _pareto(m, tmp_path / "run", "pareto-unit", hook, final_selection=final_selection, **options)
     if prompt_overlay is not None:
         run = prompt_overlay(m, run)
     recipe = paretosaddler_recipe(
@@ -422,6 +422,62 @@ def test_a_session_runner_error_during_preparation_fails_the_run(tmp_path: Path,
         _run(tmp_path, prompt_overlay=_preparing("prepared"), **_PREPARING)
     store = LocalRunStore(run_dir=tmp_path / "run", run_id="pareto-unit")
     assert _payloads(store, "ExtensionStateChanged", PREPARATION_NAMESPACE) == []
+
+
+def test_a_run_stopped_after_the_prepared_candidate_resumes_to_the_same_log(tmp_path: Path) -> None:
+    """A crash between the prepared candidate (CandidateFinalized) and the preparation's record resumes from the
+    recorded candidate, with its donors and rationale, without running the preparation again."""
+    _, uninterrupted = _run(tmp_path / "uninterrupted", prompt_overlay=_preparing("prepared"), **_PREPARING)
+
+    def crash(event):
+        if event.event_type == "CandidateFinalized" and event.payload.get("kind") == "preparation":
+            raise RuntimeError("crash after the prepared candidate")
+
+    with pytest.raises(RuntimeError, match="crash after the prepared candidate"):
+        _run(tmp_path / "resumed", prompt_overlay=_preparing("prepared"), hook=crash, **_PREPARING)
+    stopped = LocalRunStore(run_dir=tmp_path / "resumed/run", run_id="pareto-unit")
+    assert _payloads(stopped, "ExtensionStateChanged", PREPARATION_NAMESPACE) == []
+
+    class Unprepared:
+        """The resumed preparation session must not run again: its recorded candidate decides."""
+
+        def __call__(self, m, run):
+            run = _preparing("prepared")(m, run)
+            harness = run.scenario.harness_space
+
+            class NoPreparation:
+                def __getattr__(self, name):
+                    return getattr(harness, name)
+
+                def begin_mutation(self, parent, context):
+                    assert context.patch_label != "preparation", "the preparation ran again"
+                    return harness.begin_mutation(parent, context)
+
+            run.scenario = replace(run.scenario, harness_space=NoPreparation())
+            return run
+
+    _, resumed = _run(tmp_path / "resumed", prompt_overlay=Unprepared(), **_PREPARING)
+
+    def log(store):
+        return [
+            (event.event_type, event.operation_id.split(":run:")[0], _without_invocation(event.payload))
+            for event in store.events()
+            if event.event_type not in {"RunStarted", "RunResumed", "RunInterrupted", "RunCompleted"}
+        ]
+
+    assert log(resumed) == log(uninterrupted)
+    (preparation,) = _payloads(resumed, "ExtensionStateChanged", PREPARATION_NAMESPACE)
+    (prepared,) = [
+        payload for payload in _payloads(resumed, "CandidateFinalized") if payload.get("kind") == "preparation"
+    ]
+    assert preparation["status"] == "prepared"
+    assert preparation["prepared_candidate_id"] == prepared["candidate"]["candidate_id"]
+    assert preparation["rationale"] == prepared["preparation_rationale"]
+
+
+def _without_invocation(payload) -> str:
+    volatile = {"wall_seconds", "run_invocation_id"}
+    return json.dumps({key: value for key, value in payload.items() if key not in volatile}, sort_keys=True)
 
 
 def test_preparation_naming_an_ineligible_donor_fails(tmp_path: Path) -> None:
