@@ -337,6 +337,36 @@ def test_a_malformed_cached_input_count_is_rejected(tmp_path: Path, cached) -> N
         _normalize(tmp_path / "run", [row], cached=cached)
 
 
+@pytest.mark.parametrize("duration", [float("nan"), float("inf")])
+def test_a_call_duration_that_is_not_finite_is_rejected(tmp_path: Path, duration: float) -> None:
+    row = _row("case-a", run_number=1, status="success", score=1.0)
+    one_call = {
+        "total_llm_calls": 1,
+        "prompt_tokens": [8],
+        "completion_tokens": [2],
+        "total_tokens": [10],
+        "reasoning_tokens": [0],
+        "completion_duration": [duration],
+    }
+    with pytest.raises(TypeError, match="completion_duration values must be nonnegative numbers"):
+        _normalize(tmp_path / "run", [row], cached=[3], stats=one_call)
+
+
+def test_a_call_without_a_prompt_count_is_malformed(tmp_path: Path) -> None:
+    """The pinned Meta-ARE always records a number for a call's prompt and completion counts."""
+    row = _row("case-a", run_number=1, status="success", score=1.0)
+    one_call = {
+        "total_llm_calls": 1,
+        "prompt_tokens": [None],
+        "completion_tokens": [2],
+        "total_tokens": [10],
+        "reasoning_tokens": [0],
+        "completion_duration": [0.1],
+    }
+    with pytest.raises(TypeError, match="prompt_tokens values must be nonnegative numbers"):
+        _normalize(tmp_path / "run", [row], cached=[3], stats=one_call)
+
+
 def test_usage_observed_for_an_attempt_carries_the_cached_input_count() -> None:
     from autosaddler.v3.plugins.meta_are.evaluator import _usage_from_record
 
