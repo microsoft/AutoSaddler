@@ -268,6 +268,53 @@ def test_history_bundle_keeps_accepted_status_after_identical_declined_proposal(
     assert seed_summary["status"] == "accepted"
 
 
+def test_other_deferred_work_for_an_iteration_keeps_its_reflection_facts(tmp_path: Path) -> None:
+    # ActiveSaddler schedules pattern extraction for an iteration after its reflection: the iteration record must
+    # keep the reflection's facts rather than take the extraction obligation's missing keys as None.
+    store = _store(tmp_path)
+    seed = _seed(store)
+    store.append("BatchSampled", "run:iteration:0:batch", {"iteration": 0, "case_ids": ["train-a"]})
+    store.append(
+        "DeferredWorkScheduled",
+        "run:iteration:0:deferred-reflect",
+        {
+            "owning_iteration": 0,
+            "obligation_id": sha256_digest("reflect"),
+            "candidate_id": sha256_digest("child"),
+            "parent_candidate_id": seed.candidate_id,
+            "session_kind": "reflect",
+            "train_case_ids": ["train-a"],
+            "train_before_aggregate": 0.0,
+            "train_after_aggregate": 1.0,
+            "diagnosis": "The instruction omitted a general constraint.",
+            "patch_phase": "capability",
+        },
+    )
+    store.append(
+        "DeferredWorkScheduled",
+        "run:deferred:reflect:schedule:extract_patterns",
+        {
+            "owning_iteration": 0,
+            "obligation_id": sha256_digest("extract"),
+            "candidate_id": sha256_digest("child"),
+            "session_kind": "extract_patterns",
+            "stage": "proposal.pattern_extraction",
+            "task_selection": {"iteration": 0},
+        },
+    )
+
+    bundle = build_history_bundle(store, {"train_case_ids": ["train-a"]})
+
+    iteration = json.loads(bundle.workspace_files[".autosaddler/history/iterations/0000.json"])
+    assert iteration["train_case_ids"] == ["train-a"]
+    assert iteration["parent_candidate_id"] == seed.candidate_id
+    assert iteration["train_before_aggregate"] == 0.0
+    assert iteration["diagnosis"] == "The instruction omitted a general constraint."
+    assert iteration["patch_phase"] == "capability"
+    current = json.loads(bundle.workspace_files[".autosaddler/history/current_batch.json"])
+    assert current["relevant_iteration_ids"] == [0]
+
+
 def _store(tmp_path: Path) -> LocalRunStore:
     store = LocalRunStore(run_dir=tmp_path / "run", run_id="run")
     store.initialize(

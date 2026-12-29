@@ -79,6 +79,10 @@ _OPTIONAL_KEYS = {
     "timeout_without_complete_usage": "task_failure",
 }
 _TIMEOUT_WITHOUT_COMPLETE_USAGE = ("task_failure", "execution_error")
+# Optional: omitting both keeps the iteration-count phase schedule and the execution
+# fingerprint of configs written before the full-coverage transition existed.
+_CAPABILITY_TRANSITION_KEYS = {"capability_transition_mode", "capability_phase_max_iterations"}
+CAPABILITY_TRANSITION_MODES = frozenset({"iterations", "full_coverage"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,11 +129,13 @@ class MetaARESettings:
     responses_runtime_sha256: str | None
     demo_filesystem_digest: str
     execution_fingerprint: str
+    capability_transition_mode: str | None = None
+    capability_phase_max_iterations: int = 0
 
     @classmethod
     def from_mapping(cls, value: Mapping[str, JsonValue], *, base_dir: Path) -> "MetaARESettings":
         missing = sorted(_EXPECTED_KEYS - value.keys())
-        extra = sorted(value.keys() - _EXPECTED_KEYS - _OPTIONAL_KEYS.keys())
+        extra = sorted(value.keys() - _EXPECTED_KEYS - _OPTIONAL_KEYS.keys() - _CAPABILITY_TRANSITION_KEYS)
         if missing or extra:
             raise ValueError(f"Invalid Meta-ARE settings keys: missing={missing}, unexpected={extra}")
 
@@ -265,6 +271,7 @@ class MetaARESettings:
             "capability_phase_iterations": _nonnegative_int(
                 value["capability_phase_iterations"], "capability_phase_iterations"
             ),
+            **_capability_transition(value),
         }
         timeout_without_complete_usage = value.get(
             "timeout_without_complete_usage", _OPTIONAL_KEYS["timeout_without_complete_usage"]
@@ -321,6 +328,8 @@ class MetaARESettings:
             ),
             demo_filesystem_digest=demo_digest,
             execution_fingerprint=fingerprint,
+            capability_transition_mode=_as_optional_string(resolved.get("capability_transition_mode")),
+            capability_phase_max_iterations=int(resolved.get("capability_phase_max_iterations", 0)),
         )
 
     def load_cases(self) -> tuple[tuple[Case, ...], tuple[Case, ...]]:
@@ -665,3 +674,23 @@ def _nonnegative_int(value: JsonValue, label: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"Meta-ARE {label} must be a nonnegative integer")
     return value
+
+
+def _capability_transition(value: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
+    """Validate the optional capability-to-steering transition; both keys or neither."""
+    present = _CAPABILITY_TRANSITION_KEYS & value.keys()
+    if not present:
+        return {}
+    if present != _CAPABILITY_TRANSITION_KEYS:
+        raise ValueError(f"Meta-ARE settings require both or neither of {sorted(_CAPABILITY_TRANSITION_KEYS)}")
+    mode = _string(value["capability_transition_mode"], "capability_transition_mode")
+    if mode not in CAPABILITY_TRANSITION_MODES:
+        raise ValueError(
+            f"capability_transition_mode must be one of {sorted(CAPABILITY_TRANSITION_MODES)}, got {mode!r}"
+        )
+    max_iterations = _nonnegative_int(value["capability_phase_max_iterations"], "capability_phase_max_iterations")
+    if mode == "iterations" and max_iterations != 0:
+        raise ValueError("capability_phase_max_iterations applies only to full_coverage transitions")
+    if mode == "full_coverage" and value["capability_phase_iterations"] != 0:
+        raise ValueError("capability_phase_iterations must be 0 for full_coverage transitions")
+    return {"capability_transition_mode": mode, "capability_phase_max_iterations": max_iterations}

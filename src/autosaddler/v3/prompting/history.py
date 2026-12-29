@@ -272,6 +272,10 @@ def _iteration_records(events: tuple[RunEvent, ...]) -> dict[int, dict[str, Json
         }:
             continue
         payload = event.payload
+        if event.event_type == "DeferredWorkScheduled" and payload.get("session_kind") != "reflect":
+            # Only a reflection's obligation carries the iteration's facts; other deferred work a method schedules
+            # for the same iteration (ActiveSaddler's pattern extraction) must not overwrite them.
+            continue
         iteration = (
             payload.get("owning_iteration") if event.event_type == "DeferredWorkScheduled" else payload.get("iteration")
         )
