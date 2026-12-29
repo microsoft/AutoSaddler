@@ -286,11 +286,7 @@ class MetaAREEvaluator:
                 )
                 current_retry_cases = (case_by_id[retry_key[0]],)
                 runner_repetitions = 1
-            if runner_attempt_number > maximum_attempts:
-                if self.single_key_retries:
-                    raise RuntimeError(
-                        f"Meta-ARE evaluation retained invalid keys after bounded retries: {sorted(invalid_keys)}"
-                    )
+            if runner_attempt_number > maximum_attempts:  # single-key retries stop above, before this
                 raise RuntimeError(
                     f"Meta-ARE evaluation exhausted infrastructure retries for keys: {sorted(invalid_keys)}"
                 )

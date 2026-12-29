@@ -158,8 +158,9 @@ bootstrap has no repetition noise to sample.
 it, priced with the objective's `pricing`. Judge usage and optimizer sessions are not part of the objective. As in the research
 branch, an observation has a price only when its attempt recorded at least one task-agent call and every call is
 complete: the plugin reported its prompt, completion and cached-input token counts (`usage_incomplete` is
-false). An observation without a positive price stops the run at the screen or the archive update; it is never
-priced as zero or as all-uncached input. Only scenarios that record task-agent usage can run ParetoSaddler:
+false). An observation without a positive price stops the run: right after the working harness's batch run
+(before the diagnosis session), at the screen for the child's batch run, or at the archive update for a development
+evaluation; it is never priced as zero or as all-uncached input. Only scenarios that record task-agent usage can run ParetoSaddler:
 `meta_are`, `terminal_bench_2`, and `clawmark` when model routing is configured. Others, and a missing numpy,
 are rejected before the run starts. `terminal_bench_2` and `clawmark` currently record a missing cached-input
 count as 0 and do not mark their usage incomplete, so with them the rule cannot tell a missing count from zero
@@ -237,7 +238,7 @@ It differs by design in these ways:
 | `final_selection: pareto` selected no single candidate | `final_selection` mode `pareto` selects the current member (so `evolution_dag.json` marks it `selected` rather than `current`); the archive is recorded either way |
 | Pareto mode was detected from the acceptance policy or from Pareto events, and some changes (single-key retries, the evidence cost fields, cached input in the usage summary, rejecting a failed preparation that changed its workspace, the wider Meta-ARE mutation scope) applied to every run | The method is chosen by `method.type`, and its objective, gate and final selection are named in `optimization`; all of the research branch's Pareto behaviour applies only to ParetoSaddler runs, through the recipe and the plugin's variant (the Meta-ARE mutation scope `are/simulation/apps` is rejected for other methods) |
 | `Cost` records gained `cached_input_tokens` and `uncached_input_tokens` (for every method; set only on Meta-ARE observations the plugin priced) | `Cost` is unchanged; the split is kept in the task agent's usage records and in ParetoSaddler's training evidence |
-| A candidate finalized again (for example a preparation that reproduced a declined child) replaced its node in `evolution_dag.json`, dropping its iteration and development aggregate | The node keeps the fields it was first recorded with |
+| A candidate finalized again (for example a preparation that reproduced a declined child) replaced its node in `evolution_dag.json`, dropping its iteration and development aggregate, and one that reached the gate again took that gate's record | The node is kept; at the gate again it keeps its first record unless a later one accepts it (see [run artifacts](#run-artifacts-and-resumption)) |
 | A batch run of the working harness with an observation without a positive task-agent cost failed the run at the screen, after the diagnosis session and the child's batch run (an iteration whose diagnosis changed nothing went on) | The run fails right after that batch run, before the diagnosis session; `.autosaddler/pareto/training_costs.json` always lists every observation |
 | Meta-ARE single-key retries ran the key with the fewest attempts next, and failed the evaluation only when that key had no attempts left, so the other keys' retries were paid for after one key was already out of attempts | The evaluation fails as soon as any invalid key has no attempts left |
 | Any `FileNotFoundError`, `TypeError` or `ValueError` during preparation, including one from the session runner (for example a corrupt recorded session) or the event log, recorded the preparation as rejected and the run went on | Only an error of the preparation's change (its recorded workspace delta, applying it, or building the candidate) rejects the preparation; other errors stop the run |
@@ -284,8 +285,9 @@ A run directory is self-contained. Depending on the scenario it includes:
 └── workspaces/
 ```
 
-In `evolution_dag.json`, a candidate whose content is finalized again by a later mutation keeps the node it was
-first recorded with (its status, iteration and development aggregate).
+In `evolution_dag.json`, a candidate whose content is finalized again by a later mutation keeps its node. If it
+reaches the gate again, the node keeps its first gate record (status, iteration and development aggregate) unless a
+later record accepts it; then it shows that accepting record, since an accepted candidate stays in the accepted pool.
 
 To resume after an interruption, make sure no process is using the run ID, then run the same command with the
 same inputs again. Work already recorded in `events.jsonl` is not repeated. Never run two processes against one run ID.
