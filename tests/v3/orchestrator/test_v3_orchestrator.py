@@ -633,6 +633,19 @@ def test_deferred_work_that_never_settles_stops_again_on_resume(tmp_path: Path, 
     assert len(store.events_of_type("RunFailed")) == 2
 
 
+def test_an_orchestrator_built_directly_refuses_components_for_another_method(tmp_path: Path) -> None:
+    store, scenario, provider, _ = _fixture(tmp_path)
+    with pytest.raises(ValueError, match="runs only with method 'other', not 'toy'"):
+        Orchestrator(
+            store=store,
+            scenario=dataclasses.replace(scenario, required_method="other"),
+            provider=provider,
+            recipe=_recipe(Log()),
+            budget=BudgetPolicy(max_rollouts=100, max_iterations=1),
+            session_timeouts=TIMEOUTS,
+        )
+
+
 def test_deferred_handler_must_settle_its_obligation(tmp_path: Path) -> None:
     log = Log()
     recorder = StateRecorder("recorder", log, schedule_deferred=True)

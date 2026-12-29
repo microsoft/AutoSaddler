@@ -1,0 +1,122 @@
+# Full-data V3 Meta-ARE/GAIA2 example of the ParetoSaddler method (quality and task-agent cost); see the
+# ParetoSaddler section of docs/v3-running.md. Paths are relative to this file.
+# It mirrors the research branch's configs/v2/meta_are_pareto_full.yaml: 75 train and 65 development cases with three
+# executions per task, the OpenAI API for the task agent, the judge and the Copilot optimizer. The Meta-ARE revision
+# is the public commit that records cached input tokens (the research config named an earlier one).
+# Expected sibling layout: AutoSaddler/, Meta-ARE/, meta_are_data/, working_dir/.
+schema_version: autosaddler/v3
+
+method:
+  type: paretosaddler
+
+scenario:
+  type: meta_are
+  settings:
+    # Local clone of the adapted https://github.com/pshlego/Meta-ARE repository.
+    source_repo: ../../../Meta-ARE
+    # The public Meta-ARE commit that records cached input tokens, which the cost objective prices.
+    base_revision: dbf3f59cab650a4cc076923bc580b6851e9fb299
+    data_mode: local_only
+    dataset_root: ../../../Meta-ARE/datasets_local/gaia2
+    dataset_source_revision: 78ea3bdbdeec2bdcd6afa5420915d8a22f23ed99
+    dataset_source_descriptor: ../../../Meta-ARE/datasets_local/gaia2/.autosaddler-gaia2-source.json
+    train_manifest: ../datasets/GAIA2/train.json
+    development_manifest: ../datasets/GAIA2/val.json
+    test_manifest: ../datasets/GAIA2/test_universe_22.json
+    # The research branch's mutation scope: every app under are/simulation/apps.
+    writable_paths:
+      - are/simulation/agents/default_agent
+      - are/simulation/agents/are_simulation_agent_config.py
+      - are/simulation/agents/agent_config_builder.py
+      - are/simulation/apps
+      - hook.json
+    forbidden_paths:
+      - are/simulation/validation
+      - are/simulation/scenarios
+      - are/simulation/benchmark
+      - are/simulation/benchmark.py
+      - are/simulation/tests
+      - are/simulation/data
+      - are/simulation/data_handler
+      - are/simulation/checkpoint
+      - are/simulation/tutorials
+      - are/simulation/gui
+    demo_filesystem_root: ../../../meta_are_data/gaia2_filesystem/132e26376f5e963bb59f64bcccdd02188cb08dee/demo_filesystem
+    demo_filesystem_source_revision: 132e26376f5e963bb59f64bcccdd02188cb08dee
+    demo_filesystem_source_descriptor: ../../../meta_are_data/gaia2_filesystem/132e26376f5e963bb59f64bcccdd02188cb08dee/source.json
+    demo_filesystem_manifest: ../../../meta_are_data/gaia2_filesystem/132e26376f5e963bb59f64bcccdd02188cb08dee/manifest.json
+    benchmark_config: autosaddler_selected
+    benchmark_split: validation
+    agent: default
+    model: gpt-5.5
+    model_provider: openai
+    model_wire_api: chat_completions
+    model_endpoint: https://api.openai.com/v1
+    reasoning_effort: xhigh
+    judge_model: gpt-5.5
+    judge_provider: openai
+    judge_endpoint: https://api.openai.com/v1
+    scenario_timeout_seconds: 1800
+    process_completion_grace_seconds: 60
+    verification_timeout_seconds: 300
+    repetitions: 3
+    max_concurrent: 3
+    infrastructure_retries: 1
+    import_check: from are.simulation.agents.default_agent import base_agent
+    capability_phase_iterations: 25
+    # A timeout whose task-agent usage is missing or incomplete has no price; rerun it instead of scoring it.
+    timeout_without_complete_usage: execution_error
+
+optimization:
+  task_selection:
+    type: epoch_shuffled
+    batch_size: 3
+    seed: 42
+  # Higher score and lower task-agent cost; cost is the recorded usage priced in USD per million tokens.
+  objective:
+    type: score_and_cost
+    settings:
+      pricing:
+        input_usd_per_million: 5.0
+        cached_input_usd_per_million: 0.5
+        output_usd_per_million: 30.0
+  # The Bayesian bootstrap screen on the training batch.
+  gate:
+    type: pareto_screen
+    settings:
+      draws: 10000
+      rng_seed: 42
+      max_accuracy_drop: 0.10
+      joint_support_threshold: 0.70
+  development:
+    type: full_on_accept
+  # mode: score (default), cost or pareto (the archive's current member); result.json always records the archive.
+  final_selection:
+    type: pareto
+    settings:
+      mode: pareto
+  budget:
+    max_rollouts: 30000
+    max_iterations: 2000
+  diagnosis_patch_timeout_seconds: 18000
+  selection_timeout_seconds: 1800
+  reflection_timeout_seconds: 3600
+  session_retries: 2
+  session_retry_backoff_seconds: 15
+
+provider:
+  type: copilot
+  capabilities: [read_workspace, edit_workspace, run_commands, load_skills]
+  settings:
+    model: gpt-5.5
+    reasoning_effort: xhigh
+    provider:
+      type: openai
+      base_url: https://api.openai.com/v1
+      wire_api: responses
+      model_id: gpt-5.5
+      wire_model: gpt-5.5
+
+storage:
+  type: local
+  run_root: ../../../working_dir/outputs/v3_meta_are_paretosaddler_full/runs

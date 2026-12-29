@@ -164,7 +164,10 @@ class FakePromptPack:
                 "component_sources": {},
                 "rationale": "Use the only accepted candidate.",
             }
-            schema = _object_schema(("schema_version", "parent_ids", "component_sources", "rationale"))
+            if "fixed_current_candidate_id" in context:
+                # Preparing a fixed candidate also reports the edited paths and the donors used (none here).
+                response = {**response, "changed_paths": [], "donor_candidate_ids": []}
+            schema = _object_schema(tuple(response))
         elif kind == "select":
             latest = context.get("latest_candidate_id")
             if not isinstance(latest, str):

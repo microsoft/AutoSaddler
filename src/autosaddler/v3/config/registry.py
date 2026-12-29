@@ -205,6 +205,11 @@ def default_registry() -> Registry:
         gates=frozenset({"strict_improvement"}),
         final_selections=frozenset({"best_on_development"}),
     )
+    # ParetoSaddler registers its objective, gate, final selection and method; imported here, as the package
+    # imports the components and orchestrator (it imports numpy only when its screen runs).
+    from autosaddler.v3.methods.paretosaddler.policies import register as register_paretosaddler
+
+    register_paretosaddler(registry)
     return registry
 
 
@@ -451,6 +456,9 @@ def build_runtime(
         scenario_registration,
         recipe,
     )
+    # The recipe's projection extension is attached before the store writes its projections, so they are written
+    # once and with it (the orchestrator then leaves them as they are).
+    store.projection_extension = recipe.store_projection
     store.initialize(resolved_config=config.as_mapping(), resolved_entities=resolved_entities)
     orchestrator = Orchestrator(
         store=store,

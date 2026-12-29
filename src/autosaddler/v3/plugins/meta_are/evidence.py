@@ -3,17 +3,32 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from autosaddler.v3.core.domain import ArtifactRef, Evaluation, JsonValue, sha256_digest, to_json_value
+from autosaddler.v3.prompting.pareto import ParetoSupport
 from autosaddler.v3.storage.local import LocalRunStore
 
 
 class MetaAREEvidenceBuilder:
-    def __init__(self, *, store: LocalRunStore) -> None:
+    def __init__(
+        self,
+        *,
+        store: LocalRunStore,
+        pareto: ParetoSupport | None = None,
+        repetitions: int | None = None,
+    ) -> None:
+        """With ``pareto`` (ParetoSaddler's variant), the evidence also has what the research branch recorded: each
+        repetition's priced ``cost`` and task-agent ``model_usage``, each case's ``observed_repetitions`` and the
+        configured ``requested_repetitions``."""
+        if pareto is not None and repetitions is None:
+            raise ValueError("Meta-ARE Pareto evidence requires the configured repetitions")
         self.store = store
+        self.pareto = pareto
+        self.repetitions = repetitions
 
     def build(self, evaluation: Evaluation) -> ArtifactRef:
         if evaluation.split != "train":
             raise ValueError("Meta-ARE optimization evidence may use training evaluations only")
 
+        costs = self.pareto.observation_costs(self.store.events(), evaluation) if self.pareto is not None else None
         case_records = []
         for case_id in evaluation.requested_case_ids:
             observations = sorted(
@@ -58,6 +73,9 @@ class MetaAREEvidenceBuilder:
                     "exception_type": observation.metadata.get("exception_type"),
                     "exception_message": observation.metadata.get("exception_message"),
                 }
+                if costs is not None:
+                    record["cost"] = costs[(observation.case_id, observation.repetition)]
+                    record["model_usage"] = to_json_value(observation.metadata.get("model_usage", []))
                 record_value = to_json_value(record)
                 assert isinstance(record_value, dict)
                 per_repetition.append(record_value)
@@ -65,6 +83,7 @@ class MetaAREEvidenceBuilder:
                 {
                     "case_id": case_id,
                     "consistency": _consistency(observations),
+                    **({"observed_repetitions": len(observations)} if costs is not None else {}),
                     "per_repetition": per_repetition,
                 }
             )
@@ -78,6 +97,7 @@ class MetaAREEvidenceBuilder:
                 "candidate_id": evaluation.candidate_id,
                 "split": "train",
                 "purpose": evaluation.purpose,
+                **({"requested_repetitions": self.repetitions} if costs is not None else {}),
                 "case_records": case_records,
             },
             kind="meta-are-training-evidence",

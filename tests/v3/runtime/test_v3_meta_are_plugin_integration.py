@@ -88,14 +88,18 @@ class ScriptedMetaARERunner:
         missing_attempts: int = 0,
         first_attempt_missing_case_ids: tuple[str, ...] = (),
         first_attempt_missing_keys: tuple[tuple[str, int], ...] = (),
+        cached_input_tokens: int | None = None,
     ) -> None:
         self.calls: list[tuple[str, tuple[str, ...]]] = []
+        # (repetitions, max_concurrent) of every launched run; a single-key retry runs one repetition at concurrency 1.
+        self.execution_settings: list[tuple[int, int | None]] = []
+        self.cached_input_tokens = cached_input_tokens
         self.invalid_attempts = invalid_attempts
         self.missing_attempts = missing_attempts
         self.first_attempt_missing_case_ids = frozenset(first_attempt_missing_case_ids)
         self.first_attempt_missing_keys = frozenset(first_attempt_missing_keys)
 
-    def run(self, *, materialized, cases, repetitions, attempt_dir) -> MetaARERunResult:
+    def run(self, *, materialized, cases, repetitions, attempt_dir, max_concurrent=None) -> MetaARERunResult:
         try:
             hook_config = json.loads((materialized.root / "hook.json").read_text(encoding="utf-8"))
             enabled = bool(hook_config.get("hooks", {}).get("PreToolUse", []))
@@ -177,6 +181,11 @@ class ScriptedMetaARERunner:
                                         "total_tokens": [10],
                                         "reasoning_tokens": [1],
                                         "completion_duration": [0.1],
+                                        **(
+                                            {}
+                                            if self.cached_input_tokens is None
+                                            else {"cached_input_tokens": [self.cached_input_tokens]}
+                                        ),
                                     }
                                 },
                             }
@@ -195,6 +204,7 @@ class ScriptedMetaARERunner:
             stdout.write_text("fixture benchmark complete\n", encoding="utf-8")
             stderr.write_text("", encoding="utf-8")
             self.calls.append((materialized.candidate_id, tuple(case.case_id for case in cases)))
+            self.execution_settings.append((repetitions, max_concurrent))
             return MetaARERunResult(
                 raw_results=raw_results,
                 hf_trace_dir=hf_dir,
@@ -711,6 +721,267 @@ def test_meta_are_uses_its_activesaddler_variant_only_for_activesaddler(tmp_path
     # The plugin's own prompt provenance is that of every other method.
     for name in ("resolved/prompts/assets.json", "resolved/prompts/compositions.json"):
         assert (active.store.run_dir / name).read_text() == (default.store.run_dir / name).read_text()
+
+
+def _paretosaddler_config(config_path: Path) -> Path:
+    """The integration fixture with ParetoSaddler and the research branch's mutation scope."""
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config["method"] = {"type": "paretosaddler"}
+    settings = config["scenario"]["settings"]
+    settings["writable_paths"][3] = "are/simulation/apps"
+    settings["timeout_without_complete_usage"] = "execution_error"
+    config["optimization"].update(
+        {
+            "objective": {
+                "type": "score_and_cost",
+                "settings": {
+                    "pricing": {
+                        "input_usd_per_million": 5.0,
+                        "cached_input_usd_per_million": 0.5,
+                        "output_usd_per_million": 30.0,
+                    }
+                },
+            },
+            "gate": {"type": "pareto_screen"},
+            "final_selection": {"type": "pareto", "settings": {"mode": "pareto"}},
+        }
+    )
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return config_path
+
+
+def test_meta_are_uses_its_paretosaddler_variant_only_for_paretosaddler(tmp_path: Path) -> None:
+    """ParetoSaddler runs get the research branch's Meta-ARE behaviour; other methods keep the plugin unchanged."""
+    pytest.importorskip("numpy")
+    registry = default_registry()
+    registry.providers["scripted_meta_are"] = lambda **_kwargs: ScriptedMetaAREProvider()
+
+    (tmp_path / "default").mkdir()
+    (tmp_path / "pareto").mkdir()
+    default = build_runtime(_write_integration_fixture(tmp_path / "default"), run_id="default", registry=registry)
+    assert default.scenario.method is None
+    assert default.scenario.method_variant is not None
+    assert not default.scenario.evaluator.single_key_retries
+    assert not default.scenario.evaluator.normalizer.cached_input_summary
+    assert default.scenario.prompt_pack.pareto is None
+    assert default.scenario.evidence_builder.pareto is None
+    default_sources = json.loads((default.store.run_dir / "resolved/prompts/assets.json").read_text())["assets"]
+    assert not [item for item in default_sources if "pareto" in item["source"]]
+    compositions = json.loads((default.store.run_dir / "resolved/prompts/compositions.json").read_text())
+    assert sorted(compositions["compositions"]) == [
+        "diagnose_patch.capability",
+        "diagnose_patch.steering",
+        "evolve",
+        "reflect",
+    ]
+
+    config_path = _paretosaddler_config(_write_integration_fixture(tmp_path / "pareto"))
+    pareto = build_runtime(config_path, run_id="pareto", registry=registry)
+    assert pareto.scenario.method == "paretosaddler"
+    assert pareto.scenario.evaluator.single_key_retries
+    assert pareto.scenario.evaluator.normalizer.cached_input_summary
+    assert pareto.scenario.evaluator.normalizer.timeout_without_complete_usage == "execution_error"
+    assert pareto.scenario.prompt_pack.pareto is pareto.recipe.method_support
+    assert pareto.scenario.evidence_builder.pareto is pareto.recipe.method_support
+    assert pareto.scenario.evidence_builder.repetitions == 1
+    # The Meta-ARE variant renders the method's sessions; the generic prompt overlay does not wrap it.
+    assert pareto.orchestrator.scenario.prompt_pack is pareto.scenario.prompt_pack
+    sources = {
+        item["source"]
+        for item in json.loads((pareto.store.run_dir / "resolved/prompts/assets.json").read_text())["assets"]
+    }
+    assert {
+        "plugins/meta_are/pareto/prompts/evolve.md",
+        "methods/paretosaddler/methodology/system/optimizer-invariants.md",
+        "methods/paretosaddler/methodology/skills/history-analysis/SKILL.md",
+    } <= sources
+    compositions = json.loads((pareto.store.run_dir / "resolved/prompts/compositions.json").read_text())
+    assert "pareto.evolve.steering" in compositions["compositions"]
+
+
+@pytest.mark.parametrize("method", ["autosaddler", "activesaddler"])
+def test_meta_are_research_mutation_scope_is_for_paretosaddler_only(tmp_path: Path, method: str) -> None:
+    """The ParetoSaddler research branch's mutation scope (every app under ``are/simulation/apps``) is rejected for
+    the other methods, which keep the approved scope."""
+    config_path = _write_integration_fixture(tmp_path)
+    if method == "activesaddler":
+        config_path = _activesaddler_config(config_path)
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config["scenario"]["settings"]["writable_paths"][3] = "are/simulation/apps"
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    registry = default_registry()
+    registry.providers["scripted_meta_are"] = lambda **_kwargs: ScriptedMetaAREProvider()
+
+    with pytest.raises(ValueError, match="runs only with method 'paretosaddler', not '" + method):
+        build_runtime(config_path, run_id="research-scope", registry=registry)
+
+
+def _single_retry_config(tmp_path: Path, *, infrastructure_retries: int) -> Path:
+    """A ParetoSaddler run (single-key retries) that stops after the seed's development evaluation of three
+    repetitions."""
+    config_path = _paretosaddler_config(
+        _write_integration_fixture(tmp_path, infrastructure_retries=infrastructure_retries, repetitions=3)
+    )
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    config["optimization"]["budget"]["max_rollouts"] = 1
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return config_path
+
+
+def _attempt_keys(store) -> list[tuple[int, int]]:
+    return [
+        (event.payload["repetition"], event.payload["attempt_number"])
+        for event in store.events_of_type("EvaluationAttemptStarted")
+    ]
+
+
+@pytest.mark.parametrize("boundary", ["ModelUsageObserved", "EvaluationAttemptCompleted"])
+def test_meta_are_single_retry_resume_preserves_recovered_repetitions(tmp_path: Path, boundary: str) -> None:
+    """A run stopped inside a single-key retry resumes it from its durable completion, without recounting the
+    repetitions it already recorded (ported from the research branch)."""
+    pytest.importorskip("numpy")
+    config_path = _single_retry_config(tmp_path, infrastructure_retries=1)
+    runner = ScriptedMetaARERunner(first_attempt_missing_keys=(("dev-a", 1), ("dev-a", 2)), cached_input_tokens=3)
+    registry = default_registry()
+    registry.providers["scripted_meta_are"] = lambda **_kwargs: ScriptedMetaAREProvider()
+    interrupted = build_runtime(config_path, run_id="single-retry-resume", registry=registry)
+    interrupted.scenario.evaluator.runner = runner
+
+    def interrupt(event):
+        if (
+            event.event_type == boundary
+            and event.payload.get("attempt_number") == 2
+            and event.payload.get("repetition") == 1
+        ):
+            raise RuntimeError("interrupt during single retry")
+
+    interrupted.store.transition_hook = interrupt
+    with pytest.raises(RuntimeError, match="interrupt during single retry"):
+        interrupted.orchestrator.run()
+    assert runner.execution_settings == [(3, None), (1, 1)]
+
+    resumed = build_runtime(config_path, run_id="single-retry-resume", registry=registry)
+    resumed.scenario.evaluator.runner = runner
+    assert resumed.orchestrator.run().iterations == 0
+    # The interrupted retry's durable output is reused (no relaunch); the second missing key gets its own retry.
+    assert runner.execution_settings == [(3, None), (1, 1), (1, 1)]
+    assert _attempt_keys(resumed.store) == [(0, 1), (1, 1), (2, 1), (1, 2), (2, 2)]
+    completed = resumed.store.events_of_type("EvaluationAttemptCompleted")
+    assert [event.payload["observation"]["repetition"] for event in completed] == [0, 1, 2]
+    assert len(resumed.store.events_of_type("ModelUsageObserved")) == 3
+
+
+def test_meta_are_single_retry_resume_completes_the_pending_retry_of_an_invalid_key(tmp_path: Path) -> None:
+    """A key whose first attempt was invalid is recorded; a run stopped after its single retry's durable completion
+    completes that pending retry from the recorded output instead of retrying it again."""
+    pytest.importorskip("numpy")
+    config_path = _single_retry_config(tmp_path, infrastructure_retries=1)
+
+    class BoundedRunner(ScriptedMetaARERunner):
+        def __init__(self, **options) -> None:
+            super().__init__(**options)
+            self.launches: dict[Path, int] = {}
+
+        def run(self, *, attempt_dir, **kwargs):
+            self.launches[attempt_dir] = self.launches.get(attempt_dir, 0) + 1
+            assert self.launches[attempt_dir] <= 2, f"attempt {attempt_dir} is launched again and again"
+            return super().run(attempt_dir=attempt_dir, **kwargs)
+
+    runner = BoundedRunner(invalid_attempts=1, cached_input_tokens=3)
+    registry = default_registry()
+    registry.providers["scripted_meta_are"] = lambda **_kwargs: ScriptedMetaAREProvider()
+    interrupted = build_runtime(config_path, run_id="single-retry-pending", registry=registry)
+    interrupted.scenario.evaluator.runner = runner
+
+    def interrupt(event):
+        if event.event_type == "ModelUsageObserved" and event.payload.get("attempt_number") == 2:
+            raise RuntimeError("interrupt during single retry")
+
+    interrupted.store.transition_hook = interrupt
+    with pytest.raises(RuntimeError, match="interrupt during single retry"):
+        interrupted.orchestrator.run()
+    assert runner.execution_settings == [(3, None), (1, 1)]
+
+    resumed = build_runtime(config_path, run_id="single-retry-pending", registry=registry)
+    resumed.scenario.evaluator.runner = runner
+    assert resumed.orchestrator.run().iterations == 0
+    assert runner.execution_settings == [(3, None), (1, 1), (1, 1), (1, 1)]
+    assert _attempt_keys(resumed.store) == [(0, 1), (1, 1), (2, 1), (0, 2), (1, 2), (2, 2)]
+    completed = [event.payload["observation"] for event in resumed.store.events_of_type("EvaluationAttemptCompleted")]
+    assert [(item["repetition"], item["disposition"]) for item in completed] == [
+        (0, "execution_error"),
+        (1, "execution_error"),
+        (2, "execution_error"),
+        (0, "task_failure"),
+        (1, "task_failure"),
+        (2, "task_failure"),
+    ]
+    assert len(resumed.store.events_of_type("ModelUsageObserved")) == 6
+
+
+@pytest.mark.parametrize("last_retry_fails", [False, True])
+def test_meta_are_single_retries_preserve_success_across_retry_rounds(tmp_path: Path, last_retry_fails: bool) -> None:
+    """Each invalid key is retried alone until it is valid or its own attempts are exhausted (ported from the
+    research branch)."""
+    pytest.importorskip("numpy")
+    config_path = _single_retry_config(tmp_path, infrastructure_retries=2)
+
+    class MixedRunner(ScriptedMetaARERunner):
+        def run(self, **kwargs):
+            result = super().run(**kwargs)
+            if len(self.calls) == 3 or (last_retry_fails and len(self.calls) == 5):
+                rows = [json.loads(line) for line in result.raw_results.read_text().splitlines()]
+                for row in rows:
+                    row["metadata"]["has_exception"] = True
+                result.raw_results.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            return result
+
+    runner = MixedRunner(invalid_attempts=1, cached_input_tokens=3)
+    registry = default_registry()
+    registry.providers["scripted_meta_are"] = lambda **_kwargs: ScriptedMetaAREProvider()
+    runtime = build_runtime(config_path, run_id="single-retry-rounds", registry=registry)
+    runtime.scenario.evaluator.runner = runner
+    if last_retry_fails:
+        with pytest.raises(RuntimeError, match="retained invalid keys after bounded retries"):
+            runtime.orchestrator.run()
+    else:
+        runtime.orchestrator.run()
+    assert runner.execution_settings == [(3, None), (1, 1), (1, 1), (1, 1), (1, 1)]
+    assert _attempt_keys(runtime.store) == [(0, 1), (1, 1), (2, 1), (0, 2), (1, 2), (2, 2), (1, 3)]
+    assert len(runtime.store.events_of_type("ModelUsageObserved")) == 7
+    completed = runtime.store.events_of_type("EvaluationAttemptCompleted")
+    for repetition in (0, 2):
+        recovered = [event.payload["observation"] for event in completed if event.payload["repetition"] == repetition]
+        assert len(recovered) == 2
+        assert recovered[-1]["disposition"] == "task_failure"
+
+
+def test_meta_are_single_retries_stop_when_a_key_has_no_attempts_left(tmp_path: Path) -> None:
+    """Once one invalid key has used its attempts the evaluation fails, without paying for the other keys'
+    retries."""
+    pytest.importorskip("numpy")
+    config_path = _single_retry_config(tmp_path, infrastructure_retries=1)
+
+    class SecondRunInvalid(ScriptedMetaARERunner):
+        def run(self, **kwargs):
+            result = super().run(**kwargs)
+            if len(self.calls) == 2:
+                rows = [json.loads(line) for line in result.raw_results.read_text().splitlines()]
+                for row in rows:
+                    row["metadata"]["has_exception"] = True
+                result.raw_results.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            return result
+
+    runner = SecondRunInvalid(invalid_attempts=1, cached_input_tokens=3)
+    registry = default_registry()
+    registry.providers["scripted_meta_are"] = lambda **_kwargs: ScriptedMetaAREProvider()
+    runtime = build_runtime(config_path, run_id="single-retry-exhausted", registry=registry)
+    runtime.scenario.evaluator.runner = runner
+    with pytest.raises(RuntimeError, match="retained invalid keys after bounded retries"):
+        runtime.orchestrator.run()
+    # Repetition 0 failed its single retry, its last attempt; repetitions 1 and 2 are not retried.
+    assert runner.execution_settings == [(3, None), (1, 1)]
+    assert _attempt_keys(runtime.store) == [(0, 1), (1, 1), (2, 1), (0, 2)]
 
 
 def _write_integration_fixture(

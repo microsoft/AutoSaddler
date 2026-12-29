@@ -15,6 +15,7 @@ from autosaddler.v3.prompting.assets import (
 from autosaddler.v3.prompting.curriculum import CurriculumContract
 from autosaddler.v3.prompting.history import build_history_bundle
 from autosaddler.v3.prompting.models import SessionSpec
+from autosaddler.v3.prompting.pareto import ParetoSupport
 from autosaddler.v3.storage.local import LocalRunStore
 
 _ASSET_ROOT = Path(__file__).parent
@@ -29,6 +30,8 @@ _CURRICULUM_SCHEMA_VERSIONS = {
     "decide_arm": "autosaddler-meta-are-arm-decision/v1",
     "score_arms": "autosaddler-meta-are-arm-scoring/v1",
 }
+# ParetoSaddler's preparation session kind (the research branch rendered it as its Pareto ``evolve`` session).
+PREPARATION_KIND = "prepare"
 
 
 class MetaAREPromptPack:
@@ -41,7 +44,13 @@ class MetaAREPromptPack:
         capability_transition_mode: str = "iterations",
         capability_phase_max_iterations: int = 0,
         train_case_ids: Sequence[str] = (),
+        pareto: ParetoSupport | None = None,
     ) -> None:
+        """With ``pareto`` (the variant for ParetoSaddler), sessions are rendered as the research branch rendered
+        them once the run has a Pareto archive: the method's Pareto methodology replaces the shared one, the
+        Meta-ARE Pareto prompts (``pareto/prompts/``) are added, the history has the archive and costs, and the
+        ``prepare`` session prepares the fixed current candidate within the patch phase's scope and skills.
+        """
         if not writable_paths:
             raise ValueError("Meta-ARE prompt pack requires writable paths")
         if capability_phase_iterations < 0:
@@ -58,6 +67,7 @@ class MetaAREPromptPack:
         self.capability_transition_mode = capability_transition_mode
         self.capability_phase_max_iterations = capability_phase_max_iterations
         self.train_case_ids = frozenset(train_case_ids)
+        self.pareto = pareto
 
     def session(self, kind: str, context: Mapping[str, JsonValue]) -> SessionSpec:
         return self.composed_session(kind, context)[0]
@@ -67,15 +77,19 @@ class MetaAREPromptPack:
         if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 0:
             raise ValueError("Meta-ARE prompt context requires a nonnegative iteration")
         patch_phase = self.patch_phase(iteration)
+        pareto_history = self.pareto.history(self.store.events()) if self.pareto is not None else None
+        # The research branch rendered every session with an objective mode once its prompt pack knew the method.
+        objective_mode = None if self.pareto is None else "pareto" if pareto_history is not None else "accuracy"
         rendered_context: dict[str, JsonValue] = {
             **context,
+            **({"objective_mode": objective_mode} if objective_mode is not None else {}),
             "patch_phase": patch_phase,
             "mutation_scope": [path.as_posix() for path in self.writable_paths],
         }
         workspace_files = {
             _SESSION_CONTEXT_PATH: canonical_json(rendered_context) + "\n",
         }
-        workspace_files.update(build_history_bundle(self.store, context).workspace_files)
+        workspace_files.update(build_history_bundle(self.store, context, pareto=pareto_history).workspace_files)
 
         if kind == "diagnose_patch":
             workspace_files[_TRAINING_EVIDENCE_PATH] = self._evidence(context.get("evidence"))
@@ -86,6 +100,21 @@ class MetaAREPromptPack:
                 f"{patch_phase}-patch": f"skills/{patch_phase}-patch/SKILL.md",
                 "patch-verification": "skills/patch-verification/SKILL.md",
             }
+            mutation_label = patch_phase
+        elif kind in {"evolve", PREPARATION_KIND} and objective_mode == "pareto":
+            # Preparation of the fixed current candidate (the research branch's Pareto ``evolve`` session).
+            candidate_ids = _strings(context.get("candidate_ids"), "candidate_ids")
+            base_id = context.get("fixed_current_candidate_id")
+            if candidate_ids != (base_id,):
+                raise ValueError("Pareto preparation must receive only the recorded current as its base")
+            donors = _optional_strings(context.get("donor_candidate_ids"), "donor_candidate_ids")
+            schema = _pareto_evolve_schema(candidate_ids[0], donors)
+            skill_paths = {
+                "history-analysis": None,
+                f"{patch_phase}-patch": f"skills/{patch_phase}-patch/SKILL.md",
+                "patch-verification": "skills/patch-verification/SKILL.md",
+            }
+            # The patch phase, so verification rejects Python edits in the steering phase.
             mutation_label = patch_phase
         elif kind == "evolve":
             candidate_ids = _strings(context.get("candidate_ids"), "candidate_ids")
@@ -103,9 +132,14 @@ class MetaAREPromptPack:
         else:
             raise ValueError(f"Unknown Meta-ARE session kind: {kind}")
 
-        composition = _composition(kind, skill_paths)
+        composition = _composition(
+            "evolve" if kind == PREPARATION_KIND else kind,
+            skill_paths,
+            objective_mode=objective_mode or "accuracy",
+            pareto=self.pareto,
+        )
         resolved = resolve_prompt_composition(composition)
-        workspace_files[_PROMPT_ASSETS_PATH] = _provenance_manifest(resolved)
+        workspace_files[_PROMPT_ASSETS_PATH] = _provenance_manifest(resolved, objective_mode=objective_mode)
 
         spec = SessionSpec(
             kind=kind,
@@ -212,6 +246,26 @@ def _evolve_schema(
     }
 
 
+def _pareto_evolve_schema(base_id: str, donors: tuple[str, ...]) -> Mapping[str, JsonValue]:
+    """The preparation output: the fixed current as the only parent, the changed paths and the eligible donors used."""
+    schema = dict(_evolve_schema((base_id,), {}))
+    properties = dict(schema["properties"])  # type: ignore[arg-type]
+    properties["parent_ids"] = {**properties["parent_ids"], "maxItems": 1}  # type: ignore[dict-item]
+    properties["changed_paths"] = {
+        "type": "array",
+        "items": {"type": "string", "minLength": 1},
+        "uniqueItems": True,
+    }
+    properties["donor_candidate_ids"] = {
+        "type": "array",
+        "uniqueItems": True,
+        **({"items": {"type": "string", "enum": list(donors)}} if donors else {"maxItems": 0}),
+    }
+    schema["properties"] = properties
+    schema["required"] = [*schema["required"], "changed_paths", "donor_candidate_ids"]  # type: ignore[misc]
+    return schema
+
+
 def _component_source_options(
     value: JsonValue | None,
     candidate_ids: tuple[str, ...],
@@ -260,24 +314,61 @@ def _reflection_schema() -> Mapping[str, JsonValue]:
     }
 
 
-def _composition(kind: str, skill_paths: Mapping[str, str | None]) -> PromptComposition:
+def _composition(
+    kind: str,
+    skill_paths: Mapping[str, str | None],
+    *,
+    objective_mode: str = "accuracy",
+    pareto: ParetoSupport | None = None,
+) -> PromptComposition:
+    """The session's prompt composition. In the Pareto mode (as in the research branch) the method's Pareto
+    methodology replaces the shared system invariants, method prompt, history-analysis and causal-diagnosis skills;
+    the Meta-ARE Pareto prompt follows the plugin prompt, which the preparation session does not use."""
+    if objective_mode == "pareto":
+        assert pareto is not None
+        methodology_asset = pareto.methodology_asset
+        methodology_id = "methodology.pareto"
+    else:
+        methodology_asset = _methodology_asset
+        methodology_id = "methodology"
     shared_skills = {
-        "history-analysis": "methodology/skills/history-analysis/SKILL.md",
-        "diagnose": "methodology/skills/causal-diagnosis/SKILL.md",
-        "patch-verification": "methodology/skills/verification-baseline/SKILL.md",
+        "history-analysis": "skills/history-analysis/SKILL.md",
+        "diagnose": "skills/causal-diagnosis/SKILL.md",
     }
     return PromptComposition(
         system_assets=(
-            _shared_asset("methodology/system/optimizer-invariants.md", "methodology.system.invariants"),
+            methodology_asset("system/optimizer-invariants.md", f"{methodology_id}.system.invariants"),
             _plugin_asset("SYSTEM.md", "meta_are.system"),
         ),
         task_assets=(
-            _shared_asset(f"methodology/prompts/{_method_name(kind)}-method.md", f"methodology.prompt.{kind}"),
-            _plugin_asset(f"prompts/{kind}.md", f"meta_are.prompt.{kind}"),
+            methodology_asset(f"prompts/{_method_name(kind)}-method.md", f"{methodology_id}.prompt.{kind}"),
+            *(
+                ()
+                if objective_mode == "pareto" and kind == "evolve"
+                else (_plugin_asset(f"prompts/{kind}.md", f"meta_are.prompt.{kind}"),)
+            ),
+            *(
+                (_plugin_asset(f"pareto/prompts/{kind}.md", f"meta_are.pareto.prompt.{kind}"),)
+                if objective_mode == "pareto"
+                else ()
+            ),
         ),
         skill_assets={
             name: (
-                *((_shared_asset(shared_skills[name], f"methodology.skill.{name}"),) if name in shared_skills else ()),
+                *(
+                    (methodology_asset(shared_skills[name], f"{methodology_id}.skill.{name}"),)
+                    if name in shared_skills
+                    else ()
+                ),
+                *(
+                    (
+                        _shared_asset(
+                            "methodology/skills/verification-baseline/SKILL.md", "methodology.skill.patch-verification"
+                        ),
+                    )
+                    if name == "patch-verification"
+                    else ()
+                ),
                 *(
                     (_plugin_asset(relative_path, f"meta_are.skill.{name}"),)
                     if relative_path is not None
@@ -300,37 +391,63 @@ def curriculum_contracts() -> dict[str, CurriculumContract]:
     }
 
 
+_SKILLS: Mapping[str, Mapping[str, str | None]] = {
+    "evolve": {"history-analysis": None},
+    "diagnose_patch.capability": {
+        "history-analysis": None,
+        "diagnose": None,
+        "capability-patch": "skills/capability-patch/SKILL.md",
+        "patch-verification": "skills/patch-verification/SKILL.md",
+    },
+    "diagnose_patch.steering": {
+        "history-analysis": None,
+        "diagnose": None,
+        "steering-patch": "skills/steering-patch/SKILL.md",
+        "patch-verification": "skills/patch-verification/SKILL.md",
+    },
+    "reflect": {"history-analysis": None},
+}
+
+
 def meta_are_prompt_compositions() -> dict[str, PromptComposition]:
-    return {
-        "evolve": _composition("evolve", {"history-analysis": None}),
-        **{
-            f"diagnose_patch.{phase}": _composition(
-                "diagnose_patch",
-                {
+    """The plugin's session compositions by name (``ComposablePromptPack.prompt_compositions``)."""
+    return {name: _composition(name.split(".")[0], paths) for name, paths in _SKILLS.items()}
+
+
+def meta_are_prompt_composition_entity(pareto: ParetoSupport | None = None) -> Mapping[str, JsonValue]:
+    """The run's prompt compositions; with ``pareto`` also the ``pareto.*`` compositions (as the research branch
+    recorded them, where ``pareto.evolve.<phase>`` is the preparation session)."""
+    compositions = dict(meta_are_prompt_compositions())
+    if pareto is not None:
+        pareto_skills = {
+            **{name: paths for name, paths in _SKILLS.items() if name != "evolve"},
+            **{
+                f"evolve.{phase}": {
                     "history-analysis": None,
-                    "diagnose": None,
                     f"{phase}-patch": f"skills/{phase}-patch/SKILL.md",
                     "patch-verification": "skills/patch-verification/SKILL.md",
-                },
-            )
-            for phase in ("capability", "steering")
-        },
-        "reflect": _composition("reflect", {"history-analysis": None}),
-    }
-
-
-def meta_are_prompt_composition_entity() -> Mapping[str, JsonValue]:
+                }
+                for phase in ("capability", "steering")
+            },
+        }
+        compositions.update(
+            {
+                f"pareto.{name}": _composition(name.split(".")[0], paths, objective_mode="pareto", pareto=pareto)
+                for name, paths in pareto_skills.items()
+            }
+        )
     return prompt_composition_record(
         plugin_name="meta_are",
-        compositions={
-            name: resolve_prompt_composition(composition)
-            for name, composition in meta_are_prompt_compositions().items()
-        },
+        compositions={name: resolve_prompt_composition(composition) for name, composition in compositions.items()},
     )
 
 
 def _method_name(kind: str) -> str:
     return "diagnose" if kind == "diagnose_patch" else kind
+
+
+def _methodology_asset(relative_path: str, asset_id: str):
+    return _shared_asset(f"methodology/{relative_path}", asset_id)
 
 
 def _shared_asset(relative_path: str, asset_id: str):
@@ -351,11 +468,12 @@ def _plugin_asset(relative_path: str, asset_id: str):
     )
 
 
-def _provenance_manifest(resolved: ResolvedPromptAssets) -> str:
+def _provenance_manifest(resolved: ResolvedPromptAssets, *, objective_mode: str | None = None) -> str:
     return (
         canonical_json(
             {
                 "schema_version": "autosaddler-prompt-assets/v1",
+                **({"objective_mode": objective_mode} if objective_mode is not None else {}),
                 "assets": [
                     {
                         "asset_id": asset.asset_id,

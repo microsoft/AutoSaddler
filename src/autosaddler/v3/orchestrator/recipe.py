@@ -23,7 +23,7 @@ from autosaddler.v3.core.domain import Candidate, Evaluation, JsonValue
 if TYPE_CHECKING:
     from autosaddler.v3.core.ports import PromptPack, ScenarioComponents
     from autosaddler.v3.orchestrator.context import Iteration, Services
-    from autosaddler.v3.storage.local import LocalRunStore
+    from autosaddler.v3.storage.local import LocalRunStore, ProjectionExtension
 
 # The roles a component can fill inside one iteration, in the order of the general process.
 # A recipe may reorder or omit them; the orchestrator only checks that inputs are produced before use.
@@ -151,6 +151,13 @@ class Recipe:
     # Passed to the benchmark's ``method_variant``: what the method gives a benchmark that adapts itself to the
     # method (for example the method's records or prompt assets). ``None``: no benchmark variant is used.
     method_support: object | None = None
+    # The method's additions to ``snapshot.json`` and ``evolution_dag.json`` (a storage ``ProjectionExtension``).
+    store_projection: ProjectionExtension | None = None
+    # Extra ``IterationStarted`` fields, recorded once when the iteration starts (for example its working harness).
+    iteration_started_details: Callable[[Services], Mapping[str, JsonValue]] | None = None
+    # Resume an iteration that started before an interruption even if the budget is now spent (the iteration's own
+    # spending counts toward the budget). By default every iteration, resumed or not, passes the budget check.
+    resume_started_iterations: bool = False
 
     def validate(self) -> None:
         if not self.method:
@@ -252,7 +259,15 @@ def adapt_scenario(scenario: "ScenarioComponents", recipe: Recipe) -> "ScenarioC
     components whose variant declined the method are returned without it. A benchmark without a variant (or a
     recipe without ``method_support``) keeps its components; the recipe's prompt overlay then applies instead
     (see ``uses_prompt_overlay``).
+
+    Components that name the only method they run with (``required_method``) are rejected for any other method;
+    every run's components pass through here (``build_runtime`` and the orchestrator).
     """
+    if scenario.required_method is not None and scenario.required_method != recipe.method:
+        raise ValueError(
+            f"{scenario.name!r} with these settings runs only with method {scenario.required_method!r}, "
+            f"not {recipe.method!r}"
+        )
     if scenario.method == recipe.method or recipe.method_support is None or scenario.method_variant is None:
         return scenario
     variant = scenario.method_variant(recipe.method, recipe.method_support)

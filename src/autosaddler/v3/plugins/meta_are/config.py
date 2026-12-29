@@ -22,6 +22,16 @@ APPROVED_WRITABLE_PATHS = (
     PurePosixPath("are/simulation/apps/agent_user_interface.py"),
     PurePosixPath("hook.json"),
 )
+# The ParetoSaddler research branch's scope: every app under ``are/simulation/apps``, not only the agent user
+# interface. A config uses one of the approved scopes exactly.
+RESEARCH_WRITABLE_PATHS = (
+    PurePosixPath("are/simulation/agents/default_agent"),
+    PurePosixPath("are/simulation/agents/are_simulation_agent_config.py"),
+    PurePosixPath("are/simulation/agents/agent_config_builder.py"),
+    PurePosixPath("are/simulation/apps"),
+    PurePosixPath("hook.json"),
+)
+APPROVED_WRITABLE_SCOPES = (APPROVED_WRITABLE_PATHS, RESEARCH_WRITABLE_PATHS)
 APPROVED_FORBIDDEN_PATHS = (
     PurePosixPath("are/simulation/validation"),
     PurePosixPath("are/simulation/scenarios"),
@@ -172,7 +182,7 @@ class MetaARESettings:
         writable_paths = _approved_paths(
             value["writable_paths"],
             "writable_paths",
-            APPROVED_WRITABLE_PATHS,
+            *APPROVED_WRITABLE_SCOPES,
         )
         forbidden_paths = _approved_paths(
             value["forbidden_paths"],
@@ -497,18 +507,16 @@ def _verify_dataset_source(
 def _approved_paths(
     value: JsonValue,
     label: str,
-    approved: tuple[PurePosixPath, ...],
+    *approved: tuple[PurePosixPath, ...],
 ) -> tuple[PurePosixPath, ...]:
     if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
         raise TypeError(f"Meta-ARE {label} must be a list of relative paths")
     paths = tuple(PurePosixPath(item) for item in value)
     if any(path.is_absolute() or ".." in path.parts or path.as_posix() in {"", "."} for path in paths):
         raise ValueError(f"Meta-ARE {label} contains an unsafe path")
-    if paths != approved:
-        raise ValueError(
-            f"Meta-ARE {label} must exactly match the approved mutation scope; "
-            f"expected={[path.as_posix() for path in approved]}"
-        )
+    if paths not in approved:
+        expected = " or ".join(str([path.as_posix() for path in scope]) for scope in approved)
+        raise ValueError(f"Meta-ARE {label} must exactly match the approved mutation scope; expected={expected}")
     return paths
 
 
