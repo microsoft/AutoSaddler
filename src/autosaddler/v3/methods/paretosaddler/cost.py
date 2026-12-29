@@ -6,7 +6,9 @@ for every benchmark that records usage. The cost of an observation is the usage 
 
 As in the research branch, an observation has a price only when its attempt recorded at least one task-agent call
 and every such call is complete (``usage_incomplete`` is false: the plugin reported its prompt, completion and
-cached-input counts). Otherwise it has no price, and the screen or archive update fails the run.
+cached-input counts). Otherwise it has no price, and the run fails: right after the working harness's batch run
+(``PricedMinibatchRun``), at the screen for the child's batch run, or at the archive update for a development
+evaluation.
 """
 
 from __future__ import annotations
@@ -128,11 +130,11 @@ def cost_record(usages: Sequence[Mapping[str, JsonValue]], pricing: Pricing) -> 
 def uncached_input_tokens(usage: Mapping[str, JsonValue]) -> int:
     """The uncached input of one usage record: its ``uncached_input_tokens`` when recorded, otherwise its input
     tokens less its cached input tokens."""
-    if usage.get("uncached_input_tokens") is not None:
-        return _tokens(usage, "uncached_input_tokens")
     uncached = _tokens(usage, "input_tokens") - _tokens(usage, "cached_input_tokens")
     if uncached < 0:
         raise ValueError("Model usage cached_input_tokens cannot exceed input_tokens")
+    if usage.get("uncached_input_tokens") is not None:
+        return _tokens(usage, "uncached_input_tokens")
     return uncached
 
 

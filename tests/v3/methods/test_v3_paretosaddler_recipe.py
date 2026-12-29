@@ -167,6 +167,12 @@ def test_an_observation_cost_counts_uncached_input_as_its_price_does() -> None:
     assert math.isclose(record["currency_amount"], (5 + 7) / 1_000_000)
     with pytest.raises(ValueError, match="cannot exceed input_tokens"):
         pricing.price({"input_tokens": 2, "cached_input_tokens": 3})
+    # Also when the uncached count is recorded.
+    malformed = {"role": "task_agent", "input_tokens": 2, "cached_input_tokens": 3, "uncached_input_tokens": 0}
+    with pytest.raises(ValueError, match="cannot exceed input_tokens"):
+        pricing.price(malformed)
+    with pytest.raises(ValueError, match="cannot exceed input_tokens"):
+        cost_record([malformed], pricing)
 
 
 def _event(sequence: int, event_type: str, operation_id: str, payload: dict) -> RunEvent:
