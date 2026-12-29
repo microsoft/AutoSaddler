@@ -3,6 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.12-3.14](https://img.shields.io/badge/Python-3.12--3.14-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![arXiv: 2608.23041](https://img.shields.io/badge/arXiv-2608.23041-b31b1b.svg?logo=arxiv&logoColor=white)](https://arxiv.org/abs/2608.23041)
+[![NeurIPS 2026](https://img.shields.io/badge/NeurIPS-2026-68448B.svg)](https://neurips.cc/Conferences/2026)
 
 **AutoSaddler automatically improves LLM-agent harnesses by diagnosing execution traces, applying structured updates to prompts, tools, and middleware, and selecting changes that generalize.**
 
@@ -20,6 +21,12 @@ Preliminary results report the following test Pass@1 scores across benchmarks an
 | SWE-Bench Pro | SWE-agent | 37.3 | **46.9** | **+9.6 pp** |
 | Terminal-Bench 2.0 | Terminus 2 | 40.0 | **50.0** | **+10.0 pp** |
 
+Papers with Code lists these results as dedicated AutoSaddler held-out test tracks:
+
+[![Papers with Code: GAIA2 AutoSaddler held-out universes](https://paperswithcode.co/api/v1/papers/2608.23041/leaderboard-badge.svg?eval=28328&live=1)](https://paperswithcode.co/api/v1/papers/2608.23041/leaderboard-badge-link?eval=28328)
+[![Papers with Code: SWE-Bench Pro AutoSaddler held-out repositories](https://paperswithcode.co/api/v1/papers/2608.23041/leaderboard-badge.svg?eval=28329&live=1)](https://paperswithcode.co/api/v1/papers/2608.23041/leaderboard-badge-link?eval=28329)
+[![Papers with Code: Terminal-Bench 2.0 AutoSaddler 40-task test split](https://paperswithcode.co/api/v1/papers/2608.23041/leaderboard-badge.svg?eval=28330&live=1)](https://paperswithcode.co/api/v1/papers/2608.23041/leaderboard-badge-link?eval=28330)
+
 See the [paper](https://arxiv.org/abs/2608.23041) and
 [interactive project website](https://autosaddler-projectpage.github.io/) for per-model results,
 ablations, compute-efficiency plots, and optimization trajectories.
@@ -34,6 +41,7 @@ ablations, compute-efficiency plots, and optimization trajectories.
 
 ## 📣 News
 
+- **2026-09-25:** 🎉 The AutoSaddler paper was accepted to [NeurIPS 2026](https://neurips.cc/Conferences/2026) as a poster!
 - **2026-08-25:** Added V2 support for optimizing the [Meta-ARE](https://github.com/pshlego/Meta-ARE) harness on GAIA2.
 - **2026-08-24:** The AutoSaddler paper was released as [arXiv v1](https://arxiv.org/abs/2608.23041), together with the [project website and short video](https://autosaddler-projectpage.github.io/).
 
@@ -65,6 +73,7 @@ Repeating the command resumes the same run after validating its resolved inputs.
 ## 🧭 Versions
 
 - **V2 (current):** the durable, plugin-based implementation documented in this README. New users and integrations should start here.
+- **V3 (in review):** the next engine, which separates the optimization method from scenario plugins. See [Running AutoSaddler V3](docs/v3-running.md).
 - **V1 (legacy):** the research-quality implementation used for the experiments in the arXiv paper, retained for paper reproduction and reference. See the [V1 README](src/autosaddler/v1/README.md).
 
 ## 🗂️ Repository Structure
@@ -72,7 +81,7 @@ Repeating the command resumes the same run after validating its resolved inputs.
 ```text
 AutoSaddler/
 ├── configs/                 # V1/V2 configs and benchmark split manifests
-├── docs/                    # Architecture and scenario-integration guides
+├── docs/                    # Architecture, scenario-integration, and provider guides
 ├── figures/                 # README and paper figures
 ├── scripts/                 # Data provisioning and legacy launch scripts
 ├── src/autosaddler/v1/      # Legacy implementation
@@ -108,7 +117,10 @@ The current repository includes:
 | Meta-ARE Default ReAct Agent (`meta_are`) | Git repository | GAIA2 | End-to-end smoke experiments |
 
 V2 supports immutable, content-addressed component-map and Git candidate spaces. Optimizer sessions
-can use the built-in fake provider, Anthropic Claude Agent SDK, or GitHub Copilot SDK transport.
+can use the built-in fake provider, Anthropic Claude Agent SDK, GitHub Copilot SDK, or Codex CLI transport.
+
+> [!WARNING]
+> The Codex provider relies on CLI-based execution and therefore introduces subprocess usage. See the [Codex provider guide](docs/codex-provider.md).
 
 Integrations for additional harnesses (e.g., **OpenClaw** and **Codex**) and benchmarks (e.g., **Terminal-Bench**) are coming. Stay tuned!
 
@@ -132,6 +144,7 @@ Included configurations:
 | Path | Purpose |
 |---|---|
 | `configs/v2/local_template.yaml` | Credential-free deterministic V2 template |
+| `configs/v2/codex_local_smoke.yaml` | Real Codex optimizer with the deterministic local evaluator |
 | `configs/v2/meta_are_smoke.yaml` | Current Meta-ARE/GAIA2 smoke integration |
 | `configs/v1/meta_are.yaml` | Legacy full Meta-ARE/GAIA2 run |
 | `configs/v1/meta_are_smoke.yaml` | Legacy bounded smoke run |
@@ -164,7 +177,7 @@ Clone the adapted Meta-ARE repository at the revision pinned by the config:
 ```bash
 cd ..
 git clone https://github.com/pshlego/Meta-ARE.git Meta-ARE
-git -C Meta-ARE checkout --detach 2419824a94fb8211fc8227ada7bff1b29f86e563
+git -C Meta-ARE checkout --detach 395d1dd512add1e3aeb5a6a092490768b51e3ce5
 mkdir -p working_dir
 cd AutoSaddler
 uv sync --extra meta-are-setup
@@ -177,7 +190,7 @@ Provision the seven manifest-selected GAIA2 payloads from the pinned Hugging Fac
 
 ```bash
 uv run --extra meta-are-setup python scripts/meta_are/provision_gaia2_scenarios.py \
-  --destination-root "$PWD/../Meta-ARE/datasets_local/gaia2" \
+  --destination-root "$PWD/../Meta-ARE/datasets_local/gaia2_smoke" \
   --revision 78ea3bdbdeec2bdcd6afa5420915d8a22f23ed99
 ```
 
