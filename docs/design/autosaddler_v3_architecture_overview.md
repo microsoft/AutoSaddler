@@ -1,8 +1,8 @@
 # AutoSaddler V3: Architecture Overview
 
 **A component-based platform for harness optimization research, built beside AutoSaddler V2 and independent of it.**
-*Final architecture proposal. Steps 1–3 of the integration plan (section 7) are implemented in `src/autosaddler/v3`;
-the rest is not implemented yet.*
+*Final architecture proposal. All seven steps of the integration plan (section 7) are implemented in
+`src/autosaddler/v3`.*
 
 An interactive version of this walkthrough is in `autosaddler_v3_architecture_overview.html`. Open it
 directly in a browser; it needs no network access.

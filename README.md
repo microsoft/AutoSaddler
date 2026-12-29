@@ -80,33 +80,26 @@ Run Python commands in this repository through `uv run`.
 
 ## 🚀 Quick Start
 
-Run the deterministic, credential-free V2 template to exercise the optimization engine, event store,
-candidate evolution, and output projections:
-
-```bash
-uv run python -m autosaddler.v2.cli \
-  --config configs/v2/local_template.yaml \
-  --run-id local-template
-```
-
-Repeating the command resumes the same run after validating its resolved inputs.
-
-The V3 template runs the AutoSaddler recipe against the same kind of deterministic scenario:
+Run the deterministic, credential-free V3 template to exercise the orchestrator, the AutoSaddler recipe, the
+event store, candidate evolution, and output projections:
 
 ```bash
 uv run python -m autosaddler.v3.cli \
   --config configs/v3/local_template.yaml \
-  --run-id local-template-v3
+  --run-id local-template
 ```
 
-See [Running AutoSaddler V3](docs/v3-running.md) for ActiveSaddler, ParetoSaddler and the V3 benchmark runs.
+It prints the method, the selected candidate, and its development score. Repeating the command resumes the
+same run after validating its resolved inputs. See [Running AutoSaddler V3](docs/v3-running.md) for
+ActiveSaddler, ParetoSaddler, and the benchmark runs.
 
 ## 🧭 Versions
 
-- **V2 (stable):** the durable, plugin-based implementation documented in this README. New users and integrations should start here.
-- **V3 (new):** the next engine, which separates the optimization method (AutoSaddler, ActiveSaddler or
-  ParetoSaddler) from scenario plugins (GAIA2, ClawMark and Terminal-Bench 2.0). ActiveSaddler, ParetoSaddler,
-  ClawMark and Terminal-Bench 2.0 are available only in V3. See [Running AutoSaddler V3](docs/v3-running.md).
+- **V3 (current):** separates the optimization method (AutoSaddler, ActiveSaddler, or ParetoSaddler) from
+  scenario plugins (GAIA2, ClawMark, and Terminal-Bench 2.0). New users and integrations should start here. See
+  [Running AutoSaddler V3](docs/v3-running.md).
+- **V2 (previous):** the durable, plugin-based engine that V3 builds on. Existing V2 configs keep running on V2
+  (`python -m autosaddler.v2.cli`). See the [V2 architecture guide](docs/v2-architecture.md).
 - **V1 (legacy):** the research-quality implementation used for the experiments in the arXiv paper, retained for paper reproduction and reference. See the [V1 README](src/autosaddler/v1/README.md).
 
 ## 🗂️ Repository Structure
@@ -118,12 +111,13 @@ AutoSaddler/
 ├── figures/                 # README and paper figures
 ├── scripts/                 # Data provisioning and legacy launch scripts
 ├── src/autosaddler/v1/      # Legacy implementation
-├── src/autosaddler/v2/      # V2 engine, plugins, providers, and storage
-├── src/autosaddler/v3/      # V3 engine, method recipes, and scenario plugins
+├── src/autosaddler/v2/      # Previous engine, plugins, providers, and storage
+├── src/autosaddler/v3/      # Current engine: orchestrator, method recipes, and scenario plugins
 └── tests/                   # Characterization, V2, and V3 tests
 ```
 
-Start with the [V2 architecture guide](docs/v2-architecture.md) for the current implementation.
+Start with [Running AutoSaddler V3](docs/v3-running.md) and the
+[V3 architecture overview](docs/design/autosaddler_v3_architecture_overview.md).
 
 ## 🧩 How It Works
 
@@ -138,8 +132,10 @@ types across the optimization lifecycle:
    lessons across lineages.
 
 Candidate updates are verified on sampled training cases and gated on the development split. When
-its rollout budget is exhausted, AutoSaddler returns the highest-ranked development candidate. See
-the [V2 architecture guide](docs/v2-architecture.md) for the event lifecycle and invariants.
+its rollout budget is exhausted, AutoSaddler returns the highest-ranked development candidate. In V3 this
+loop is the `autosaddler` method recipe; see the [V3 architecture overview](docs/design/autosaddler_v3_architecture_overview.md)
+for its components and the [V2 architecture guide](docs/v2-architecture.md) for the event lifecycle and
+invariants that V3 keeps.
 
 ## 🎯 Supported Harnesses and Benchmarks
 
@@ -152,7 +148,7 @@ The current repository includes:
 | OpenClaw (`clawmark`) | Git repository | ClawMark | V3 | End-to-end smoke experiments |
 | Terminus-2 (`terminal_bench_2`) | Git repository | Terminal-Bench 2.0 | V3 | End-to-end smoke experiments |
 
-V2 supports immutable, content-addressed component-map and Git candidate spaces. Optimizer sessions
+V2 and V3 support immutable, content-addressed component-map and Git candidate spaces. Optimizer sessions
 can use the built-in fake provider, Anthropic Claude Agent SDK, GitHub Copilot SDK, or Codex CLI transport.
 
 > [!WARNING]
@@ -162,16 +158,17 @@ Integrations for additional harnesses (e.g., **Codex**) are coming. Stay tuned!
 
 ## ⚙️ Configuration
 
-Every V2 config starts with `schema_version: autosaddler/v2`.
-A **scenario plugin** is the adapter between AutoSaddler's generic optimization engine and a
-specific harness/benchmark pair. It supplies the harness space, cases, evaluator, evidence,
-prompts, capabilities, and reproducibility metadata. A config selects that plugin and declares four
-explicit ownership areas:
+Every V3 config starts with `schema_version: autosaddler/v3`.
+A **method** is the optimization recipe: `autosaddler`, `activesaddler`, or `paretosaddler`.
+A **scenario plugin** is the adapter between the generic optimization engine and a specific
+harness/benchmark pair. It supplies the harness space, cases, evaluator, evidence, prompts, capabilities,
+and reproducibility metadata. A config declares five explicit ownership areas:
 
 | Section | Responsibility |
 |---|---|
+| `method` | Optimization recipe and its settings |
 | `scenario` | Plugin type, immutable sources, datasets, evaluator, and mutable harness surface |
-| `optimization` | Task selection, acceptance, development gate, ranking, budget, retries, and timeouts |
+| `optimization` | Task selection, objective, gate, development evaluation, final selection, budget, retries, and timeouts |
 | `provider` | Optimizer provider, capabilities, model, endpoint, and provider-specific settings |
 | `storage` | Durable run root |
 
@@ -179,25 +176,27 @@ Included configurations:
 
 | Path | Purpose |
 |---|---|
-| `configs/v2/local_template.yaml` | Credential-free deterministic V2 template |
-| `configs/v2/codex_local_smoke.yaml` | Real Codex optimizer with the deterministic local evaluator |
-| `configs/v2/meta_are_smoke.yaml` | Current Meta-ARE/GAIA2 smoke integration |
-| `configs/v1/meta_are.yaml` | Legacy full Meta-ARE/GAIA2 run |
-| `configs/v1/meta_are_smoke.yaml` | Legacy bounded smoke run |
-| `configs/datasets/GAIA2/` | Shared train, development, and test split manifests |
+| `configs/v3/local_template.yaml` | Credential-free deterministic template |
+| `configs/v3/meta_are_smoke.yaml` | GAIA2 smoke run with AutoSaddler |
+| `configs/v3/meta_are_activesaddler_{smoke,full}.yaml` | GAIA2 runs with ActiveSaddler |
+| `configs/v3/meta_are_paretosaddler_{smoke,full}.yaml` | GAIA2 runs with ParetoSaddler |
+| `configs/v3/clawmark_smoke.yaml` | ClawMark smoke run |
+| `configs/v3/terminal_bench_2_smoke.yaml` | Terminal-Bench 2.0 smoke run |
+| `configs/v2/` | V2 configs (`schema_version: autosaddler/v2`) |
+| `configs/v1/` | Legacy V1 runs |
+| `configs/datasets/` | Shared train, development, and test split manifests (GAIA2, ClawMark, TB2) |
 
-V3 configs start with `schema_version: autosaddler/v3`, add a `method` section, and live in `configs/v3/`.
-See the [V3 configuration guide](docs/v3-running.md#configuration).
+See the [V3 configuration guide](docs/v3-running.md#configuration) for every option.
 
 Configuration is strict and fail-closed. A run ID can be reused only when all resolved inputs are
 byte-identical; changed source revisions, manifests, settings, or provenance are rejected.
 
 ## 🔬 Reproducing the Included GAIA2 Smoke Run
 
-The checked-in V2 smoke config exercises the real optimization pipeline on seven GAIA2 scenarios:
+The checked-in V3 smoke config exercises the real optimization pipeline on seven GAIA2 scenarios:
 six training cases and one development case, for two optimization iterations. It is a bounded
 integration run rather than the full paper experiment, may take several hours, and incurs provider
-charges.
+charges. The [V3 guide](docs/v3-running.md#running-a-benchmark) covers the other benchmarks and methods.
 
 ### 1. Prepare the repositories
 
@@ -216,7 +215,7 @@ Clone the adapted Meta-ARE repository at the revision pinned by the config:
 ```bash
 cd ..
 git clone https://github.com/pshlego/Meta-ARE.git Meta-ARE
-git -C Meta-ARE checkout --detach 395d1dd512add1e3aeb5a6a092490768b51e3ce5
+git -C Meta-ARE checkout --detach dbf3f59cab650a4cc076923bc580b6851e9fb299
 mkdir -p working_dir
 cd AutoSaddler
 uv sync --extra meta-are-setup
@@ -264,13 +263,13 @@ cd ../working_dir
 RUN_ID="meta-are-smoke-$(date -u +%Y%m%dT%H%M%SZ)"
 printf 'run_id=%s\n' "$RUN_ID"
 uv run --project ../AutoSaddler \
-  python -m autosaddler.v2.cli \
-  --config ../AutoSaddler/configs/v2/meta_are_smoke.yaml \
+  python -m autosaddler.v3.cli \
+  --config ../AutoSaddler/configs/v3/meta_are_smoke.yaml \
   --run-id "$RUN_ID"
 ```
 
-Runs are written under `working_dir/outputs/v2_meta_are/runs/<run-id>/`. Success writes
-`result.json` with `"iterations": 2` and prints the selected candidate and development score.
+Runs are written under `working_dir/outputs/v3_meta_are/runs/<run-id>/`. A completed run writes
+`result.json` and prints the method, the selected candidate, and its development score.
 
 ### Run artifacts and resumption
 
@@ -280,6 +279,7 @@ A run is self-contained and can include:
 <run-root>/<run-id>/
 ├── events.jsonl
 ├── manifest.json
+├── resolved_config.yaml
 ├── snapshot.json
 ├── evolution_dag.json
 ├── metrics.jsonl
@@ -288,6 +288,7 @@ A run is self-contained and can include:
 ├── resolved/
 ├── candidates/
 ├── evaluations/
+├── evidence/
 ├── sessions/
 ├── mutation-deltas/  # Git harnesses only
 └── workspaces/
@@ -301,30 +302,28 @@ responses, tool arguments, working directories, repository metadata, or other se
 To branch a validated nonterminal checkpoint into a new run:
 
 ```bash
-uv run python -m autosaddler.v2.cli \
+uv run python -m autosaddler.v3.cli \
   --config CONFIG.yaml \
   --run-id NEW_RUN_ID \
   --fork-from-run-id SOURCE_RUN_ID \
   --fork-through-sequence LAST_EVENT_SEQUENCE
 ```
 
-Only `optimization.budget.max_iterations` may differ when initializing a fork. Legacy checkpoints
-cannot be imported.
+Only `optimization.budget.max_iterations` may differ when initializing a fork.
 
 ## 🔌 Adding a Harness or Benchmark
 
-A V2 scenario plugin owns the integration boundary: harness space, evaluator, evidence builder,
-prompt pack, disjoint train and development cases, provider capabilities, and resolved provenance.
+A scenario plugin owns the integration boundary: harness space, evaluator, evidence builder, prompt pack,
+disjoint train and development cases, provider capabilities, and resolved provenance.
 
-Built-in integrations live under `src/autosaddler/v2/plugins/`. An external package can register a
-plugin through the `autosaddler.scenarios` entry-point group without adding scenario-specific code
-to this repository. AutoSaddler rejects duplicate names, API-version mismatches, malformed
-descriptors, and plugin load failures.
+V3 plugins live under `src/autosaddler/v3/plugins/`. An external package can register one through the
+`autosaddler.v3.scenarios` entry-point group without adding scenario-specific code to this repository.
+AutoSaddler rejects duplicate names, API-version mismatches, malformed descriptors, and plugin load failures.
 
-Follow the [scenario integration guide](docs/scenario-integration.md) for the ownership checklist,
-package layout, registration contract, tests, and smoke-config requirements. Use
-`src/autosaddler/v2/plugins/fake.py` as the smallest deterministic example and
-`src/autosaddler/v2/plugins/meta_are/` as a production Git-harness example.
+The [scenario integration guide](docs/scenario-integration.md) gives the ownership checklist, package layout,
+registration contract, tests, and smoke-config requirements, written for V2 plugins. Use
+`src/autosaddler/v3/plugins/fake.py` as the smallest deterministic example, and `meta_are/`, `clawmark/`, and
+`terminal_bench_2/` in the same directory as production Git-harness examples.
 You are encouraged to use a coding agent to conduct the scenario integration by following the
 integration guide.
 
