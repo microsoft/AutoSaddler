@@ -303,6 +303,8 @@ def history_fix_explains(want: dict[str, Any], got: dict[str, Any], path: str) -
             {**research, "relevant_iteration_ids": None} == {**v3, "relevant_iteration_ids": None}
             and sorted(research["relevant_iteration_ids"] + added) == v3["relevant_iteration_ids"]
             and bool(added)
+            # Each iteration added back is one whose record the history has.
+            and all(f"{HISTORY}iterations/{item:04d}.json" in got_files for item in added)
         )
     if relative.startswith("relevant_cases/"):
         case_id = research["case_id"]
@@ -405,3 +407,15 @@ def test_goldens_cover_every_scenario() -> None:
     assert sorted(path.stem for path in GOLDEN_DIR.glob("*.json")) == sorted(
         [spec.name for spec in SCENARIOS] + ["direct"]
     )
+
+
+def test_the_history_fix_adds_back_only_iterations_the_history_records() -> None:
+    def spec(ids: list[int], *records: int) -> dict[str, Any]:
+        files: dict[str, Any] = {f"{HISTORY}current_batch.json": {"case_ids": ["a"], "relevant_iteration_ids": ids}}
+        files.update({f"{HISTORY}iterations/{item:04d}.json": {"iteration": item} for item in records})
+        return {"workspace_files": files}
+
+    path = f"workspace_files/{HISTORY}current_batch.json"
+    assert history_fix_explains(spec([1], 1), spec([1, 2], 1, 2), path)
+    assert not history_fix_explains(spec([1], 1), spec([1, 2], 1), path)
+    assert not history_fix_explains(spec([1], 1), spec([1], 1), path)
