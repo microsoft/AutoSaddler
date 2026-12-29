@@ -19,12 +19,12 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from uuid import uuid4
 
 from autosaddler.v3.core.domain import JsonValue
-from autosaddler.v3.core.events import ITERATION_COMPLETION_SCHEMA_VERSION, operation_id
+from autosaddler.v3.core.events import ITERATION_COMPLETION_SCHEMA_VERSION, RunEvent, operation_id
 from autosaddler.v3.core.policies import BudgetPolicy
 from autosaddler.v3.core.ports import AgentProvider, ScenarioComponents
 from autosaddler.v3.core.run_state import RunState
@@ -52,6 +52,18 @@ _RUN_COMPLETION_FIELDS = frozenset({"run_invocation_id", "wall_seconds"})
 # Deferred work one drain may run. Deferred work may schedule more, but each iteration schedules only a few
 # obligations; a drain that reaches this has handlers that keep scheduling each other.
 _MAX_DEFERRED_PER_DRAIN = 1_000
+_DEFERRED_SETTLED = frozenset({"DeferredWorkCompleted", "DeferredWorkAbandoned"})
+
+
+def _deferred_settled_since_last_iteration(events: Sequence[RunEvent]) -> int:
+    """The deferred obligations settled after the last ``IterationCompleted`` (or from the start of the run)."""
+    settled = 0
+    for event in reversed(events):
+        if event.event_type == "IterationCompleted":
+            break
+        if event.event_type in _DEFERRED_SETTLED:
+            settled += 1
+    return settled
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,7 +277,9 @@ class Orchestrator:
 
     async def _drain_deferred(self) -> None:
         order = {kind: position for position, kind in enumerate(self._deferred_handlers)}
-        handled = 0
+        # Counted from the log since the last completed iteration, so the bound also holds across resumes: a run
+        # that stopped at the bound stops again on resume instead of running another batch of obligations.
+        handled = _deferred_settled_since_last_iteration(self.store.events())
         while pending := self._state().pending_obligations:
             if handled >= _MAX_DEFERRED_PER_DRAIN:
                 raise RuntimeError(

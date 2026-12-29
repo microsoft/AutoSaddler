@@ -617,6 +617,22 @@ def test_deferred_work_that_keeps_scheduling_more_work_stops_the_run(tmp_path: P
     assert store.events_of_type("RunFailed")
 
 
+def test_deferred_work_that_never_settles_stops_again_on_resume(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("autosaddler.v3.orchestrator.orchestrator._MAX_DEFERRED_PER_DRAIN", 7)
+    log = Log()
+    recipe = dataclasses.replace(_recipe(log), state=(EndlessDeferred(log),))
+    orchestrator, store, _ = _orchestrator(tmp_path, recipe, max_iterations=2)
+    with pytest.raises(RuntimeError, match="did not settle after 7 obligations"):
+        orchestrator.run()
+
+    # The bound counts the obligations already settled since the last iteration, so a resume adds none.
+    resumed, store, _ = _orchestrator(tmp_path, recipe, max_iterations=2)
+    with pytest.raises(RuntimeError, match="did not settle after 7 obligations"):
+        resumed.run()
+    assert len(store.events_of_type("DeferredWorkCompleted")) == 7
+    assert len(store.events_of_type("RunFailed")) == 2
+
+
 def test_deferred_handler_must_settle_its_obligation(tmp_path: Path) -> None:
     log = Log()
     recorder = StateRecorder("recorder", log, schedule_deferred=True)
