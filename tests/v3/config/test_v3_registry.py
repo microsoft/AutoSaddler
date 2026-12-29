@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import replace
 from importlib.metadata import version
@@ -396,6 +397,33 @@ def test_config_rejects_timeouts_that_are_not_finite(tmp_path: Path, key: str, v
     config["optimization"][key] = value  # written as YAML's .nan and .inf
     with pytest.raises(ValueError, match=f"{key} must be (positive|nonnegative) and finite"):
         RunConfig.load(write_config(tmp_path, config))
+
+
+@pytest.mark.parametrize(
+    ("options", "error"),
+    [
+        ({"retry_backoff_seconds": math.inf}, "retry backoff must be nonnegative and finite"),
+        ({"retry_backoff_seconds": -1.0}, "retry backoff must be nonnegative and finite"),
+        ({"timeouts": {"evolve": math.nan}}, "timeouts must be positive and finite: \\['evolve'\\]"),
+        ({"timeouts": {"reflect": 0.0}}, "timeouts must be positive and finite: \\['reflect'\\]"),
+    ],
+)
+def test_a_session_runner_built_directly_rejects_timeouts_that_are_not_finite(
+    tmp_path: Path, options: dict, error: str
+) -> None:
+    from autosaddler.v3.foundation.sessions import SessionRunner
+    from autosaddler.v3.storage.local import LocalRunStore
+
+    arguments = {
+        "store": LocalRunStore(run_dir=tmp_path / "run", run_id="run"),
+        "provider": None,
+        "harness_space": None,
+        "run_invocation_id": "invocation",
+        "timeouts": {"evolve": 60.0},
+        **options,
+    }
+    with pytest.raises(ValueError, match=error):
+        SessionRunner(**arguments)
 
 
 def test_copilot_tools_setting_defaults_to_base_and_accepts_extended() -> None:
