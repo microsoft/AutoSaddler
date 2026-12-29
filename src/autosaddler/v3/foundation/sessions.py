@@ -357,6 +357,22 @@ class SessionRunner:
             raise ValueError(delta_error)
         return outcome
 
+    def _request_workspace(self, started) -> Path:
+        """The workspace of a started attempt, from its recorded request: a path inside the run directory."""
+        request_artifact = started.payload.get("request")
+        if not isinstance(request_artifact, Mapping):
+            raise TypeError("Session request artifact must be an object")
+        uri = request_artifact.get("uri")
+        if not isinstance(uri, str) or not uri:
+            raise TypeError("Session request artifact must have a uri")
+        request_value = self.store.read_json(uri)
+        if not isinstance(request_value, Mapping):
+            raise TypeError("Session request must be an object")
+        workspace = request_value.get("workspace")
+        if not isinstance(workspace, str) or not workspace:
+            raise TypeError("Session request workspace must be a relative path")
+        return self.store._path(workspace)
+
     def _recover_started_attempt(
         self,
         *,
@@ -372,16 +388,7 @@ class SessionRunner:
         if not result_path.is_file():
             interrupted_delta: WorkspaceDelta | None = None
             if reject_changed_failure:
-                request_artifact = started.payload.get("request")
-                if not isinstance(request_artifact, Mapping):
-                    raise TypeError("Session request artifact must be an object")
-                request_value = self.store.read_json(str(request_artifact.get("uri", "")))
-                if not isinstance(request_value, Mapping):
-                    raise TypeError("Session request must be an object")
-                workspace = request_value.get("workspace")
-                if not isinstance(workspace, str) or not workspace:
-                    raise TypeError("Session request workspace must be a relative path")
-                attempt_root = self.store.run_dir / workspace
+                attempt_root = self._request_workspace(started)
                 if attempt_root.is_dir():
                     interrupted_delta = self._capture_mutation_delta(
                         mutation_session, attempt_root, started.operation_id
@@ -460,16 +467,8 @@ class SessionRunner:
         }
         mutation_delta: WorkspaceDelta | None = None
         if recovery_error is None or reject_changed_failure:
-            request_artifact = started.payload.get("request")
-            if not isinstance(request_artifact, Mapping):
-                raise TypeError("Session request artifact must be an object")
-            request_value = self.store.read_json(str(request_artifact.get("uri", "")))
-            if not isinstance(request_value, Mapping):
-                raise TypeError("Session request must be an object")
             mutation_delta = self._capture_mutation_delta(
-                mutation_session,
-                self.store.run_dir / str(request_value.get("workspace", "")),
-                started.operation_id,
+                mutation_session, self._request_workspace(started), started.operation_id
             )
             if recovery_error is None:
                 recovery_error = workspace_delta_failure_reason(result, mutation_delta)

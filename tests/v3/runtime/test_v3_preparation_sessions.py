@@ -229,3 +229,50 @@ def test_an_interrupted_attempt_with_a_corrupt_request_fails_instead_of_being_ju
 
     with pytest.raises(TypeError, match="Session request must be an object"):
         preparation.ensure(PreparationProvider("edit"))
+
+
+def _interrupt(preparation: Preparation, monkeypatch, *, after_result: bool) -> None:
+    store = preparation.store
+    if not after_result:
+        with pytest.raises(AbruptStop):
+            preparation.ensure(PreparationProvider("interrupted_edit"))
+        return
+    write = store.write_json
+
+    def interrupt_after_result(path, value, **options):
+        written = write(path, value, **options)
+        if str(path).endswith("/result.json"):
+            raise RuntimeError("interrupted after the result artifact")
+        return written
+
+    monkeypatch.setattr(store, "write_json", interrupt_after_result)
+    with pytest.raises(RuntimeError, match="interrupted after the result artifact"):
+        preparation.ensure(PreparationProvider("edit"))
+    monkeypatch.setattr(store, "write_json", write)
+
+
+@pytest.mark.parametrize("after_result", [False, True], ids=["before_result", "after_result"])
+@pytest.mark.parametrize(
+    ("workspace", "error"),
+    [
+        ("/tmp/elsewhere", "must be relative"),
+        ("../elsewhere", "must be relative"),
+        (None, "workspace must be a relative path"),
+    ],
+)
+def test_a_recovered_attempt_reads_its_workspace_only_inside_the_run(
+    tmp_path: Path, monkeypatch, after_result: bool, workspace: str | None, error: str
+) -> None:
+    preparation = Preparation(tmp_path)
+    _interrupt(preparation, monkeypatch, after_result=after_result)
+    started = preparation.store.events_of_type("SessionStarted")[0]
+    request_path = preparation.store.run_dir / started.payload["request"]["uri"]
+    request = json.loads(request_path.read_text(encoding="utf-8"))
+    if workspace is None:
+        del request["workspace"]
+    else:
+        request["workspace"] = workspace
+    request_path.write_text(json.dumps(request), encoding="utf-8")
+
+    with pytest.raises((TypeError, ValueError), match=error):
+        preparation.ensure(PreparationProvider("edit"))
