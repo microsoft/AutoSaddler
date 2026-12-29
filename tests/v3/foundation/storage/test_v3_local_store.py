@@ -60,6 +60,31 @@ def test_a_candidate_finalized_again_keeps_its_recorded_node(tmp_path: Path) -> 
     assert nodes["sha256:seed"] == {"candidate_id": "sha256:seed", "parent_ids": [], "status": "evaluated"}
 
 
+def test_a_candidate_that_reaches_the_gate_again_keeps_its_first_or_accepting_record(tmp_path: Path) -> None:
+    store = initialized_store(tmp_path)
+    store.append("RunStarted", "run-1:start", {"seed_candidate": {"candidate_id": "sha256:seed", "parent_ids": []}})
+    child = {"candidate_id": "sha256:child", "parent_ids": ["sha256:seed"], "change": {"paths": ["a"]}}
+
+    def gate(iteration: int, accepted: bool, development: float) -> dict:
+        store.append("CandidateFinalized", f"run-1:iteration:{iteration}:candidate", {"candidate": child})
+        store.append(
+            "EvolutionRecorded",
+            f"run-1:iteration:{iteration}:evolution",
+            {"candidate_id": "sha256:child", "accepted": accepted, "development_aggregate": development, "iteration": iteration},
+        )
+        node = {node["candidate_id"]: node for node in store.read_json("evolution_dag.json")["nodes"]}["sha256:child"]
+        return {key: node[key] for key in ("status", "iteration", "development_aggregate")}
+
+    first = {"status": "declined", "iteration": 1, "development_aggregate": 0.5}
+    assert gate(1, False, 0.5) == first
+    assert gate(3, False, 0.7) == first
+    # Accepted later: the node shows the record that put the candidate in the accepted pool, and keeps it.
+    accepted = {"status": "accepted", "iteration": 5, "development_aggregate": 0.8}
+    assert gate(5, True, 0.8) == accepted
+    assert gate(7, False, 0.6) == accepted
+    assert gate(9, True, 0.9) == accepted
+
+
 def test_event_idempotency_conflict_fails_closed(tmp_path: Path) -> None:
     store = initialized_store(tmp_path)
     store.append("BatchSampled", "run-1:batch", {"case_ids": ["a"]})

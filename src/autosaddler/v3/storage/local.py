@@ -466,7 +466,16 @@ def _evolution_dag(
                 }
         elif event.event_type == "EvolutionRecorded":
             candidate_id = event.payload.get("candidate_id")
-            if isinstance(candidate_id, str) and candidate_id in nodes:
+            # A candidate that reaches the gate again keeps its first record, unless the later one accepts it: then
+            # the node shows the record that put it in the accepted pool (which it never leaves).
+            if (
+                isinstance(candidate_id, str)
+                and candidate_id in nodes
+                and (
+                    "iteration" not in nodes[candidate_id]
+                    or (event.payload.get("accepted") is True and nodes[candidate_id]["status"] != "accepted")
+                )
+            ):
                 nodes[candidate_id]["status"] = "accepted" if event.payload.get("accepted") else "declined"
                 nodes[candidate_id]["development_aggregate"] = event.payload.get("development_aggregate")
                 nodes[candidate_id]["iteration"] = event.payload.get("iteration")
