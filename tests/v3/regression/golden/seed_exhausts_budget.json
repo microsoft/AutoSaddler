@@ -1,0 +1,210 @@
+{
+ "description": "The seed evaluation exhausts the rollout budget.",
+ "events": [
+  {
+   "event_type": "RunStarted",
+   "operation_id": "seed-budget-run:run:start",
+   "payload": {
+    "scenario": {
+     "name": "fake",
+     "version": "1"
+    },
+    "seed_candidate": {
+     "artifact": {
+      "bytes": 27,
+      "kind": "component-map",
+      "sha256": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+      "uri": "candidates/226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57/candidate.json"
+     },
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "change": null,
+     "parent_ids": [],
+     "space": "component-map"
+    }
+   },
+   "sequence": 1
+  },
+  {
+   "event_type": "EvaluationStarted",
+   "operation_id": "seed-budget-run:seed:development",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_ids": [
+     "dev-a"
+    ],
+    "iteration": 0,
+    "purpose": "development",
+    "split": "development"
+   },
+   "sequence": 2
+  },
+  {
+   "event_type": "EvaluationAttemptStarted",
+   "operation_id": "sha256:014bc2095082f0e03e9d09ecaf88f0433d4c15cd1d3ee0e3bf893982d824f50c",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-a",
+    "evaluation_operation_id": "seed-budget-run:seed:development",
+    "repetition": 0
+   },
+   "sequence": 3
+  },
+  {
+   "event_type": "EvaluationAttemptCompleted",
+   "operation_id": "sha256:014bc2095082f0e03e9d09ecaf88f0433d4c15cd1d3ee0e3bf893982d824f50c",
+   "payload": {
+    "attempt_number": 1,
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "case_id": "dev-a",
+    "cost": {
+     "currency_amount": null,
+     "input_tokens": 0,
+     "output_tokens": 0,
+     "rollouts": 1,
+     "sessions": 0
+    },
+    "evaluation_operation_id": "seed-budget-run:seed:development",
+    "observation": {
+     "attempts": 1,
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "case_id": "dev-a",
+     "cost": {
+      "currency_amount": null,
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "rollouts": 1,
+      "sessions": 0
+     },
+     "disposition": "task_failure",
+     "metadata": {
+      "evaluator": "fake-evaluator/v1:deterministic"
+     },
+     "objectives": {},
+     "observation_id": "sha256:38f67f2dadf4ba386407cc85b7af8ca4d98dba9f9b5e988f013297f1ab9be31e",
+     "output": null,
+     "repetition": 0,
+     "score": 0.0,
+     "split": "development",
+     "trace": null
+    },
+    "repetition": 0,
+    "wall_seconds_incomplete": false
+   },
+   "sequence": 4
+  },
+  {
+   "event_type": "EvaluationCompleted",
+   "operation_id": "seed-budget-run:seed:development",
+   "payload": {
+    "artifact": {
+     "bytes": 956,
+     "kind": "evaluation",
+     "sha256": "sha256:ea1b924e092ba294d8e56872b0a2e67cf9b4f3610809f9ff08282c23b579c972",
+     "uri": "quarantine/dev/e604a09f35cda97739714cb14698e28d7c5445b5c6eab0a4e015f1aa15cb5686/evaluation.json"
+    },
+    "evaluation": {
+     "artifact_dir": {
+      "bytes": null,
+      "kind": "evaluation-directory",
+      "sha256": null,
+      "uri": "quarantine/dev/e604a09f35cda97739714cb14698e28d7c5445b5c6eab0a4e015f1aa15cb5686"
+     },
+     "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+     "evaluation_id": "sha256:e604a09f35cda97739714cb14698e28d7c5445b5c6eab0a4e015f1aa15cb5686",
+     "iteration": 0,
+     "observations": [
+      {
+       "attempts": 1,
+       "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+       "case_id": "dev-a",
+       "cost": {
+        "currency_amount": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "rollouts": 1,
+        "sessions": 0
+       },
+       "disposition": "task_failure",
+       "metadata": {
+        "evaluator": "fake-evaluator/v1:deterministic"
+       },
+       "objectives": {},
+       "observation_id": "sha256:38f67f2dadf4ba386407cc85b7af8ca4d98dba9f9b5e988f013297f1ab9be31e",
+       "output": null,
+       "repetition": 0,
+       "score": 0.0,
+       "split": "development",
+       "trace": null
+      }
+     ],
+     "purpose": "development",
+     "requested_case_ids": [
+      "dev-a"
+     ],
+     "split": "development"
+    }
+   },
+   "sequence": 5
+  },
+  {
+   "event_type": "BudgetUpdated",
+   "operation_id": "seed-budget-run:seed:development:budget",
+   "payload": {
+    "attempted_rollouts": 1,
+    "logical_operation_id": "seed-budget-run:seed:development",
+    "source": "evaluation",
+    "valid_rollouts": 1
+   },
+   "sequence": 6
+  },
+  {
+   "event_type": "BestCandidateSelected",
+   "operation_id": "seed-budget-run:best-candidate",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57",
+    "development_aggregate": 0.0,
+    "evaluation_id": "sha256:e604a09f35cda97739714cb14698e28d7c5445b5c6eab0a4e015f1aa15cb5686"
+   },
+   "sequence": 7
+  },
+  {
+   "event_type": "OptimizationCompleted",
+   "operation_id": "seed-budget-run:optimization:complete",
+   "payload": {
+    "candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+   },
+   "sequence": 8
+  },
+  {
+   "event_type": "RunCompleted",
+   "operation_id": "seed-budget-run:run:complete",
+   "payload": {
+    "development_score": 0.0,
+    "iterations": 0,
+    "run_id": "seed-budget-run",
+    "selected_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+   },
+   "sequence": 9
+  }
+ ],
+ "invocations": [
+  {
+   "result": {
+    "development_score": 0.0,
+    "iterations": 0,
+    "run_id": "seed-budget-run",
+    "selected_candidate_id": "sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57"
+   },
+   "status": "completed"
+  }
+ ],
+ "paid_work": [
+  {
+   "key": "{\"candidate_id\":\"sha256:226ba3efb8445cde27b4a449a7101cd0ecf602e81188b6a0b181110cdd3e3d57\",\"case_id\":\"dev-a\",\"evaluator\":\"fake-evaluator/v1:deterministic\",\"repetition\":0}",
+   "kind": "rollout"
+  }
+ ],
+ "scenario": "seed_exhausts_budget",
+ "schema_version": "autosaddler-v3-regression-golden/v1"
+}
