@@ -673,6 +673,22 @@ def test_resuming_a_completed_run_keeps_its_pareto_projections(tmp_path: Path) -
     assert json.loads((run_dir / "evolution_dag.json").read_text()) == dag
 
 
+def test_a_runtime_writes_its_projections_with_the_pareto_extension_only(tmp_path: Path, monkeypatch) -> None:
+    from autosaddler.v3.storage.local import LocalRunStore
+
+    refresh = LocalRunStore.refresh_projections
+    extensions: list[bool] = []
+
+    def recording(store: LocalRunStore) -> None:
+        extensions.append(store.projection_extension is not None)
+        refresh(store)
+
+    monkeypatch.setattr(LocalRunStore, "refresh_projections", recording)
+    build_runtime(_config(tmp_path), run_id="pareto-projections", registry=_registry())
+    # Written once, when the store is initialized, and already with the recipe's extension.
+    assert extensions == [True]
+
+
 def test_registry_rejects_scenarios_without_task_agent_usage(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match=r"needs scenario features \['task_agent_usage'\]"):
         build_runtime(_config(tmp_path, scenario="fake"), run_id="no-usage", registry=_registry())

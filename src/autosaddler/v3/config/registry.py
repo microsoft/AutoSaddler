@@ -431,11 +431,6 @@ def build_runtime(
             f"Scenario factory for {scenario_registration.plugin.name!r} "
             f"returned components named {scenario.name!r}"
         )
-    if scenario.required_method is not None and scenario.required_method != recipe.method:
-        raise ValueError(
-            f"{scenario.name!r} with these settings runs only with method {scenario.required_method!r}, "
-            f"not {config.method.type!r}"
-        )
     # A benchmark with its own variant for the method uses it; record the variant's provenance. The capabilities and
     # features the run needs are those of the components it uses.
     scenario = adapt_scenario(scenario, recipe)
@@ -461,6 +456,9 @@ def build_runtime(
         scenario_registration,
         recipe,
     )
+    # The recipe's projection extension is attached before the store writes its projections, so they are written
+    # once and with it (the orchestrator then leaves them as they are).
+    store.projection_extension = recipe.store_projection
     store.initialize(resolved_config=config.as_mapping(), resolved_entities=resolved_entities)
     orchestrator = Orchestrator(
         store=store,

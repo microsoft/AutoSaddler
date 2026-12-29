@@ -101,10 +101,10 @@ class Orchestrator:
                 method=recipe.method,
             )
         self.store = store
-        if recipe.store_projection is not None:
+        if recipe.store_projection is not None and store.projection_extension is not recipe.store_projection:
             store.projection_extension = recipe.store_projection
-            # The store wrote its projections when it was initialized, without the recipe's extension; a completed
-            # run is not appended to again, so rewrite them now.
+            # A store initialized without the recipe's extension (not by ``build_runtime``) wrote its projections
+            # without it; a completed run is not appended to again, so rewrite them now.
             store.refresh_projections()
         self.scenario = scenario
         self.provider = provider
