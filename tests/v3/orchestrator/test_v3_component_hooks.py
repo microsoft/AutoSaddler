@@ -151,6 +151,9 @@ def test_each_extension_namespace_gets_its_own_projection(tmp_path: Path) -> Non
         ((), "lessons", "collides with autosaddler.lessons"),
         (("autosaddler.curriculum",), "curriculum", "collides with autosaddler.curriculum"),
         (("curriculum",), "autosaddler.curriculum", "collides with curriculum"),
+        # Names that differ only in case are the same file on a case-insensitive file system.
+        ((), "Lessons", "collides with autosaddler.lessons"),
+        (("autosaddler.curriculum",), "CURRICULUM", "collides with autosaddler.curriculum"),
     ],
 )
 def test_an_unusable_extension_namespace_is_rejected_before_it_is_recorded(

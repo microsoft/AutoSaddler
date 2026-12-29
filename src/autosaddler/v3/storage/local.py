@@ -509,8 +509,10 @@ def _check_extension_namespace(namespace: object, events: tuple[RunEvent, ...]) 
     if not isinstance(namespace, str):
         raise TypeError("ExtensionStateChanged requires a string namespace")
     name = _projection_name(namespace)
-    owners = {_projection_name(other): other for other in _extension_namespaces(events)}
-    owner = _BUILT_IN_PROJECTIONS.get(name) or owners.get(name, namespace)
+    # File names are compared without case: on a case-insensitive file system `Foo` and `foo` are the same file.
+    built_in = {projection.casefold(): owner for projection, owner in _BUILT_IN_PROJECTIONS.items()}
+    owners = {_projection_name(other).casefold(): other for other in _extension_namespaces(events)}
+    owner = built_in.get(name.casefold()) or owners.get(name.casefold(), namespace)
     if owner != namespace:
         raise ValueError(f"Extension namespace {namespace} collides with {owner}: both project to strategy/{name}.json")
 

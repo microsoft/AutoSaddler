@@ -377,8 +377,10 @@ default, or `extended`; see [the pre-V3 options](#options-that-reproduce-the-pre
 custom `provider` block with `type`, `base_url`, `wire_api`, `model_id` and `wire_model`.
 
 Task-agent usage records carry `cached_input_tokens` and `uncached_input_tokens` when Meta-ARE reports a cached
-count (revision `dbf3f59` and later). A call whose prompt, completion or cached-input count is missing is marked
-`usage_incomplete` (Meta-ARE records `null` for a call whose model provider reported no cached count). The optional `scenario.settings.timeout_without_complete_usage` decides what a scenario
+count (revision `dbf3f59` and later). Usage is marked `usage_incomplete` when the run's stats have no prompt or
+completion counts, or when a call has no cached-input count (Meta-ARE records `null` for a call whose model provider
+reported no cached count; it always records a number for a call's prompt and completion counts, so `null` there is
+rejected as malformed). The optional `scenario.settings.timeout_without_complete_usage` decides what a scenario
 timeout without complete task-agent usage means: `task_failure` (the default, as in V2) scores it as the task's
 failure, and `execution_error` makes it an execution error that the infrastructure retries rerun.
 
