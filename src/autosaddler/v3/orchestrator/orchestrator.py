@@ -3,7 +3,9 @@
 It contains no method-specific logic. Every iteration goes through the same lifecycle:
 
 1. Run deferred work owned by state components (for example reflection). It runs before the budget check because
-   it may spend rollouts.
+   it may spend rollouts. Deferred work runs until none is pending, including work that other deferred work
+   schedules; kinds run in the order the recipe's state components declare their handlers, then by obligation ID.
+   Deferred work that keeps scheduling more stops the run instead of running forever.
 2. Start the iteration (budget check).
 3. Run the recipe's steps. A step may end the iteration early; the remaining steps are skipped.
 4. Finalize the outcome.
@@ -17,12 +19,12 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from uuid import uuid4
 
 from autosaddler.v3.core.domain import JsonValue
-from autosaddler.v3.core.events import ITERATION_COMPLETION_SCHEMA_VERSION, operation_id
+from autosaddler.v3.core.events import ITERATION_COMPLETION_SCHEMA_VERSION, RunEvent, operation_id
 from autosaddler.v3.core.policies import BudgetPolicy
 from autosaddler.v3.core.ports import AgentProvider, ScenarioComponents
 from autosaddler.v3.core.run_state import RunState
@@ -30,7 +32,7 @@ from autosaddler.v3.core.serde import record
 from autosaddler.v3.foundation.evaluations import EvaluationRunner
 from autosaddler.v3.foundation.sessions import SessionRunner
 from autosaddler.v3.orchestrator.context import Iteration, Outcome, Services
-from autosaddler.v3.orchestrator.recipe import OUTCOME_SLOT, Recipe
+from autosaddler.v3.orchestrator.recipe import OUTCOME_SLOT, Recipe, adapt_scenario, uses_prompt_overlay
 from autosaddler.v3.storage.local import LocalRunStore
 
 _RESERVED_COMPLETION_FIELDS = frozenset(
@@ -44,6 +46,24 @@ _RESERVED_COMPLETION_FIELDS = frozenset(
         "wall_seconds",
     }
 )
+
+# Fields RunCompleted adds to the run's result; a final selection's result details may not set them either.
+_RUN_COMPLETION_FIELDS = frozenset({"run_invocation_id", "wall_seconds"})
+# Deferred work one drain may run. Deferred work may schedule more, but each iteration schedules only a few
+# obligations; a drain that reaches this has handlers that keep scheduling each other.
+_MAX_DEFERRED_PER_DRAIN = 1_000
+_DEFERRED_SETTLED = frozenset({"DeferredWorkCompleted", "DeferredWorkAbandoned"})
+
+
+def _deferred_settled_since_last_iteration(events: Sequence[RunEvent]) -> int:
+    """The deferred obligations settled after the last ``IterationCompleted`` (or from the start of the run)."""
+    settled = 0
+    for event in reversed(events):
+        if event.event_type == "IterationCompleted":
+            break
+        if event.event_type in _DEFERRED_SETTLED:
+            settled += 1
+    return settled
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +88,12 @@ class Orchestrator:
         session_retry_backoff_seconds: float = 0.0,
     ) -> None:
         recipe.validate()
+        overlapping = sorted(recipe.session_timeouts.keys() & session_timeouts.keys())
+        if overlapping:
+            raise ValueError(f"Recipe session kinds already have configured timeouts: {overlapping}")
+        scenario = adapt_scenario(scenario, recipe)
+        if recipe.prompt_overlay is not None and uses_prompt_overlay(scenario, recipe):
+            scenario = replace(scenario, prompt_pack=recipe.prompt_overlay.wrap(scenario.prompt_pack, store))
         self.store = store
         self.scenario = scenario
         self.provider = provider
@@ -82,7 +108,7 @@ class Orchestrator:
                 provider=provider,
                 harness_space=scenario.harness_space,
                 run_invocation_id=self.run_invocation_id,
-                timeouts=session_timeouts,
+                timeouts={**session_timeouts, **recipe.session_timeouts},
                 retries=session_retries,
                 retry_backoff_seconds=session_retry_backoff_seconds,
             ),
@@ -221,9 +247,16 @@ class Orchestrator:
         unknown = sorted(set(evaluated_ids) - state.candidates.keys())
         if unknown:
             raise ValueError(f"Iteration evaluated candidates are unknown: {unknown}")
-        if outcome.accepted and outcome.resulting_candidate.candidate_id != evaluated_ids[-1]:
+        if (
+            outcome.accepted
+            and not outcome.resulting_from_state
+            and outcome.resulting_candidate.candidate_id != evaluated_ids[-1]
+        ):
             raise ValueError("An accepted iteration must carry forward its final evaluated candidate")
-        extra = dict(outcome.details)
+        overlap = sorted(outcome.details.keys() & iteration.details.keys())
+        if overlap:
+            raise ValueError(f"Iteration completion details are set twice: {overlap}")
+        extra = {**outcome.details, **iteration.details}
         conflicts = sorted(_RESERVED_COMPLETION_FIELDS & extra.keys())
         if conflicts:
             raise ValueError(f"Iteration completion details override reserved fields: {conflicts}")
@@ -243,12 +276,29 @@ class Orchestrator:
         )
 
     async def _drain_deferred(self) -> None:
-        for obligation_id, obligation in sorted(self._state().pending_obligations.items()):
-            kind = str(obligation.get("session_kind", ""))
-            handler = self._deferred_handlers.get(kind)
-            if handler is None:
-                raise ValueError(f"Unknown deferred session kind: {kind}")
-            await handler(obligation_id, obligation, self.services)
+        order = {kind: position for position, kind in enumerate(self._deferred_handlers)}
+        # Counted from the log since the last completed iteration, so the bound also holds across resumes: a run
+        # that stopped at the bound stops again on resume instead of running another batch of obligations.
+        handled = _deferred_settled_since_last_iteration(self.store.events())
+        while pending := self._state().pending_obligations:
+            if handled >= _MAX_DEFERRED_PER_DRAIN:
+                raise RuntimeError(
+                    f"Deferred work did not settle after {handled} obligations: deferred handlers keep scheduling "
+                    f"more work (pending kinds: {sorted({str(item.get('session_kind', '')) for item in pending.values()})})"
+                )
+            handled += 1
+            for obligation in pending.values():
+                kind = str(obligation.get("session_kind", ""))
+                if kind not in order:
+                    raise ValueError(f"Unknown deferred session kind: {kind}")
+            obligation_id, obligation = min(
+                pending.items(), key=lambda item: (order[str(item[1].get("session_kind", ""))], item[0])
+            )
+            await self._deferred_handlers[str(obligation.get("session_kind", ""))](
+                obligation_id, obligation, self.services
+            )
+            if obligation_id in self._state().pending_obligations:
+                raise RuntimeError(f"Deferred work {obligation_id} was neither completed nor abandoned")
 
     def _complete_run(self) -> OptimizationResult:
         finalization_started = time.monotonic()
@@ -268,7 +318,12 @@ class Orchestrator:
             development_score=choice.score,
             iterations=len(self.store.events_of_type("IterationStarted")),
         )
-        self.store.write_json("result.json", record(result), kind="optimization-result")
+        result_record = record(result)
+        conflicts = sorted((result_record.keys() | _RUN_COMPLETION_FIELDS) & choice.result_details.keys())
+        if conflicts:
+            raise ValueError(f"Final selection details override result fields: {conflicts}")
+        result_record.update(record(dict(choice.result_details)))
+        self.store.write_json("result.json", result_record, kind="optimization-result")
         optimization_operation = operation_id(self.store.run_id, "optimization", "complete")
         if self.store.find("OptimizationCompleted", optimization_operation) is None:
             self.store.append(
@@ -283,7 +338,7 @@ class Orchestrator:
             "RunCompleted",
             operation_id(self.store.run_id, "run", "complete"),
             {
-                **record(result),
+                **result_record,
                 "run_invocation_id": self.run_invocation_id,
                 "wall_seconds": self._run_wall_seconds(),
             },

@@ -49,11 +49,11 @@ def autosaddler_recipe(policies: PolicyBundle, *, parent_selection: str = "accep
             *working_steps,
             MinibatchRun(),
             FailureDrivenPatch(session_context),
-            StrictImprovementGate(policies.acceptance),
+            StrictImprovementGate(policies.gate),
             DevelopmentOnAccept(policies.development),
         ),
         state=(AcceptedPool(), Reflection(session_context)),
-        final=BestOnDevelopment(policies.ranking),
+        final=BestOnDevelopment(policies.final_selection),
         # Recorded only for the non-default mode so V2 recipes describe themselves as before.
         parameters={"parent_selection": parent_selection} if parent_selection != "accepted_pool" else {},
     )

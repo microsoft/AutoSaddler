@@ -128,9 +128,9 @@ def test_the_selection_session_reverts_to_another_candidates_code_through_its_co
     )
     policies = PolicyBundle(
         task_selection=FixedTaskSelectionPolicy(batch_size=2),
-        acceptance=MatchedValidStrictImprovement(),
+        gate=MatchedValidStrictImprovement(),
         development=FullOnAcceptDevelopment(),
-        ranking=MeanDevelopmentRanking(),
+        final_selection=MeanDevelopmentRanking(),
         budget=BudgetPolicy(max_rollouts=100, max_iterations=2),
     )
     provider = _EditingProvider(PaidWorkLedger(run_dir / "audit/paid.jsonl"))

@@ -7,6 +7,7 @@ engine. Behaviour, operation IDs and event payloads are kept identical to V2.
 from __future__ import annotations
 
 import asyncio
+import math
 import shutil
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -52,8 +53,11 @@ class SessionRunner:
     ) -> None:
         if retries < 0:
             raise ValueError("Session retries cannot be negative")
-        if retry_backoff_seconds < 0:
-            raise ValueError("Session retry backoff cannot be negative")
+        if not (math.isfinite(retry_backoff_seconds) and retry_backoff_seconds >= 0):
+            raise ValueError("Session retry backoff must be nonnegative and finite")
+        invalid_timeouts = sorted(kind for kind, value in timeouts.items() if not (math.isfinite(value) and value > 0))
+        if invalid_timeouts:
+            raise ValueError(f"Session timeouts must be positive and finite: {invalid_timeouts}")
         self.store = store
         self.provider = provider
         self.harness_space = harness_space

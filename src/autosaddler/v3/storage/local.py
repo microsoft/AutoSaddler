@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from collections.abc import Callable, Mapping
 from pathlib import Path, PurePosixPath
@@ -108,6 +109,10 @@ class LocalRunStore:
                         f"Idempotency conflict for {event_type} operation {operation_id}: payload changed"
                     )
                 return event
+        if event_type == "ExtensionStateChanged":
+            # Checked before the event is recorded: an event whose projection cannot be written would stop every
+            # later append of the run.
+            _check_extension_namespace(normalized.get("namespace"), events)
         event = RunEvent.create(
             sequence=len(events) + 1,
             run_id=self.run_id,
@@ -209,6 +214,12 @@ class LocalRunStore:
             self.run_dir / "strategy" / "lessons.json",
             canonical_json(_extension_projection(events, "autosaddler.lessons")) + "\n",
         )
+        # Every other extension namespace (for example a method's own state) gets its own projection.
+        for namespace in sorted(_extension_namespaces(events) - {"autosaddler.lessons"}):
+            _atomic_write(
+                self._path(f"strategy/{_projection_name(namespace)}.json"),
+                canonical_json(_extension_projection(events, namespace)) + "\n",
+            )
         metric_rows = metrics_records(events)
         _atomic_write(
             self.run_dir / "metrics.jsonl",
@@ -470,6 +481,40 @@ def _extension_projection(events: tuple[RunEvent, ...], namespace: str) -> dict[
         "namespace": namespace,
         "changes": changes,
     }
+
+
+def _extension_namespaces(events: tuple[RunEvent, ...]) -> set[str]:
+    return {
+        namespace
+        for event in events
+        if event.event_type == "ExtensionStateChanged" and isinstance(namespace := event.payload.get("namespace"), str)
+    }
+
+
+# An extension projection's file name under strategy/: letters, digits, '_', '-' and '.', not starting with '.'.
+_PROJECTION_NAME = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")
+# Projections the store writes itself, by file name under strategy/, and the namespace each belongs to.
+_BUILT_IN_PROJECTIONS = {"lessons": "autosaddler.lessons"}
+
+
+def _projection_name(namespace: str) -> str:
+    name = namespace.removeprefix("autosaddler.")
+    if not _PROJECTION_NAME.fullmatch(name):
+        raise ValueError(f"Unsafe extension namespace: {namespace}")
+    return name
+
+
+def _check_extension_namespace(namespace: object, events: tuple[RunEvent, ...]) -> None:
+    """An extension namespace names a safe projection that no other namespace (or the store itself) writes."""
+    if not isinstance(namespace, str):
+        raise TypeError("ExtensionStateChanged requires a string namespace")
+    name = _projection_name(namespace)
+    # File names are compared without case: on a case-insensitive file system `Foo` and `foo` are the same file.
+    built_in = {projection.casefold(): owner for projection, owner in _BUILT_IN_PROJECTIONS.items()}
+    owners = {_projection_name(other).casefold(): other for other in _extension_namespaces(events)}
+    owner = built_in.get(name.casefold()) or owners.get(name.casefold(), namespace)
+    if owner != namespace:
+        raise ValueError(f"Extension namespace {namespace} collides with {owner}: both project to strategy/{name}.json")
 
 
 def _atomic_write(path: Path, text: str) -> None:

@@ -150,6 +150,24 @@ def test_settings_resolve_pinned_local_sources_and_stable_cases(tmp_path: Path) 
     assert settings.execution_fingerprint.startswith("sha256:")
 
 
+def test_timeout_without_complete_usage_is_optional_and_changes_the_fingerprint_only_when_set(tmp_path: Path) -> None:
+    from autosaddler.v3.plugins.meta_are.config import MetaARESettings
+
+    mapping, _ = _settings_mapping(tmp_path)
+    default = MetaARESettings.from_mapping(mapping, base_dir=tmp_path)
+    assert default.timeout_without_complete_usage == "task_failure"
+    # The default, written out, keeps the fingerprint of configs without the key.
+    explicit = MetaARESettings.from_mapping({**mapping, "timeout_without_complete_usage": "task_failure"}, base_dir=tmp_path)
+    assert explicit.execution_fingerprint == default.execution_fingerprint
+    retried = MetaARESettings.from_mapping(
+        {**mapping, "timeout_without_complete_usage": "execution_error"}, base_dir=tmp_path
+    )
+    assert retried.timeout_without_complete_usage == "execution_error"
+    assert retried.execution_fingerprint != default.execution_fingerprint
+    with pytest.raises(ValueError, match="timeout_without_complete_usage must be one of"):
+        MetaARESettings.from_mapping({**mapping, "timeout_without_complete_usage": "retry"}, base_dir=tmp_path)
+
+
 def test_settings_reject_unknown_keys_and_symbolic_revision(tmp_path: Path) -> None:
     from autosaddler.v3.plugins.meta_are.config import MetaARESettings
 

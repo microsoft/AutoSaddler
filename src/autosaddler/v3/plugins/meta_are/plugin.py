@@ -71,6 +71,7 @@ def build_meta_are_components(
         evaluator_fingerprint=f"meta-are/v1:{resolved.execution_fingerprint}",
         artifact_root=run_dir,
         infrastructure_retries=resolved.infrastructure_retries,
+        timeout_without_complete_usage=resolved.timeout_without_complete_usage,
     )
     prompt_pack = MetaAREPromptPack(
         store=store,
@@ -89,6 +90,7 @@ def build_meta_are_components(
         required_capabilities=REQUIRED_CAPABILITIES,
         evaluation_repetitions=resolved.repetitions,
         resolved_entities=_resolved_entities(resolved, train_cases, development_cases),
+        task_agent_usage=True,
     )
 
 

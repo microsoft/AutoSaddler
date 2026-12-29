@@ -34,12 +34,12 @@ optimization:
     type: epoch_shuffled
     batch_size: 3
     seed: 42
-  acceptance:
-    type: matched_valid_strict_improvement
+  gate:
+    type: strict_improvement
   development:
     type: full_on_accept
-  ranking:
-    type: mean_development_score
+  final_selection:
+    type: best_on_development
   budget:
     max_rollouts: 30
     max_iterations: 2

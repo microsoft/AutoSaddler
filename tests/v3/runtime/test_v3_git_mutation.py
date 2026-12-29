@@ -474,8 +474,8 @@ def _harness(tmp_path: Path, run_dir: Path) -> GitHarnessSpace:
 def _policies() -> PolicyBundle:
     return PolicyBundle(
         task_selection=FixedTaskSelectionPolicy(batch_size=1),
-        acceptance=MatchedValidStrictImprovement(),
+        gate=MatchedValidStrictImprovement(),
         development=FullOnAcceptDevelopment(),
-        ranking=MeanDevelopmentRanking(),
+        final_selection=MeanDevelopmentRanking(),
         budget=BudgetPolicy(max_rollouts=20, max_iterations=1),
     )

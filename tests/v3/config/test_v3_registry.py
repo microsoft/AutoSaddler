@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import math
+import re
 from dataclasses import replace
 from importlib.metadata import version
 from pathlib import Path
@@ -11,7 +13,7 @@ import yaml
 
 from autosaddler.v3.config.models import RunConfig
 from autosaddler.v3.config import registry as registry_module
-from autosaddler.v3.config.registry import build_runtime, default_registry
+from autosaddler.v3.config.registry import PolicyRegistration, build_runtime, default_registry
 from autosaddler.v3.plugins.api import (
     SCENARIO_PLUGIN_API_VERSION,
     SCENARIO_PLUGIN_ENTRY_POINT_GROUP,
@@ -68,9 +70,9 @@ def config_value(run_root: Path) -> dict:
         },
         "optimization": {
             "task_selection": {"type": "fixed", "batch_size": 2},
-            "acceptance": {"type": "matched_valid_strict_improvement"},
+            "gate": {"type": "strict_improvement"},
             "development": {"type": "full_on_accept"},
-            "ranking": {"type": "mean_development_score"},
+            "final_selection": {"type": "best_on_development"},
             "budget": {"max_rollouts": 100, "max_iterations": 1},
             "diagnosis_patch_timeout_seconds": 10,
         },
@@ -310,9 +312,61 @@ def test_registry_rejects_unknown_names_and_extra_keys(tmp_path: Path) -> None:
         build_runtime(write_config(tmp_path, unknown), run_id="unknown")
 
     extra = config_value(tmp_path / "runs")
-    extra["optimization"]["acceptance"]["threshold"] = 0.1
+    extra["optimization"]["gate"]["threshold"] = 0.1
     with pytest.raises(ValueError, match=r"extra=\['threshold'\]"):
         build_runtime(write_config(tmp_path, extra), run_id="extra")
+
+    gate_settings = config_value(tmp_path / "runs")
+    gate_settings["optimization"]["gate"]["settings"] = {"threshold": 0.1}
+    with pytest.raises(ValueError, match=r"gate.settings for strict_improvement: \['threshold'\]"):
+        build_runtime(write_config(tmp_path, gate_settings), run_id="gate-settings")
+
+
+@pytest.mark.parametrize(
+    ("old_key", "old_value", "hint"),
+    [
+        ("acceptance", {"type": "matched_valid_strict_improvement"}, "gate {type: strict_improvement}"),
+        ("ranking", {"type": "mean_development_score_earliest"}, "settings: {tie_break: earliest}"),
+    ],
+)
+def test_renamed_optimization_keys_name_their_replacement(tmp_path: Path, old_key, old_value, hint) -> None:
+    value = config_value(tmp_path / "runs")
+    value["optimization"][old_key] = old_value
+    with pytest.raises(ValueError, match=re.escape(hint)):
+        RunConfig.load(write_config(tmp_path, value))
+
+
+def test_final_selection_settings_choose_the_tie_break(tmp_path: Path) -> None:
+    value = config_value(tmp_path / "runs")
+    value["optimization"]["final_selection"]["settings"] = {"tie_break": "earliest"}
+    runtime = build_runtime(write_config(tmp_path, value), run_id="earliest")
+    assert runtime.policies.final_selection.tie_break == "earliest"
+    policies = runtime.store.read_json("resolved/policies.json")
+    assert policies["final_selection"] == {"type": "best_on_development", "settings": {"tie_break": "earliest"}}
+    assert policies["objective"] == {"type": "score"} and policies["gate"] == {"type": "strict_improvement"}
+    value["optimization"]["final_selection"]["settings"] = {"tie_break": "random"}
+    with pytest.raises(ValueError, match="tie_break must be"):
+        build_runtime(write_config(tmp_path, value), run_id="random")
+
+
+def test_gate_and_final_selection_must_support_the_objective_and_the_method(tmp_path: Path) -> None:
+    registry = default_registry()
+    registry.objectives["toy_objective"] = lambda settings: object()
+    registry.gates["toy_gate"] = PolicyRegistration(lambda settings, objective: object(), frozenset({"toy_objective"}))
+    value = config_value(tmp_path / "runs")
+    value["optimization"]["objective"] = {"type": "toy_objective"}
+    with pytest.raises(ValueError, match="gate 'strict_improvement' does not support objective 'toy_objective'"):
+        build_runtime(write_config(tmp_path, value), run_id="objective", registry=registry)
+    value = config_value(tmp_path / "runs")
+    value["optimization"]["objective"] = {"type": "toy_objective"}
+    value["optimization"]["gate"] = {"type": "toy_gate"}
+    registry.final_selections["toy_final"] = PolicyRegistration(
+        lambda settings, objective: object(), frozenset({"toy_objective"})
+    )
+    value["optimization"]["final_selection"] = {"type": "toy_final"}
+    with pytest.raises(ValueError, match="method 'autosaddler' does not accept gate 'toy_gate'"):
+        build_runtime(write_config(tmp_path, value), run_id="method", registry=registry)
+    assert not (tmp_path / "runs/objective").exists() and not (tmp_path / "runs/method").exists()
 
 
 def test_config_rejects_removed_generic_session_timeout_key(tmp_path: Path) -> None:
@@ -326,6 +380,50 @@ def test_config_rejects_removed_generic_session_timeout_key(tmp_path: Path) -> N
     conflicting["optimization"]["session_timeout_seconds"] = 10
     with pytest.raises(ValueError, match="session_timeout_seconds"):
         RunConfig.load(write_config(tmp_path, conflicting))
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "diagnosis_patch_timeout_seconds",
+        "selection_timeout_seconds",
+        "reflection_timeout_seconds",
+        "session_retry_backoff_seconds",
+    ],
+)
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_config_rejects_timeouts_that_are_not_finite(tmp_path: Path, key: str, value: float) -> None:
+    config = config_value(tmp_path / "runs")
+    config["optimization"][key] = value  # written as YAML's .nan and .inf
+    with pytest.raises(ValueError, match=f"{key} must be (positive|nonnegative) and finite"):
+        RunConfig.load(write_config(tmp_path, config))
+
+
+@pytest.mark.parametrize(
+    ("options", "error"),
+    [
+        ({"retry_backoff_seconds": math.inf}, "retry backoff must be nonnegative and finite"),
+        ({"retry_backoff_seconds": -1.0}, "retry backoff must be nonnegative and finite"),
+        ({"timeouts": {"evolve": math.nan}}, "timeouts must be positive and finite: \\['evolve'\\]"),
+        ({"timeouts": {"reflect": 0.0}}, "timeouts must be positive and finite: \\['reflect'\\]"),
+    ],
+)
+def test_a_session_runner_built_directly_rejects_timeouts_that_are_not_finite(
+    tmp_path: Path, options: dict, error: str
+) -> None:
+    from autosaddler.v3.foundation.sessions import SessionRunner
+    from autosaddler.v3.storage.local import LocalRunStore
+
+    arguments = {
+        "store": LocalRunStore(run_dir=tmp_path / "run", run_id="run"),
+        "provider": None,
+        "harness_space": None,
+        "run_invocation_id": "invocation",
+        "timeouts": {"evolve": 60.0},
+        **options,
+    }
+    with pytest.raises(ValueError, match=error):
+        SessionRunner(**arguments)
 
 
 def test_copilot_tools_setting_defaults_to_base_and_accepts_extended() -> None:

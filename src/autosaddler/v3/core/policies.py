@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import random
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from autosaddler.v3.core.domain import Candidate, Case, Evaluation, JsonValue, PatchVerdict
 
@@ -263,9 +264,25 @@ class BudgetPolicy:
 
 
 @dataclass(frozen=True, slots=True)
+class ScoreObjective:
+    """The single objective: a higher score is better."""
+
+    name = "score"
+
+
+@dataclass(frozen=True, slots=True)
 class PolicyBundle:
+    """The policies a recipe's components use.
+
+    ``objective`` says what "better" means; ``gate`` decides whether an iteration's change is kept (it compares the
+    working harness and the change on the training batch); ``final_selection`` chooses what the run returns from the
+    development-evaluated candidates. The default gate and final selection use the score objective; a method with
+    another objective registers its own (see ``config.registry``).
+    """
+
     task_selection: FixedTaskSelectionPolicy | EpochShuffledTaskSelectionPolicy | V1EpochShuffledTaskSelectionPolicy
-    acceptance: MatchedValidStrictImprovement
+    gate: MatchedValidStrictImprovement | Any
     development: FullOnAcceptDevelopment
-    ranking: MeanDevelopmentRanking
+    final_selection: MeanDevelopmentRanking | Any
     budget: BudgetPolicy
+    objective: ScoreObjective | Any = field(default_factory=ScoreObjective)

@@ -826,3 +826,29 @@ def test_router_closes_its_copy_of_the_process_log(tmp_path: Path, monkeypatch: 
     router._start_proxy(0)
 
     assert len(logs) == 2 and all(log.closed for log in logs)
+
+
+def test_components_record_task_agent_usage_only_with_routing(tmp_path: Path, monkeypatch) -> None:
+    """Per-task model usage comes from the routing proxies' traces; without routing there is none."""
+    from autosaddler.v3.plugins.clawmark import plugin
+    from autosaddler.v3.storage.local import LocalRunStore
+
+    started: list[object] = []
+    monkeypatch.setattr(plugin.ClawOptRouter, "start", lambda router: started.append(router))
+    monkeypatch.setattr(plugin.atexit, "register", lambda function: None)
+    monkeypatch.setattr(plugin, "_stop_on_termination", lambda router: None)
+    settings = _settings(tmp_path)
+    (tmp_path / "clawopt").mkdir()
+    (tmp_path / "proxy.yaml").write_text("{}")
+    routing = {"clawopt_repo": "clawopt", "proxy_config": "proxy.yaml", "proxy_port": 9000, "served_model_id": "m"}
+
+    def build(name: str, value: dict):
+        store = LocalRunStore(run_dir=tmp_path / name, run_id=name)
+        return plugin.build_clawmark_components(
+            settings=value, base_dir=tmp_path, run_dir=store.run_dir, store=store, ledger=None
+        )
+
+    assert not build("direct", settings).task_agent_usage
+    assert not started
+    assert build("routed", {**settings, "routing": routing}).task_agent_usage
+    assert len(started) == 1
