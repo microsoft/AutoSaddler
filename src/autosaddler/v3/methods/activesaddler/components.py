@@ -136,8 +136,9 @@ class CurriculumBatch:
 class CurriculumUpdates:
     """State: record all-pass arm observations, and extract failure patterns after each reflection.
 
-    Pattern extraction is deferred work scheduled by the reflection hook (``ActiveSaddlerHooks.after_lessons``) once
-    the reflection's lessons exist; the orchestrator runs it after the reflection.
+    Pattern extraction is deferred work scheduled by the reflection hooks: ``ActiveSaddlerHooks.after_lessons`` once
+    the reflection's lessons exist, and ``ActiveSaddlerHooks.after_abandoned`` (with no lessons) when the reflection
+    is abandoned. The orchestrator runs it after the reflection.
     """
 
     name = "curriculum_updates"
@@ -359,10 +360,9 @@ def case_scores(evaluation: Evaluation) -> dict[str, float]:
 
 
 def _record_changes(services: Services, parts: tuple[object, ...], changes: Sequence[StatePayload]) -> None:
+    # On resume the store returns a change already recorded, after checking that its payload is the same.
     for index, change in enumerate(changes):
-        state_operation = services.op(*parts, index)
-        if services.store.find("ExtensionStateChanged", state_operation) is None:
-            services.store.append("ExtensionStateChanged", state_operation, _namespaced(change))
+        services.store.append("ExtensionStateChanged", services.op(*parts, index), _namespaced(change))
 
 
 def _events_without_state(services: Services, parts: tuple[object, ...]) -> tuple[RunEvent, ...]:

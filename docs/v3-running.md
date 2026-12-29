@@ -346,7 +346,7 @@ optimization:
 | `ema_eta` | Decay of the pattern-activity average shown to the agent; selection does not use it |
 | `pattern_extraction_timeout_seconds` | Timeout of `extract_patterns` sessions |
 | `arm_scoring_timeout_seconds` | Timeout of `decide_arm` and `score_arms` sessions |
-| `failure_rule` | Optional. `mean_score_below_half` (default, as in the research branch): a task failed if its mean score is below 0.5. `any_unsuccessful`: a task failed if any repetition did not succeed. With the default and `repetitions` > 1, an iteration whose tasks all have a mean score of at least 0.5 but some failed repetition is still patched (the all-pass early exit counts every repetition), yet schedules no `extract_patterns`, so the arms its batch overlapped get no observation for it; `any_unsuccessful` covers that case |
+| `failure_rule` | Optional. `mean_score_below_half` (default, as in the research branch): a task failed if its mean score is below 0.5. `any_unsuccessful`: a task failed if any repetition did not succeed. With the default, an iteration whose tasks all have a mean score of at least 0.5 but some unsuccessful repetition is still patched (the all-pass early exit needs every repetition to succeed), yet schedules no `extract_patterns`, so the arms its batch overlapped get no observation for it. This happens with `repetitions` > 1, and also with one repetition on a benchmark with partial scores (ClawMark, Terminal-Bench 2), where a score in [0.5, 1.0) is not a success. `any_unsuccessful` covers that case |
 | `reflection_context` | Optional, default `true`. Gives the reflection session the curriculum prompts and a summary of how the batch was chosen (the arm decision and the pulled pattern) |
 
 The five required settings are those of the ActiveSaddler research branch. The method requires
@@ -538,8 +538,10 @@ default, or `extended`; see [the pre-V3 options](#options-that-reproduce-the-pre
 custom `provider` block with `type`, `base_url`, `wire_api`, `model_id` and `wire_model`.
 
 Task-agent usage records carry `cached_input_tokens` and `uncached_input_tokens` when Meta-ARE reports a cached
-count (revision `dbf3f59` and later). A call whose prompt, completion or cached-input count is missing is marked
-`usage_incomplete` (Meta-ARE records `null` for a call whose model provider reported no cached count). The optional `scenario.settings.timeout_without_complete_usage` decides what a scenario
+count (revision `dbf3f59` and later). Usage is marked `usage_incomplete` when the run's stats have no prompt or
+completion counts, or when a call has no cached-input count (Meta-ARE records `null` for a call whose model provider
+reported no cached count; it always records a number for a call's prompt and completion counts, so `null` there is
+rejected as malformed). The optional `scenario.settings.timeout_without_complete_usage` decides what a scenario
 timeout without complete task-agent usage means: `task_failure` (the default, as in V2) scores it as the task's
 failure, and `execution_error` makes it an execution error that the infrastructure retries rerun.
 

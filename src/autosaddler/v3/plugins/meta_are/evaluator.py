@@ -734,7 +734,7 @@ def _usage_series(
     for item in values:
         if item is None and optional_items:
             continue
-        valid = isinstance(item, int) if integer else isinstance(item, (int, float))
+        valid = isinstance(item, int) if integer else isinstance(item, (int, float)) and math.isfinite(item)
         if isinstance(item, bool) or not valid or item < 0:
             raise TypeError(f"Meta-ARE {label} values must be nonnegative numbers")
     return values

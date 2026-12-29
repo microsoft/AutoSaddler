@@ -173,6 +173,21 @@ def test_the_scenario_variant_for_the_method_can_supply_a_feature_the_method_nee
     assert runtime.scenario.method == "toy" and runtime.scenario.task_agent_usage
 
 
+def test_the_provider_must_have_the_capabilities_the_scenario_variant_needs(tmp_path: Path) -> None:
+    registry = _registry_with({"method_support": "support"})
+
+    def with_variant(components):
+        needs = components.required_capabilities | {"not_provided"}
+        return dataclasses.replace(
+            components,
+            method_variant=lambda method, support: dataclasses.replace(components, required_capabilities=needs),
+        )
+
+    _counting_scenarios(registry, with_variant)
+    with pytest.raises(ValueError, match="lacks required capabilities: \\['not_provided'\\]"):
+        build_runtime(_config(tmp_path, "toy"), run_id="toy", registry=registry)
+
+
 def test_a_variant_that_declines_the_method_is_asked_once(tmp_path: Path) -> None:
     registry = _registry_with({"method_support": "support"})
     asked: list[str] = []

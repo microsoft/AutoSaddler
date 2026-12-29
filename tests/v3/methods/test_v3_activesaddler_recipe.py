@@ -447,6 +447,22 @@ _CRASH_POINTS = {
 }
 
 
+def test_a_resumed_curriculum_change_must_have_the_payload_it_was_recorded_with(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from autosaddler.v3.methods.activesaddler.components import _record_changes
+    from autosaddler.v3.storage.local import LocalRunStore
+
+    store = LocalRunStore(run_dir=tmp_path / "run", run_id="run")
+    services = SimpleNamespace(store=store, op=lambda *parts: ":".join(map(str, ("run", *parts))))
+    _record_changes(services, ("extract", 0), [{"arm": "a", "observation": 1.0}])
+    # The same change again (a resume) records nothing new; a different one is not silently dropped.
+    _record_changes(services, ("extract", 0), [{"arm": "a", "observation": 1.0}])
+    assert len(store.events_of_type("ExtensionStateChanged")) == 1
+    with pytest.raises(RuntimeError, match="Idempotency conflict"):
+        _record_changes(services, ("extract", 0), [{"arm": "a", "observation": 0.0}])
+
+
 @pytest.mark.parametrize("point", sorted(_CRASH_POINTS))
 def test_a_run_stopped_around_pattern_extraction_resumes_to_the_same_log(
     tmp_path: Path, point: str, monkeypatch
@@ -654,11 +670,11 @@ def test_pattern_extraction_includes_cases_with_any_failed_repetition() -> None:
     assert curriculum("mean_score_below_half").after_reflection(events, feedback, []) is None
 
 
-def test_the_curriculum_files_judge_split_repetitions_by_the_failure_rule() -> None:
+def test_the_curriculum_files_judge_split_repetitions_by_the_failure_rule(tmp_path: Path) -> None:
     """The per-case outcomes the curriculum shows come from the recorded evaluations under the configured rule."""
-    from autosaddler.v3.core.events import RunEvent
     from autosaddler.v3.core.serde import record
-    from autosaddler.v3.methods.activesaddler.prompts import build_curriculum_bundle
+    from autosaddler.v3.methods.activesaddler.prompts import CurriculumPromptOverlay
+    from autosaddler.v3.storage.local import LocalRunStore
 
     def with_id(evaluation: Evaluation, digit: str) -> Evaluation:
         values = {field: getattr(evaluation, field) for field in evaluation.__slots__}
@@ -687,16 +703,14 @@ def test_the_curriculum_files_judge_split_repetitions_by_the_failure_rule() -> N
         ),
         ("IterationCompleted", {"iteration": 0, "outcome": "accepted"}),
     ]
-    events = tuple(
-        RunEvent.create(
-            sequence=index + 1, run_id="run", event_type=event_type, operation_id=f"run:{index}", payload=payload
-        )
-        for index, (event_type, payload) in enumerate(payloads)
-    )
+    store = LocalRunStore(run_dir=tmp_path / "run", run_id="run")
+    for index, (event_type, payload) in enumerate(payloads):
+        store.append(event_type, f"run:{index}", payload)
     context = {"task_selection": {"ema_eta": 0.9}}
 
     def statuses(rule: str) -> dict[str, str]:
-        files = build_curriculum_bundle(events, context, failure_rule=rule)
+        # Through the overlay the recipe configures, as a reflection session renders the files.
+        files = CurriculumPromptOverlay(failure_rule=rule).wrap(None, store)._bundle("reflect", context)
         cases = json.loads(files[f"{CURRICULUM_ROOT}/cases.json"])["case_history_paths"]
         return {case_id: json.loads(files[path])["evaluations"][0]["status"] for case_id, path in sorted(cases.items())}
 

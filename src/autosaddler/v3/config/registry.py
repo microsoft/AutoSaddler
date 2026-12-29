@@ -431,18 +431,18 @@ def build_runtime(
             f"Scenario factory for {scenario_registration.plugin.name!r} "
             f"returned components named {scenario.name!r}"
         )
-    missing_capabilities = sorted(scenario.required_capabilities - config.provider.capabilities)
-    if missing_capabilities:
-        raise ValueError(f"Configured provider lacks required capabilities: {missing_capabilities}")
-    provider = provider_factory(ledger=ledger, settings=config.provider.settings)
-    # A benchmark with its own variant for the method uses it; record the variant's provenance. The features the
-    # method needs are those of the components the run uses.
     if scenario.required_method is not None and scenario.required_method != recipe.method:
         raise ValueError(
             f"{scenario.name!r} with these settings runs only with method {scenario.required_method!r}, "
             f"not {config.method.type!r}"
         )
+    # A benchmark with its own variant for the method uses it; record the variant's provenance. The capabilities and
+    # features the run needs are those of the components it uses.
     scenario = adapt_scenario(scenario, recipe)
+    missing_capabilities = sorted(scenario.required_capabilities - config.provider.capabilities)
+    if missing_capabilities:
+        raise ValueError(f"Configured provider lacks required capabilities: {missing_capabilities}")
+    provider = provider_factory(ledger=ledger, settings=config.provider.settings)
     missing_features = sorted(feature for feature in recipe.scenario_features if not getattr(scenario, feature))
     if missing_features:
         raise ValueError(
