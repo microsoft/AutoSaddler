@@ -1,6 +1,6 @@
 # Running AutoSaddler V3
 
-V3 is the next version of the optimization engine. It is under review and has not replaced V2 yet. It keeps
+V3 is the next version of the optimization engine. It is on `main` next to V2, which it has not replaced yet. It keeps
 V2's config layout, durable event store and resume rules, and splits AutoSaddler into a **method** (the
 optimization recipe) and **scenario plugins** (one per harness and benchmark pair). This guide shows how to run
 V3 locally and on each benchmark that has a V3 plugin.
